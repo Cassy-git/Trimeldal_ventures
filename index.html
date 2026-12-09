@@ -794,7 +794,7 @@ function renderRepaymentsTab(m,d,c,s){
  }});
  m.querySelectorAll('[data-rv]').forEach(function(b){b.onclick=function(){
   var reason=prompt('Enter reason for reversing this repayment:');if(!reason)return;
-  rpc('reverse_repayment',{p_repayment_id:parseInt(b.dataset.rv,10),p_reason:reason})
+  rpc('reverse_repayment',{p_repayment_id:b.dataset.rv,p_reason:reason})
   .then(function(){finance('repayments')}).catch(function(e){alert(e.message)});
  }});
 }
@@ -1096,7 +1096,7 @@ function renderStaffTab(admin){
   function draw(msg,err){
    var tr=list.map(function(u){
     var act=u.is_active!==false;
-    var btns=admin?('<button class="btn o sm" data-edit="'+esc(u.id)+'">Edit</button>'+(u.email?' <button class="btn o sm" data-rst="'+esc(u.email)+'">Reset PW</button>':'')):'—';
+    var btns=admin?('<button class="btn o sm" data-edit="'+esc(u.user_id)+'">Edit</button>'+(u.email?' <button class="btn o sm" data-rst="'+esc(u.email)+'">Reset PW</button>':'')):'—';
     return [esc(u.full_name||'—'),esc(u.email||'—'),'<span class="rbadge'+(u.role==='admin'?' adm':'')+'">'+esc(roleLabel(u.role))+'</span>',esc(u.branch||'Head Office'),'<span class="pillst '+(act?'':'c')+'">'+(act?'Active':'Inactive')+'</span>',btns];
    });
    m.innerHTML='<div class="box" style="margin-top:-28px;position:relative">'+
@@ -1113,8 +1113,8 @@ function renderStaffTab(admin){
     $('#sdt').textContent='Add staff member';$('#sid').value='';$('#snm').value='';$('#sem').value='';$('#srl').value='loan_officer';$('#sbr').value='Head Office';$('#sact').checked=true;$('#suidw').hidden=false;$('#suid').value='';$('#se').textContent='';dl.showModal();$('#snm').focus();
    };
    m.querySelectorAll('[data-edit]').forEach(function(b){b.onclick=function(){
-    var u=list.filter(function(x){return String(x.id)===b.dataset.edit})[0];if(!u)return;
-    $('#sdt').textContent='Edit staff member';$('#sid').value=u.id;$('#snm').value=u.full_name||'';$('#sem').value=u.email||'';$('#srl').value=u.role||'loan_officer';$('#sbr').value=u.branch||'Head Office';$('#sact').checked=u.is_active!==false;$('#suidw').hidden=true;$('#se').textContent='';dl.showModal();
+    var u=list.filter(function(x){return String(x.user_id)===b.dataset.edit})[0];if(!u)return;
+    $('#sdt').textContent='Edit staff member';$('#sid').value=u.user_id;$('#snm').value=u.full_name||'';$('#sem').value=u.email||'';$('#srl').value=u.role||'loan_officer';$('#sbr').value=u.branch||'Head Office';$('#sact').checked=u.is_active!==false;$('#suidw').hidden=true;$('#se').textContent='';dl.showModal();
    }});
    m.querySelectorAll('[data-rst]').forEach(function(b){b.onclick=function(){
     b.disabled=true;recoverPassword(b.dataset.rst).then(function(){draw('Password reset email sent to '+b.dataset.rst)}).catch(function(e){draw('',e.message)});
@@ -1123,10 +1123,10 @@ function renderStaffTab(admin){
     var id=$('#sid').value,payload={full_name:$('#snm').value.trim(),email:$('#sem').value.trim()||null,role:$('#srl').value,branch:$('#sbr').value.trim()||'Head Office',is_active:$('#sact').checked};
     if(!payload.full_name){$('#se').textContent='Full name is required.';return}
     var req;
-    if(id){req=api('staff','?id=eq.'+encodeURIComponent(id),{method:'PATCH',headers:{'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify(payload)})}
+    if(id){req=api('staff','?user_id=eq.'+encodeURIComponent(id),{method:'PATCH',headers:{'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify(payload)})}
     else{
      var uid=$('#suid').value.trim();if(!uid){$('#se').textContent='Create the user in Supabase Auth first, then paste their User UUID.';return}
-     payload.id=uid;
+     payload.user_id=uid;
      req=api('staff','',{method:'POST',headers:{'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify(payload)});
     }
     req.then(function(){dl.close();renderStaffTab(admin)}).catch(function(e){$('#se').textContent=e.message});

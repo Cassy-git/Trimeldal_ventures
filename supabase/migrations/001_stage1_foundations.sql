@@ -26,14 +26,21 @@ begin
   end loop;
 end $$;
 
+-- Normalize any legacy role values before enforcing the expanded role constraint
+update public.staff
+set role = case
+  when lower(trim(full_name)) = 'fridah chishimba' then 'admin'
+  when lower(trim(coalesce(role, ''))) in ('admin', 'administrator') then 'admin'
+  when lower(trim(coalesce(role, ''))) in ('manager') then 'manager'
+  when lower(trim(coalesce(role, ''))) in ('cashier') then 'cashier'
+  when lower(trim(coalesce(role, ''))) in ('client') then 'client'
+  else 'loan_officer'
+end,
+updated_at = now();
+
 alter table public.staff
   add constraint staff_role_check
   check (role in ('admin', 'manager', 'loan_officer', 'cashier', 'client'));
-
--- Promote Fridah Chishimba to admin
-update public.staff
-set role = 'admin', updated_at = now()
-where lower(trim(full_name)) = 'fridah chishimba';
 
 -- 2. Helper function to read current user's role without RLS recursion
 create or replace function public.current_staff_role()
@@ -45,7 +52,7 @@ set search_path = public
 as $$
   select role
   from public.staff
-  where id = auth.uid()
+  where user_id = auth.uid()
     and is_active = true
   limit 1;
 $$;
@@ -62,7 +69,7 @@ on public.staff
 for select
 to authenticated
 using (
-  id = auth.uid()
+  user_id = auth.uid()
   or public.current_staff_role() in ('admin', 'manager')
 );
 
@@ -130,6 +137,8 @@ declare
   v_rec_id text := coalesce(
     v_new ->> 'id',
     v_old ->> 'id',
+    v_new ->> 'user_id',
+    v_old ->> 'user_id',
     v_new ->> 'month',
     v_old ->> 'month'
   );
@@ -138,7 +147,7 @@ declare
   v_role text;
 begin
   if v_uid is not null then
-    select role into v_role from public.staff where id = v_uid limit 1;
+    select role into v_role from public.staff where user_id = v_uid limit 1;
   end if;
 
   insert into public.audit_log (

@@ -192,7 +192,7 @@ create sequence if not exists public.receipt_seq start 100001;
 
 alter table public.repayments
   add column if not exists is_reversal boolean not null default false,
-  add column if not exists reversal_of_id bigint,
+  add column if not exists reversal_of_id uuid,
   add column if not exists reversal_reason text,
   add column if not exists reversed_by text,
   add column if not exists reversed_at timestamptz,
@@ -316,7 +316,7 @@ begin
     raise exception 'Only admin, manager, or cashier can disburse loans.';
   end if;
 
-  select full_name into v_staff from public.staff where id = auth.uid() limit 1;
+  select full_name into v_staff from public.staff where user_id = auth.uid() limit 1;
 
   select * into v_loan from public.loans where id = p_loan_id for update;
   if not found then raise exception 'Loan % not found.', p_loan_id; end if;
@@ -386,7 +386,7 @@ begin
     raise exception 'Repayment amount must be greater than zero.';
   end if;
 
-  select full_name into v_staff from public.staff where id = auth.uid() limit 1;
+  select full_name into v_staff from public.staff where user_id = auth.uid() limit 1;
   select * into v_loan from public.loans where id = p_loan_id for update;
   if not found then raise exception 'Loan % not found.', p_loan_id; end if;
 
@@ -433,7 +433,7 @@ end;
 $$;
 
 create or replace function public.reverse_repayment(
-  p_repayment_id bigint,
+  p_repayment_id uuid,
   p_reason text
 )
 returns public.repayments
@@ -455,7 +455,7 @@ begin
     raise exception 'A reversal reason is required.';
   end if;
 
-  select full_name into v_staff from public.staff where id = auth.uid() limit 1;
+  select full_name into v_staff from public.staff where user_id = auth.uid() limit 1;
   select * into v_orig from public.repayments where id = p_repayment_id;
   if not found then raise exception 'Repayment not found.'; end if;
   if v_orig.is_reversal or v_orig.amount <= 0 then
@@ -488,8 +488,8 @@ revoke all on function public.disburse_loan(text,text,text,date) from public;
 grant execute on function public.disburse_loan(text,text,text,date) to authenticated;
 revoke all on function public.record_repayment(text,numeric,text,date) from public;
 grant execute on function public.record_repayment(text,numeric,text,date) to authenticated;
-revoke all on function public.reverse_repayment(bigint,text) from public;
-grant execute on function public.reverse_repayment(bigint,text) to authenticated;
+revoke all on function public.reverse_repayment(uuid,text) from public;
+grant execute on function public.reverse_repayment(uuid,text) to authenticated;
 
 -- =========================================================
 -- 7. Reporting Views (Scalable Server-Side Totals & Income)
