@@ -240,6 +240,14 @@ dialog .in{margin-bottom:16px}
 .toast{margin:0 0 16px;padding:12px 14px;border-radius:10px;background:var(--tint);color:var(--ok);font-weight:600;font-size:14px}
 .mch{display:flex;flex-direction:column;gap:0}
 .mch button{text-align:left}
+.rbadge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;background:var(--bg);color:var(--plum);border:1px solid var(--line)}
+.rbadge.adm{background:var(--tint);color:var(--ok);border-color:var(--mint)}
+.btn.sm{height:34px;padding:0 12px;font-size:13px;border-radius:8px;width:auto}
+.fbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:18px}
+.fbar .in,.fbar select{width:auto;min-width:160px;height:40px;margin:0}
+.fbar .sp{flex:1}
+pre.diff{margin:8px 0 14px;padding:12px;border-radius:10px;background:var(--bg);border:1px solid var(--line);font-size:12px;overflow:auto;max-height:220px;white-space:pre-wrap;word-break:break-word}
+.okmsg{color:var(--ok);font-size:14px;font-weight:600;margin-top:10px}
 @media(max-width:820px){.pw{grid-template-columns:1fr}.pc .dl{grid-template-columns:1fr}}
 @media print{.top,.hero,.otools,.trail,.up,.drawer,.scrim,footer{display:none!important}.stage{border:0;background:#fff}}
 
@@ -305,14 +313,37 @@ function signIn(email,pw){
  return fetch(SB+'/auth/v1/token?grant_type=password',{method:'POST',headers:{'apikey':KEY,'Content-Type':'application/json'},body:JSON.stringify({email:email,password:pw})})
  .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(r.status===400?'Incorrect email or password.':(j.msg||j.error_description||'Could not sign in.'));return j})})
  .then(function(j){
-  var s={access_token:j.access_token,expires_at:j.expires_at||Math.floor(Date.now()/1000)+(j.expires_in||3600),email:j.user&&j.user.email,name:null};
-  return fetch(SB+'/rest/v1/staff?select=full_name,role&limit=1',{headers:{'apikey':KEY,'Authorization':'Bearer '+j.access_token}})
+  var s={access_token:j.access_token,expires_at:j.expires_at||Math.floor(Date.now()/1000)+(j.expires_in||3600),email:j.user&&j.user.email,user_id:j.user&&j.user.id,name:null,role:null};
+  return fetch(SB+'/rest/v1/staff?select=*&limit=1',{headers:{'apikey':KEY,'Authorization':'Bearer '+j.access_token}})
    .then(function(r){return r.ok?r.json():[]}).catch(function(){return[]})
    .then(function(rows){
     if(!rows.length)throw new Error('This account does not have staff access.');
+    if(rows[0].is_active===false)throw new Error('This staff account is deactivated. Contact an administrator.');
     s.name=rows[0].full_name;s.role=rows[0].role;return s;
    });
  });
+}
+function recoverPassword(email){
+ return fetch(SB+'/auth/v1/recover',{method:'POST',headers:{'apikey':KEY,'Content-Type':'application/json'},body:JSON.stringify({email:email,redirect_to:location.origin+location.pathname})})
+ .then(function(r){if(!r.ok)return r.json().then(function(j){throw new Error(j.msg||j.error_description||'Could not send reset email.')});return true});
+}
+function updatePassword(pw,tok){
+ var t=tok||(getSession()&&getSession().access_token);
+ if(!t)return Promise.reject(new Error('Your reset link has expired. Request a new one.'));
+ return fetch(SB+'/auth/v1/user',{method:'PUT',headers:{'apikey':KEY,'Authorization':'Bearer '+t,'Content-Type':'application/json'},body:JSON.stringify({password:pw})})
+ .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.msg||j.error_description||'Could not update password.');return j})});
+}
+var ROLES={admin:'Admin',manager:'Manager',loan_officer:'Loan Officer',cashier:'Cashier',client:'Client'};
+function roleLabel(r){return ROLES[r]||r||'Staff'}
+function hasRole(list){var s=getSession();return !!(s&&s.role&&list.indexOf(s.role)>-1)}
+function captureRecoveryToken(){
+ var h=location.hash||'';
+ if(h.indexOf('access_token=')>-1&&h.indexOf('type=recovery')>-1){
+  var q=new URLSearchParams(h.replace(/^#/,''));
+  var at=q.get('access_token');
+  if(at){ss('tv.rec',at);location.hash='#/reset';return true}
+ }
+ return false;
 }
 function api(t,q,opt){
  var s=getSession();if(!s){location.hash='#/login';return Promise.reject(new Error('signed out'))}
@@ -333,11 +364,12 @@ function photo(c){return '<svg width="'+c+'" height="'+c+'" aria-hidden="true"><
 function esc(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 
 function login(){
- app.innerHTML='<div class="login"><section class="art">'+mark(380,'#43305A','#2E2A4B','class="bg"')+'<div class="brand">'+mark(56,'#fff','#5FD8BB')+'<div><b>TRIMELDAL</b><small>VENTURES LIMITED</small></div></div><div><div class="eyebrow">WELCOME</div><h1>Welcome back.</h1><p>Sign in to pick up where you left off and keep every venture, partner and project in one place.</p></div><div style="font-size:14px;color:#D9CCE8">© 2026 Trimeldal Ventures Limited</div></section><main class="fwrap"><form id="lf" novalidate><h2>Sign in</h2><p class="sub">Enter your details to access your account.</p><label for="e">Email address</label><input class="in" id="e" type="email" placeholder="name@company.com" autocomplete="email"><div class="lrow"><label for="p">Password</label><a href="#/login">Forgot password?</a></div><input class="in" id="p" type="password" placeholder="Enter your password" autocomplete="current-password"><label class="keep"><input type="checkbox" id="k"> Keep me signed in</label><button class="btn p" id="sb" type="submit">Sign in</button><p class="note">New to Trimeldal? <a href="#/login">Request access</a></p><div id="lmsg" role="alert"></div></form></main></div>';
+ app.innerHTML='<div class="login"><section class="art">'+mark(380,'#43305A','#2E2A4B','class="bg"')+'<div class="brand">'+mark(56,'#fff','#5FD8BB')+'<div><b>TRIMELDAL</b><small>VENTURES LIMITED</small></div></div><div><div class="eyebrow">WELCOME</div><h1>Welcome back.</h1><p>Sign in to pick up where you left off and keep every venture, partner and project in one place.</p></div><div style="font-size:14px;color:#D9CCE8">© 2026 Trimeldal Ventures Limited</div></section><main class="fwrap"><form id="lf" novalidate><h2>Sign in</h2><p class="sub">Enter your details to access your account.</p><label for="e">Email address</label><input class="in" id="e" type="email" placeholder="name@company.com" autocomplete="email"><div class="lrow"><label for="p">Password</label><a href="#/forgot">Forgot password?</a></div><input class="in" id="p" type="password" placeholder="Enter your password" autocomplete="current-password"><label class="keep"><input type="checkbox" id="k"> Keep me signed in</label><button class="btn p" id="sb" type="submit">Sign in</button><p class="note">New to Trimeldal? <a href="#/login" id="reqa">Request access</a></p><div id="lmsg" role="alert"></div></form></main></div>';
  var f=$('#lf');
+ $('#reqa').onclick=function(ev){ev.preventDefault();var m=$('#lmsg');m.style.color='#1F7A66';m.textContent='Contact a Trimeldal administrator to provision your staff account.'};
  f.addEventListener('submit',function(ev){ev.preventDefault();
   var e=$('#e'),p=$('#p'),ok=true,m=$('#lmsg');
-  [e,p].forEach(function(x){x.classList.remove('bad')});m.textContent='';
+  [e,p].forEach(function(x){x.classList.remove('bad')});m.style.color='';m.textContent='';
   if(!/^\S+@\S+\.\S+$/.test(e.value.trim())){e.classList.add('bad');ok=false}
   if(!p.value){p.classList.add('bad');ok=false}
   if(!ok){m.textContent='Enter a valid email and your password.';(e.classList.contains('bad')?e:p).focus();return}
@@ -346,12 +378,37 @@ function login(){
   .catch(function(err){b.disabled=false;b.textContent='Sign in';m.textContent=err.message||'Could not sign in.';p.classList.add('bad');p.value='';p.focus()});
  });
 }
+function forgot(){
+ app.innerHTML='<div class="login"><section class="art">'+mark(380,'#43305A','#2E2A4B','class="bg"')+'<div class="brand">'+mark(56,'#fff','#5FD8BB')+'<div><b>TRIMELDAL</b><small>VENTURES LIMITED</small></div></div><div><div class="eyebrow">ACCOUNT RECOVERY</div><h1>Reset your password.</h1><p>Enter your staff email address and we will send a password reset link.</p></div><div style="font-size:14px;color:#D9CCE8">© 2026 Trimeldal Ventures Limited</div></section><main class="fwrap"><form id="ff" novalidate><h2>Forgot password</h2><p class="sub">We will email you a secure link to set a new password.</p><label for="fe">Email address</label><input class="in" id="fe" type="email" placeholder="name@company.com" autocomplete="email"><button class="btn p" id="fb" type="submit">Send reset link</button><p class="note"><a href="#/login">Back to sign in</a></p><div id="fmsg" role="status"></div></form></main></div>';
+ $('#ff').addEventListener('submit',function(ev){ev.preventDefault();
+  var e=$('#fe'),m=$('#fmsg'),b=$('#fb');e.classList.remove('bad');m.style.color='#B3261E';m.textContent='';
+  if(!/^\S+@\S+\.\S+$/.test(e.value.trim())){e.classList.add('bad');m.textContent='Enter a valid email address.';e.focus();return}
+  b.disabled=true;b.textContent='Sending...';
+  recoverPassword(e.value.trim()).then(function(){b.disabled=false;b.textContent='Send reset link';m.style.color='#1F7A66';m.textContent='If an account exists for that email, a reset link has been sent.'})
+  .catch(function(err){b.disabled=false;b.textContent='Send reset link';m.textContent=err.message});
+ });
+}
+function resetPw(){
+ var tok=ss('tv.rec')||(getSession()&&getSession().access_token);
+ app.innerHTML='<div class="login"><section class="art">'+mark(380,'#43305A','#2E2A4B','class="bg"')+'<div class="brand">'+mark(56,'#fff','#5FD8BB')+'<div><b>TRIMELDAL</b><small>VENTURES LIMITED</small></div></div><div><div class="eyebrow">SECURITY</div><h1>Set a new password.</h1><p>Choose a strong password of at least 8 characters.</p></div><div style="font-size:14px;color:#D9CCE8">© 2026 Trimeldal Ventures Limited</div></section><main class="fwrap"><form id="rf" novalidate><h2>New password</h2><p class="sub">Enter and confirm your new password.</p><label for="rp1">New password</label><input class="in" id="rp1" type="password" autocomplete="new-password" placeholder="Minimum 8 characters"><label for="rp2">Confirm password</label><input class="in" id="rp2" type="password" autocomplete="new-password" placeholder="Repeat new password"><button class="btn p" id="rb" type="submit">Update password</button><p class="note"><a href="#/login">Back to sign in</a></p><div id="rmsg" role="alert"></div></form></main></div>';
+ if(!tok){$('#rmsg').textContent='No active recovery token found. Request a new password reset link.';$('#rb').disabled=true;return}
+ $('#rf').addEventListener('submit',function(ev){ev.preventDefault();
+  var p1=$('#rp1'),p2=$('#rp2'),m=$('#rmsg'),b=$('#rb');[p1,p2].forEach(function(x){x.classList.remove('bad')});m.style.color='#B3261E';m.textContent='';
+  if(p1.value.length<8){p1.classList.add('bad');m.textContent='Password must be at least 8 characters.';p1.focus();return}
+  if(p1.value!==p2.value){p2.classList.add('bad');m.textContent='Passwords do not match.';p2.focus();return}
+  b.disabled=true;b.textContent='Updating...';
+  updatePassword(p1.value,tok).then(function(){ss('tv.rec',null);clearSession();m.style.color='#1F7A66';m.textContent='Password updated. Redirecting to sign in...';setTimeout(function(){location.hash='#/login'},1200)})
+  .catch(function(err){b.disabled=false;b.textContent='Update password';m.textContent=err.message});
+ });
+}
 
 function foot(extra){return '<footer style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:24px clamp(16px,4vw,56px);border-top:1px solid #DDD3E8;background:#fff;font-size:13px;color:#5E4E70"><span>© 2026 Trimeldal Ventures Limited</span><span>'+(extra||'')+'</span></footer>'}
 function shell(active,body,hero){
- var ini=USER.split(' ').map(function(x){return x[0]}).join('').slice(0,2);
- app.innerHTML='<header class="top">'+brand('#3B1F5B','#3DBFA0')+'<nav aria-label="Main"><a href="#/workplaces"'+(active==='w'?' aria-current="page"':'')+'>Workplaces</a><a href="#/people"'+(active==='p'?' aria-current="page"':'')+'>People</a></nav><div class="sp"></div><div class="me"><span>'+esc(USER)+'</span><div class="av" aria-hidden="true">'+esc(ini)+'</div></div><button class="link" id="so">Sign out</button></header>'+(hero||'')+'<main id="main">'+body+'</main>'+foot();
+ var s=getSession(),ini=USER.split(' ').map(function(x){return x[0]}).join('').slice(0,2);
+ var rb=s&&s.role?'<span class="rbadge'+(s.role==='admin'?' adm':'')+'">'+esc(roleLabel(s.role))+'</span>':'';
+ app.innerHTML='<header class="top">'+brand('#3B1F5B','#3DBFA0')+'<nav aria-label="Main"><a href="#/workplaces"'+(active==='w'?' aria-current="page"':'')+'>Workplaces</a><a href="#/people"'+(active==='p'?' aria-current="page"':'')+'>People</a></nav><div class="sp"></div><div class="me"><span>'+esc(USER)+'</span>'+rb+'<div class="av" aria-hidden="true">'+esc(ini)+'</div></div><button class="link" id="cpw">Password</button><button class="link" id="so">Sign out</button></header>'+(hero||'')+'<main id="main">'+body+'</main>'+foot();
  $('#so').onclick=function(){clearSession();location.hash='#/login'};
+ $('#cpw').onclick=function(){location.hash='#/reset'};
  window.scrollTo(0,0);
 }
 function greet(){var h=new Date().getHours();return h<12?'Good morning':h<17?'Good afternoon':'Good evening'}
@@ -407,15 +464,18 @@ function table(cols,rows,empty){
  return '<div class="tw"><table><thead><tr>'+cols.map(function(c){return '<th'+(c[1]?' class="n"':'')+'>'+c[0]+'</th>'}).join('')+'</tr></thead><tbody>'+rows.map(function(r){return '<tr>'+r.map(function(v,i){return '<td'+(cols[i][1]?' class="n"':'')+'>'+v+'</td>'}).join('')+'</tr>'}).join('')+'</tbody></table></div>';
 }
 function finance(tab){
- if(!TABS.some(function(t){return t[0]===tab}))tab='dashboard';
- var s=getSession(),admin=s&&s.role==='admin';
- var titles={dashboard:'Welcome back.',loans:'Loans.',clients:'Clients.',repayments:'Repayments.',collateral:'Collateral.',targets:'Targets.'};
- var lead=tab==='dashboard'?'Trimeldal Loans is a brand of Trimeldal Ventures Limited. All amounts are in ZMW, at a flat 10% weekly.':'Trimeldal Loans, a brand of Trimeldal Ventures Limited. All amounts are in ZMW.';
- var acts='';
- app.innerHTML='<header class="top">'+brand('#3B1F5B','#3DBFA0','LOANS')+'<nav class="fnav" aria-label="Loans">'+TABS.map(function(t){return '<a href="#/w/financial'+(t[0]==='dashboard'?'':'/'+t[0])+'"'+(t[0]===tab?' aria-current="page"':'')+'>'+t[1]+'</a>'}).join('')+'</nav><div class="sp"></div><a class="link" href="#/workplaces">Workplaces</a><button class="link" id="so">Sign out</button></header>'+
- '<section class="hero">'+mark(300,'#52396F','#43386B','class="bg"')+'<div class="row"><div><div class="eyebrow">'+(tab==='dashboard'?'DASHBOARD':tab.toUpperCase())+'</div><h1>'+titles[tab]+'</h1><p>'+lead+'</p></div>'+acts+'</div></section><main id="main"><div class="empty" style="padding-top:80px">Loading...</div></main>'+foot('Trimeldal Loans · ZMW · 10% weekly flat');
+ var s=getSession(),admin=s&&s.role==='admin',leadRole=hasRole(['admin','manager']);
+ var fTabs=TABS.concat(leadRole?[['staff','Staff'],['audit','Audit Log']]:[]);
+ if(!fTabs.some(function(t){return t[0]===tab}))tab='dashboard';
+ var titles={dashboard:'Welcome back.',loans:'Loans.',clients:'Clients.',repayments:'Repayments.',collateral:'Collateral.',targets:'Targets.',staff:'Staff & Roles.',audit:'Audit Log.'};
+ var lead=tab==='dashboard'?'Trimeldal Loans is a brand of Trimeldal Ventures Limited. All amounts are in ZMW, at a flat 10% weekly.':tab==='staff'?'Manage staff accounts, roles and password resets.':tab==='audit'?'Immutable trail of creates, updates and deletes across lending tables.':'Trimeldal Loans, a brand of Trimeldal Ventures Limited. All amounts are in ZMW.';
+ var rb=s&&s.role?'<span class="rbadge'+(admin?' adm':'')+'">'+esc(roleLabel(s.role))+'</span>':'';
+ app.innerHTML='<header class="top">'+brand('#3B1F5B','#3DBFA0','LOANS')+'<nav class="fnav" aria-label="Loans">'+fTabs.map(function(t){return '<a href="#/w/financial'+(t[0]==='dashboard'?'':'/'+t[0])+'"'+(t[0]===tab?' aria-current="page"':'')+'>'+t[1]+'</a>'}).join('')+'</nav><div class="sp"></div>'+rb+'<a class="link" href="#/workplaces">Workplaces</a><button class="link" id="so">Sign out</button></header>'+
+ '<section class="hero">'+mark(300,'#52396F','#43386B','class="bg"')+'<div class="row"><div><div class="eyebrow">'+(tab==='dashboard'?'DASHBOARD':tab==='audit'?'AUDIT TRAIL':tab.toUpperCase())+'</div><h1>'+titles[tab]+'</h1><p>'+lead+'</p></div></div></section><main id="main"><div class="empty" style="padding-top:80px">Loading...</div></main>'+foot('Trimeldal Loans · ZMW · 10% weekly flat');
  $('#so').onclick=function(){clearSession();location.hash='#/login'};
  window.scrollTo(0,0);
+ if(tab==='staff'){renderStaffTab(admin);return}
+ if(tab==='audit'){renderAuditTab();return}
  Promise.all(['clients','loans','repayments','collateral','targets'].map(function(t){return api(t,'?select=*'+(t==='repayments'?'&order=paid_on.desc,created_at.desc':t==='targets'?'&order=month.desc':''))}))
  .then(function(r){
   var d={clients:r[0],loans:r[1],repayments:r[2],collateral:r[3],targets:r[4]},c=calc(d),m=$('#main'),has=d.loans.length>0;
@@ -624,21 +684,110 @@ function profile(id){
  render();
 }
 
+function renderStaffTab(admin){
+ var m=$('#main');
+ api('staff','?select=*&order=full_name.asc').then(function(rows){
+  var list=rows||[];
+  function draw(msg,err){
+   var tr=list.map(function(u){
+    var act=u.is_active!==false;
+    var btns=admin?('<button class="btn o sm" data-edit="'+esc(u.id)+'">Edit</button>'+(u.email?' <button class="btn o sm" data-rst="'+esc(u.email)+'">Reset PW</button>':'')):'—';
+    return [esc(u.full_name||'—'),esc(u.email||'—'),'<span class="rbadge'+(u.role==='admin'?' adm':'')+'">'+esc(roleLabel(u.role))+'</span>',esc(u.branch||'Head Office'),'<span class="pillst '+(act?'':'c')+'">'+(act?'Active':'Inactive')+'</span>',btns];
+   });
+   m.innerHTML='<div class="box" style="margin-top:-28px;position:relative">'+
+    '<div class="fbar"><strong>'+list.length+' staff account'+(list.length===1?'':'s')+'</strong><div class="sp"></div>'+(admin?'<button class="btn p sm" id="sadd">+ Add staff</button>':'')+'</div>'+
+    (msg?'<div class="toast" role="status">'+esc(msg)+'</div>':'')+
+    (err?'<div class="err" role="alert">'+esc(err)+'</div>':'')+
+    table([['Name'],['Email'],['Role'],['Branch'],['Status'],['Actions']],tr,'No staff records found.')+
+    '</div>'+
+    '<dialog id="sd"><form method="dialog" id="sf"><h2 id="sdt">Edit staff</h2><input type="hidden" id="sid"><label for="snm">Full name</label><input class="in" id="snm" required><label for="sem">Email</label><input class="in" id="sem" type="email" placeholder="name@company.com"><label for="srl">Role</label><select class="in" id="srl">'+Object.keys(ROLES).map(function(k){return '<option value="'+k+'">'+ROLES[k]+'</option>'}).join('')+'</select><label for="sbr">Branch</label><input class="in" id="sbr" value="Head Office"><label class="keep" id="sactw"><input type="checkbox" id="sact" checked> Account active</label><div id="suidw" hidden><label for="suid">Supabase Auth User UUID</label><input class="in" id="suid" placeholder="Paste user UUID from Supabase Auth"></div><div id="se" style="color:#B3261E;font-size:14px;min-height:20px;margin-bottom:8px" role="alert"></div><div class="dacts"><button class="btn o" type="button" id="sx">Cancel</button><button class="btn p" type="submit">Save</button></div></form></dialog>';
+   if(!admin)return;
+   var dl=$('#sd');
+   $('#sx').onclick=function(){dl.close()};
+   if($('#sadd'))$('#sadd').onclick=function(){
+    $('#sdt').textContent='Add staff member';$('#sid').value='';$('#snm').value='';$('#sem').value='';$('#srl').value='loan_officer';$('#sbr').value='Head Office';$('#sact').checked=true;$('#suidw').hidden=false;$('#suid').value='';$('#se').textContent='';dl.showModal();$('#snm').focus();
+   };
+   m.querySelectorAll('[data-edit]').forEach(function(b){b.onclick=function(){
+    var u=list.filter(function(x){return String(x.id)===b.dataset.edit})[0];if(!u)return;
+    $('#sdt').textContent='Edit staff member';$('#sid').value=u.id;$('#snm').value=u.full_name||'';$('#sem').value=u.email||'';$('#srl').value=u.role||'loan_officer';$('#sbr').value=u.branch||'Head Office';$('#sact').checked=u.is_active!==false;$('#suidw').hidden=true;$('#se').textContent='';dl.showModal();
+   }});
+   m.querySelectorAll('[data-rst]').forEach(function(b){b.onclick=function(){
+    b.disabled=true;recoverPassword(b.dataset.rst).then(function(){draw('Password reset email sent to '+b.dataset.rst)}).catch(function(e){draw('',e.message)});
+   }});
+   $('#sf').addEventListener('submit',function(ev){ev.preventDefault();
+    var id=$('#sid').value,payload={full_name:$('#snm').value.trim(),email:$('#sem').value.trim()||null,role:$('#srl').value,branch:$('#sbr').value.trim()||'Head Office',is_active:$('#sact').checked};
+    if(!payload.full_name){$('#se').textContent='Full name is required.';return}
+    var req;
+    if(id){req=api('staff','?id=eq.'+encodeURIComponent(id),{method:'PATCH',headers:{'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify(payload)})}
+    else{
+     var uid=$('#suid').value.trim();if(!uid){$('#se').textContent='Create the user in Supabase Auth first, then paste their User UUID.';return}
+     payload.id=uid;
+     req=api('staff','',{method:'POST',headers:{'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify(payload)});
+    }
+    req.then(function(){dl.close();renderStaffTab(admin)}).catch(function(e){$('#se').textContent=e.message});
+   });
+  }
+  draw();
+ }).catch(function(e){
+  m.innerHTML='<div class="err" role="alert">'+esc(e.message||'Could not load staff.')+' Ensure <code>supabase/migrations/001_stage1_foundations.sql</code> has been applied in Supabase.</div>';
+ });
+}
+function renderAuditTab(){
+ var m=$('#main');
+ api('audit_log','?select=*&order=created_at.desc&limit=100').then(function(rows){
+  var all=rows||[],ft='',fa='';
+  function draw(){
+   var fil=all.filter(function(r){return (!ft||r.table_name===ft)&&(!fa||r.action===fa)});
+   var tr=fil.map(function(r){
+    var ts=r.created_at?new Date(r.created_at).toLocaleString('en-GB'):'—';
+    var cls=r.action==='DELETE'?'o':r.action==='INSERT'?'':'c';
+    return [esc(ts),esc(r.actor_email||r.actor_id||'System'),esc(r.actor_role?roleLabel(r.actor_role):'—'),'<span class="pillst '+cls+'">'+esc(r.action)+'</span>',esc(r.table_name),esc(r.record_id||'—'),'<button class="btn o sm" data-log="'+r.id+'">Inspect</button>'];
+   });
+   m.innerHTML='<div class="box" style="margin-top:-28px;position:relative">'+
+    '<div class="fbar"><select id="aft" class="in" aria-label="Filter by table"><option value="">All tables</option>'+['clients','loans','repayments','collateral','targets','staff'].map(function(t){return '<option value="'+t+'"'+(ft===t?' selected':'')+'>'+t+'</option>'}).join('')+'</select>'+
+    '<select id="afa" class="in" aria-label="Filter by action"><option value="">All actions</option>'+['INSERT','UPDATE','DELETE'].map(function(a){return '<option value="'+a+'"'+(fa===a?' selected':'')+'>'+a+'</option>'}).join('')+'</select>'+
+    '<div class="sp"></div><span class="mut" style="margin:0">'+fil.length+' event'+(fil.length===1?'':'s')+'</span></div>'+
+    table([['When'],['Actor'],['Role'],['Action'],['Table'],['Record ID'],['Details']],tr,'No audit events recorded yet.')+
+    '</div><dialog id="ad"><h2 id="adt">Audit event</h2><div id="adb"></div><div class="dacts"><button class="btn p" type="button" id="ax">Close</button></div></dialog>';
+   $('#aft').onchange=function(){ft=this.value;draw()};
+   $('#afa').onchange=function(){fa=this.value;draw()};
+   var dl=$('#ad');$('#ax').onclick=function(){dl.close()};
+   m.querySelectorAll('[data-log]').forEach(function(b){b.onclick=function(){
+    var r=all.filter(function(x){return String(x.id)===b.dataset.log})[0];if(!r)return;
+    $('#adt').textContent=r.action+' on '+r.table_name+' ('+(r.record_id||'—')+')';
+    $('#adb').innerHTML='<p class="mut" style="margin-bottom:10px">Actor: '+esc(r.actor_email||r.actor_id||'System')+' · '+esc(new Date(r.created_at).toLocaleString('en-GB'))+'</p>'+
+     (r.old_data?'<strong>Before</strong><pre class="diff">'+esc(JSON.stringify(r.old_data,null,2))+'</pre>':'')+
+     (r.new_data?'<strong>After</strong><pre class="diff">'+esc(JSON.stringify(r.new_data,null,2))+'</pre>':'');
+    dl.showModal();
+   }});
+  }
+  draw();
+ }).catch(function(e){
+  m.innerHTML='<div class="box" style="margin-top:-28px;position:relative"><div class="err" style="margin-top:0" role="alert">'+esc(e.message||'Could not load audit log.')+' Run <code>supabase/migrations/001_stage1_foundations.sql</code> in the Supabase SQL Editor to enable the audit trail.</div></div>';
+ });
+}
+function clientNotice(){
+ shell('w','<section class="panel" style="margin-top:28px"><span class="chip">CLIENT ACCESS</span><h1>Client Portal Coming Soon</h1><p>Your account is registered with the Client role. Staff workspaces are restricted. Please contact Trimeldal Financial Services for statements or assistance.</p></section>');
+}
 function route(){
+ if(captureRecoveryToken())return;
  var h=location.hash.replace(/^#\/?/,'');
  var s=getSession();
- if(!s){if(h!=='login'){location.hash='#/login';return}}
+ if(!s){if(h!=='login'&&h!=='forgot'&&h!=='reset'){location.hash='#/login';return}}
  else USER=s.name||CEO;
- if(s&&(h===''||h==='login')){location.hash='#/workplaces';return}
+ if(s&&(h===''||h==='login'||h==='forgot')){location.hash='#/workplaces';return}
+ if(s&&s.role==='client'&&h!=='reset'){clientNotice();document.title='Client Portal | Trimeldal Ventures Limited';return}
  var parts=h.split('/');
  if(h==='login')login();
+ else if(h==='forgot')forgot();
+ else if(h==='reset')resetPw();
  else if(h==='workplaces')workplaces();
  else if(h==='people')people();
  else if(parts[0]==='people')profile(parts.slice(1).join('/'));
  else if(parts[0]==='w'&&parts[1]==='financial')finance(parts[2]||'dashboard');
  else if(parts[0]==='w')workplace(parts[1]);
  else location.hash='#/workplaces';
- document.title=(h==='login'?'Sign in':h==='people'?'People Management':parts[1]==='financial'?'Trimeldal Loans':'Workplaces')+' | Trimeldal Ventures Limited';
+ document.title=(h==='login'?'Sign in':h==='forgot'?'Forgot password':h==='reset'?'Reset password':h==='people'?'People Management':parts[1]==='financial'?'Trimeldal Loans':'Workplaces')+' | Trimeldal Ventures Limited';
 }
 window.addEventListener('hashchange',route);
 document.addEventListener('keydown',function(e){
