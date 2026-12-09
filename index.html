@@ -273,7 +273,6 @@ dialog .in{margin-bottom:16px}
 <script>
 var SB='https://ajcayoluzoythuguhifk.supabase.co';
 var KEY='sb_publishable_zE2hlz9n_kgZu_OFN4XIRg_mn4THEjL';
-var LOANS_APP='https://trimeldal-loans.vercel.app';
 var BIZ=[
 {id:'financial',name:'Trimeldal Financial Services',desc:'Lending, financial services and investments.',tags:['Loans','Investments'],icon:'<path d="M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>'},
 {id:'insurance',name:'Trimeldal Insurance',desc:'Insurance solutions.',tags:['Policies','Claims'],icon:'<path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6l8-3z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>'},
@@ -412,7 +411,7 @@ function finance(tab){
  var s=getSession(),admin=s&&s.role==='admin';
  var titles={dashboard:'Welcome back.',loans:'Loans.',clients:'Clients.',repayments:'Repayments.',collateral:'Collateral.',targets:'Targets.'};
  var lead=tab==='dashboard'?'Trimeldal Loans is a brand of Trimeldal Ventures Limited. All amounts are in ZMW, at a flat 10% weekly.':'Trimeldal Loans, a brand of Trimeldal Ventures Limited. All amounts are in ZMW.';
- var acts=tab==='dashboard'?'<div class="acts"><a class="hb m" href="'+LOANS_APP+'" target="_blank" rel="noopener">New loan</a><a class="hb" href="'+LOANS_APP+'" target="_blank" rel="noopener">Record repayment</a></div>':'';
+ var acts='';
  app.innerHTML='<header class="top">'+brand('#3B1F5B','#3DBFA0','LOANS')+'<nav class="fnav" aria-label="Loans">'+TABS.map(function(t){return '<a href="#/w/financial'+(t[0]==='dashboard'?'':'/'+t[0])+'"'+(t[0]===tab?' aria-current="page"':'')+'>'+t[1]+'</a>'}).join('')+'</nav><div class="sp"></div><a class="link" href="#/workplaces">Workplaces</a><button class="link" id="so">Sign out</button></header>'+
  '<section class="hero">'+mark(300,'#52396F','#43386B','class="bg"')+'<div class="row"><div><div class="eyebrow">'+(tab==='dashboard'?'DASHBOARD':tab.toUpperCase())+'</div><h1>'+titles[tab]+'</h1><p>'+lead+'</p></div>'+acts+'</div></section><main id="main"><div class="empty" style="padding-top:80px">Loading...</div></main>'+foot('Trimeldal Loans · ZMW · 10% weekly flat');
  $('#so').onclick=function(){clearSession();location.hash='#/login'};
