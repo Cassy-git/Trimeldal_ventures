@@ -352,9 +352,50 @@ function api(t,q,opt){
  for(var k in (opt.headers||{}))h[k]=opt.headers[k];
  return fetch(SB+'/rest/v1/'+t+(q||''),{method:opt.method||'GET',headers:h,body:opt.body}).then(function(r){
   if(r.status===401){clearSession();location.hash='#/login';throw new Error('Session expired')}
-  if(!r.ok)throw new Error(r.status===403?'You do not have permission to do that.':'Could not load '+t+'.');
+  if(!r.ok)return r.text().then(function(txt){var msg=r.status===403?'You do not have permission to do that.':'Could not load '+t+'.';try{var j=JSON.parse(txt);if(j&&j.message)msg=j.message}catch(e){}throw new Error(msg)});
   return r.status===204?null:r.text().then(function(x){return x?JSON.parse(x):null});
  });
+}
+function safeApi(t,q){return api(t,q).catch(function(){return []})}
+function rpc(fn,args){
+ var s=getSession();if(!s){location.hash='#/login';return Promise.reject(new Error('signed out'))}
+ return fetch(SB+'/rest/v1/rpc/'+fn,{method:'POST',headers:{'apikey':KEY,'Authorization':'Bearer '+s.access_token,'Content-Type':'application/json'},body:JSON.stringify(args||{})})
+ .then(function(r){
+  if(r.status===401){clearSession();location.hash='#/login';throw new Error('Session expired')}
+  return r.text().then(function(x){var j=null;try{j=x?JSON.parse(x):null}catch(e){}if(!r.ok)throw new Error((j&&j.message)||'Operation failed.');return j});
+ });
+}
+function uploadDoc(folder,file){
+ var s=getSession();if(!s)return Promise.reject(new Error('signed out'));
+ var ext=(file.name.split('.').pop()||'bin').replace(/[^a-z0-9]/gi,'').slice(0,8);
+ var path=folder+'/'+Date.now()+'-'+Math.random().toString(36).slice(2,7)+'.'+ext;
+ return fetch(SB+'/storage/v1/object/collateral-docs/'+path,{method:'POST',headers:{'apikey':KEY,'Authorization':'Bearer '+s.access_token,'Content-Type':file.type||'application/octet-stream'},body:file})
+ .then(function(r){if(!r.ok)throw new Error('Upload failed. Ensure storage bucket collateral-docs exists.');return path});
+}
+function signedUrl(path){
+ var s=getSession();if(!s||!path)return Promise.reject(new Error('Missing file'));
+ return fetch(SB+'/storage/v1/object/sign/collateral-docs/'+path,{method:'POST',headers:{'apikey':KEY,'Authorization':'Bearer '+s.access_token,'Content-Type':'application/json'},body:JSON.stringify({expiresIn:300})})
+ .then(function(r){return r.json()}).then(function(j){if(!j.signedURL)throw new Error('Could not open file.');return SB+'/storage/v1'+j.signedURL});
+}
+function downloadBlob(name,type,content){
+ var a=document.createElement('a'),b=new Blob([content],{type:type});
+ a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},500);
+}
+function exportCSV(name,cols,rows){
+ var q=function(v){return '"'+String(v==null?'':v).replace(/<[^>]+>/g,'').replace(/"/g,'""')+'"'};
+ var csv=[cols.map(function(c){return q(c[0])}).join(',')].concat(rows.map(function(r){return r.map(q).join(',')})).join('\r\n');
+ downloadBlob(name+'.csv','text/csv;charset=utf-8',csv);
+}
+function exportExcel(name,cols,rows){
+ var clean=function(v){return esc(String(v==null?'':v).replace(/<[^>]+>/g,''))};
+ var html='<html><head><meta charset="utf-8"></head><body><table border="1"><tr>'+cols.map(function(c){return '<th>'+clean(c[0])+'</th>'}).join('')+'</tr>'+rows.map(function(r){return '<tr>'+r.map(function(v){return '<td>'+clean(v)+'</td>'}).join('')+'</tr>'}).join('')+'</table></body></html>';
+ downloadBlob(name+'.xls','application/vnd.ms-excel',html);
+}
+function printHTML(title,bodyHtml){
+ var w=window.open('','_blank','width=900,height=700');
+ if(!w)return;
+ w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>'+esc(title)+'</title><style>body{font-family:system-ui,sans-serif;padding:28px;color:#261339}h1,h2{margin:0 0 8px}table{width:100%;border-collapse:collapse;margin:16px 0;font-size:13px}th,td{border:1px solid #DDD3E8;padding:8px;text-align:left}th{background:#F1ECF7}td.n,th.n{text-align:right}.mut{color:#5E4E70;font-size:13px}</style></head><body>'+bodyHtml+'<script>window.print()<\/script></body></html>');
+ w.document.close();
 }
 
 function svg(inner,sz){return '<svg width="'+(sz||28)+'" height="'+(sz||28)+'" viewBox="0 0 24 24" fill="none" stroke="#3B1F5B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+inner+'</svg>'}
@@ -436,21 +477,29 @@ function workplace(id){
 }
 
 /* ---------- Financial Services: loans dashboard on live data ---------- */
-var TABS=[['dashboard','Dashboard'],['loans','Loans'],['clients','Clients'],['repayments','Repayments'],['collateral','Collateral'],['targets','Targets']];
+var TABS=[['dashboard','Dashboard'],['loans','Loans'],['clients','Clients'],['repayments','Repayments'],['collateral','Collateral'],['reports','Reports'],['targets','Targets']];
 function zmw(n){return Number(n||0).toLocaleString('en-US',{maximumFractionDigits:2})}
-function pd(s){var p=String(s).split('-');return new Date(+p[0],+p[1]-1,+p[2])}
-function fd(s){return pd(s).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})}
+function pd(s){var p=String(s||'').split('-');return new Date(+p[0]||2026,(+p[1]||1)-1,+p[2]||1)}
+function fd(s){return s?pd(s).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):'—'}
 function isod(d){return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)}
+function defSet(s){return Object.assign({default_rate:10,default_weeks:4,repayment_frequency:'weekly',penalty_rate:2,grace_days:2,min_collateral_coverage:100,officer_approval_limit:5000,manager_approval_limit:25000},s||{})}
 function calc(d){
  var today=new Date();today.setHours(0,0,0,0);
- var paid={},cl={};
+ var paid={},cl={},colSum={};
  d.repayments.forEach(function(r){paid[r.loan_id]=(paid[r.loan_id]||0)+Number(r.amount)});
  d.clients.forEach(function(c){cl[c.id]=c});
+ d.collateral.forEach(function(x){if(x.status!=='released')colSum[x.loan_id]=(colSum[x.loan_id]||0)+Number(x.value||0)});
  var L=d.loans.map(function(l){
-  var total=Number(l.principal)*(1+Number(l.rate)/100*l.weeks),inst=total/l.weeks,p=paid[l.id]||0,out=Math.max(0,total-p);
-  var wk=Math.max(0,Math.min(l.weeks,Math.floor((today-pd(l.loan_date))/604800000)));
-  var over=out>0.005&&p+0.005<inst*wk;
-  return {l:l,client:(cl[l.client_id]||{}).name||l.client_id,total:total,paid:p,out:out,over:over,active:out>0.005};
+  var prin=Number(l.principal||0),rate=Number(l.rate||10),wks=Number(l.weeks||1),pen=Number(l.penalty_accrued||0);
+  var total=prin*(1+rate/100*wks)+pen,inst=(prin*(1+rate/100*wks))/wks,p=paid[l.id]||0,out=Math.max(0,total-p);
+  var st=l.status||(out>0.005?'active':'cleared');
+  var isLive=['active','disbursed','overdue'].indexOf(st)>-1||(st===''&&out>0.005);
+  var daysElapsed=Math.floor((today-pd(l.loan_date))/86400000);
+  var wk=Math.max(0,Math.min(wks,Math.floor(daysElapsed/7)));
+  var over=isLive&&out>0.005&&p+0.005<inst*wk;
+  var daysOver=over?Math.max(1,daysElapsed-(Math.floor(p/Math.max(inst,1))*7)):0;
+  var cov=prin>0?Math.round(((colSum[l.id]||0)/prin)*100):0;
+  return {l:l,st:over?'overdue':(out<=0.005&&isLive?'cleared':st),client:(cl[l.client_id]||{}).name||l.client_id,phone:(cl[l.client_id]||{}).phone||'',total:total,interest:prin*(rate/100*wks),pen:pen,paid:p,out:out,over:over,daysOver:daysOver,active:isLive&&out>0.005,cov:cov,colVal:colSum[l.id]||0};
  });
  var mon=new Date(today);mon.setDate(mon.getDate()-((mon.getDay()+6)%7));
  var ms=isod(mon),week=d.repayments.filter(function(r){return r.paid_on>=ms}).reduce(function(a,r){return a+Number(r.amount)},0);
@@ -459,62 +508,418 @@ function calc(d){
  var dim=new Date(today.getFullYear(),today.getMonth()+1,0).getDate();
  return {L:L,cl:cl,week:week,target:t,weeklyTarget:t?Number(t.collections)/(dim/7):0,mk:mk};
 }
+function buildAlerts(c,cfg){
+ var al=[];
+ c.L.forEach(function(x){
+  if(x.over)al.push({sev:'o',type:'Overdue ('+x.daysOver+'d)',loan:x.l.id,client:x.client,phone:x.phone,msg:'ZMW '+zmw(x.out)+' remaining'});
+  else if(x.active&&x.cov<Number(cfg.min_collateral_coverage||100))al.push({sev:'c',type:'Low collateral ('+x.cov+'%)',loan:x.l.id,client:x.client,phone:x.phone,msg:'Below '+cfg.min_collateral_coverage+'% policy'});
+  if(['submitted','assessed'].indexOf(x.l.status)>-1)al.push({sev:'',type:'Pending approval',loan:x.l.id,client:x.client,phone:x.phone,msg:'ZMW '+zmw(x.l.principal)+' ('+x.l.status+')'});
+ });
+ return al;
+}
+function statusBadge(st){
+ var cls=st==='overdue'||st==='rejected'?'o':(st==='cleared'||st==='draft'||st==='restructured'?'c':'');
+ return '<span class="pillst '+cls+'">'+esc(st||'active')+'</span>';
+}
 function table(cols,rows,empty){
  if(!rows.length)return '<p class="empty">'+empty+'</p>';
  return '<div class="tw"><table><thead><tr>'+cols.map(function(c){return '<th'+(c[1]?' class="n"':'')+'>'+c[0]+'</th>'}).join('')+'</tr></thead><tbody>'+rows.map(function(r){return '<tr>'+r.map(function(v,i){return '<td'+(cols[i][1]?' class="n"':'')+'>'+v+'</td>'}).join('')+'</tr>'}).join('')+'</tbody></table></div>';
 }
 function finance(tab){
  var s=getSession(),admin=s&&s.role==='admin',leadRole=hasRole(['admin','manager']);
- var fTabs=TABS.concat(leadRole?[['staff','Staff'],['audit','Audit Log']]:[]);
+ var fTabs=TABS.concat(leadRole?[['settings','Settings'],['staff','Staff'],['audit','Audit Log']]:[]);
  if(!fTabs.some(function(t){return t[0]===tab}))tab='dashboard';
- var titles={dashboard:'Welcome back.',loans:'Loans.',clients:'Clients.',repayments:'Repayments.',collateral:'Collateral.',targets:'Targets.',staff:'Staff & Roles.',audit:'Audit Log.'};
- var lead=tab==='dashboard'?'Trimeldal Loans is a brand of Trimeldal Ventures Limited. All amounts are in ZMW, at a flat 10% weekly.':tab==='staff'?'Manage staff accounts, roles and password resets.':tab==='audit'?'Immutable trail of creates, updates and deletes across lending tables.':'Trimeldal Loans, a brand of Trimeldal Ventures Limited. All amounts are in ZMW.';
+ var titles={dashboard:'Welcome back.',loans:'Loans.',clients:'Clients.',repayments:'Repayments.',collateral:'Collateral.',reports:'Reports & Cashbook.',targets:'Targets.',settings:'System Settings.',staff:'Staff & Roles.',audit:'Audit Log.'};
+ var lead=tab==='dashboard'?'Trimeldal Loans is a brand of Trimeldal Ventures Limited. All amounts are in ZMW.':tab==='staff'?'Manage staff accounts, roles and password resets.':tab==='audit'?'Immutable trail of creates, updates and deletes across lending tables.':tab==='settings'?'Configure rates, penalty rules, approval limits and branches.':tab==='reports'?'Operational statements, PAR arrears, staff performance and cashbook reconciliation.':'Trimeldal Loans, a brand of Trimeldal Ventures Limited. All amounts are in ZMW.';
  var rb=s&&s.role?'<span class="rbadge'+(admin?' adm':'')+'">'+esc(roleLabel(s.role))+'</span>':'';
  app.innerHTML='<header class="top">'+brand('#3B1F5B','#3DBFA0','LOANS')+'<nav class="fnav" aria-label="Loans">'+fTabs.map(function(t){return '<a href="#/w/financial'+(t[0]==='dashboard'?'':'/'+t[0])+'"'+(t[0]===tab?' aria-current="page"':'')+'>'+t[1]+'</a>'}).join('')+'</nav><div class="sp"></div>'+rb+'<a class="link" href="#/workplaces">Workplaces</a><button class="link" id="so">Sign out</button></header>'+
- '<section class="hero">'+mark(300,'#52396F','#43386B','class="bg"')+'<div class="row"><div><div class="eyebrow">'+(tab==='dashboard'?'DASHBOARD':tab==='audit'?'AUDIT TRAIL':tab.toUpperCase())+'</div><h1>'+titles[tab]+'</h1><p>'+lead+'</p></div></div></section><main id="main"><div class="empty" style="padding-top:80px">Loading...</div></main>'+foot('Trimeldal Loans · ZMW · 10% weekly flat');
+ '<section class="hero">'+mark(300,'#52396F','#43386B','class="bg"')+'<div class="row"><div><div class="eyebrow">'+(tab==='dashboard'?'DASHBOARD':tab==='audit'?'AUDIT TRAIL':tab.toUpperCase())+'</div><h1>'+titles[tab]+'</h1><p>'+lead+'</p></div></div></section><main id="main"><div class="empty" style="padding-top:80px">Loading...</div></main>'+foot('Trimeldal Loans · ZMW');
  $('#so').onclick=function(){clearSession();location.hash='#/login'};
  window.scrollTo(0,0);
  if(tab==='staff'){renderStaffTab(admin);return}
  if(tab==='audit'){renderAuditTab();return}
- Promise.all(['clients','loans','repayments','collateral','targets'].map(function(t){return api(t,'?select=*'+(t==='repayments'?'&order=paid_on.desc,created_at.desc':t==='targets'?'&order=month.desc':''))}))
- .then(function(r){
-  var d={clients:r[0],loans:r[1],repayments:r[2],collateral:r[3],targets:r[4]},c=calc(d),m=$('#main'),has=d.loans.length>0;
-  var html='';
-  if(tab==='dashboard'){
-   var act=c.L.filter(function(x){return x.active}),out=act.reduce(function(a,x){return a+x.out},0),over=c.L.filter(function(x){return x.over}).length;
-   var K=[['Active loans',has?act.length:'—',''],['Outstanding (ZMW)',has?zmw(out):'—',''],['Collected this week (ZMW)',d.repayments.length?zmw(c.week):'—',''],['Overdue',has?over:'—',over?' warn':'']];
-   var rec=d.repayments.slice(0,6).map(function(x){var ln=c.L.filter(function(y){return y.l.id===x.loan_id})[0];return [esc(ln?ln.client:'—'),esc(x.loan_id),zmw(x.amount),fd(x.paid_on)]});
-   var pct=c.weeklyTarget?Math.min(100,Math.round(c.week/c.weeklyTarget*100)):0;
-   html='<div class="kpis">'+K.map(function(k,i){return '<div class="kpi'+k[2]+'" style="animation-delay:'+(i*70)+'ms"><div class="l">'+k[0]+'</div><div class="v">'+k[1]+'</div></div>'}).join('')+'</div>'+
-   '<div class="dash"><section class="box"><div class="bh"><h2>Recent repayments</h2><a href="#/w/financial/repayments">View all</a></div>'+table([['Client'],['Loan'],['Amount (ZMW)',1],['Date']],rec,'No repayments recorded yet. Repayments you record will show up here.')+'</section>'+
-   '<aside class="box"><h2 style="margin-bottom:18px">Weekly target</h2><div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+pct+'"><i style="width:'+pct+'%"></i></div>'+
-   (c.target?'<p class="mut">ZMW '+zmw(c.week)+' of '+zmw(c.weeklyTarget)+' this week ('+pct+'%). Based on the '+c.mk+' collections target of ZMW '+zmw(c.target.collections)+'.</p>':'<p class="mut">No target set for this week yet.</p>')+
-   '<button class="ghostb" id="st">Set a target</button><p class="mut" id="stm" style="margin:12px 0 0;font-size:13px" role="status"></p>'+
-   '</aside></div>'+
-   '<dialog id="td"><form method="dialog" id="tf"><h2>Set a target</h2><label for="tm">Month</label><input class="in" id="tm" type="month" required value="'+c.mk+'"><label for="tc">Collections (ZMW)</label><input class="in" id="tc" type="number" min="0" step="0.01" required><label for="tdv">Disbursements (ZMW)</label><input class="in" id="tdv" type="number" min="0" step="0.01" value="0"><label for="tn">New clients</label><input class="in" id="tn" type="number" min="0" step="1" value="0"><div id="te" style="color:#B3261E;font-size:14px;min-height:20px;margin-bottom:8px" role="alert"></div><div class="dacts"><button class="btn o" type="button" id="tx">Cancel</button><button class="btn p" type="submit">Save</button></div></form></dialog>';
-  } else if(tab==='loans'){
-   html='<div class="box" style="margin-top:-28px;position:relative">'+table([['Loan'],['Client'],['Date'],['Principal',1],['Weeks',1],['Total due',1],['Paid',1],['Outstanding',1],['Status']],c.L.map(function(x){return [esc(x.l.id),esc(x.client),fd(x.l.loan_date),zmw(x.l.principal),x.l.weeks,zmw(x.total),zmw(x.paid),zmw(x.out),'<span class="pillst '+(x.over?'o':x.active?'':'c')+'">'+(x.over?'Overdue':x.active?'Active':'Cleared')+'</span>']}),'No loans yet.')+'</div>';
-  } else if(tab==='clients'){
-   html='<div class="box" style="margin-top:-28px;position:relative">'+table([['Client'],['Name'],['Phone'],['Occupation'],['Joined']],d.clients.map(function(x){return [esc(x.id),esc(x.name),esc(x.phone),esc(x.occupation||'—'),fd(x.joined)]}),'No clients yet.')+'</div>';
-  } else if(tab==='repayments'){
-   html='<div class="box" style="margin-top:-28px;position:relative">'+table([['Date'],['Loan'],['Client'],['Amount (ZMW)',1],['Method'],['Receipt'],['Received by']],d.repayments.map(function(x){var ln=c.L.filter(function(y){return y.l.id===x.loan_id})[0];return [fd(x.paid_on),esc(x.loan_id),esc(ln?ln.client:'—'),zmw(x.amount),esc(x.method),esc(x.receipt),esc(x.received_by)]}),'No repayments recorded yet.')+'</div>';
-  } else if(tab==='collateral'){
-   html='<div class="box" style="margin-top:-28px;position:relative">'+table([['Loan'],['Type'],['Description'],['Value (ZMW)',1],['Condition'],['Location']],d.collateral.map(function(x){return [esc(x.loan_id),esc(x.type),esc(x.description),zmw(x.value),esc(x.condition),esc(x.location||'—')]}),'No collateral recorded yet.')+'</div>';
-  } else {
-   html='<div class="box" style="margin-top:-28px;position:relative">'+table([['Month'],['Collections (ZMW)',1],['Disbursements (ZMW)',1],['New clients',1]],d.targets.map(function(x){return [esc(x.month),zmw(x.collections),zmw(x.disbursements),x.new_clients]}),'No targets set yet.')+'</div>';
-  }
-  m.innerHTML=html;
-  if(tab==='dashboard'){
-   $('#st').onclick=function(){if(!admin){$('#stm').textContent='Only administrators can set targets.';return}$('#td').showModal();$('#tc').focus()};
-   $('#tx').onclick=function(){$('#td').close()};
-   $('#tf').addEventListener('submit',function(ev){ev.preventDefault();
-    var body=JSON.stringify({month:$('#tm').value,collections:+$('#tc').value,disbursements:+$('#tdv').value||0,new_clients:parseInt($('#tn').value,10)||0});
-    api('targets','?on_conflict=month',{method:'POST',headers:{'Content-Type':'application/json','Prefer':'resolution=merge-duplicates,return=minimal'},body:body})
-    .then(function(){$('#td').close();finance('dashboard')}).catch(function(e){$('#te').textContent=e.message});
-   });
-  }
+ if(tab==='settings'){renderSettingsTab();return}
+ Promise.all([
+  api('clients','?select=*&order=name.asc'),
+  api('loans','?select=*&order=loan_date.desc'),
+  api('repayments','?select=*&order=paid_on.desc,created_at.desc'),
+  api('collateral','?select=*'),
+  api('targets','?select=*&order=month.desc'),
+  safeApi('settings','?select=*&limit=1'),
+  safeApi('branches','?select=*&order=name.asc')
+ ]).then(function(r){
+  var d={clients:r[0]||[],loans:r[1]||[],repayments:r[2]||[],collateral:r[3]||[],targets:r[4]||[],cfg:defSet((r[5]||[])[0]),branches:(r[6]||[]).length?r[6]:[{name:'Head Office',is_active:true}]},c=calc(d),m=$('#main');
+  if(tab==='dashboard')renderDashboard(m,d,c,admin);
+  else if(tab==='loans')renderLoansTab(m,d,c,s);
+  else if(tab==='clients')renderClientsTab(m,d,c,s);
+  else if(tab==='repayments')renderRepaymentsTab(m,d,c,s);
+  else if(tab==='collateral')renderCollateralTab(m,d,c,s);
+  else if(tab==='reports')renderReportsTab(m,d,c,s);
+  else renderTargetsTab(m,d,c,admin);
  })
  .catch(function(e){if(getSession())$('#main').innerHTML='<div class="err" role="alert">'+esc(e.message||'Could not load data.')+' <a href="#/w/financial" onclick="location.reload()">Try again</a></div>'});
+}
+
+function renderDashboard(m,d,c,admin){
+ var has=d.loans.length>0,act=c.L.filter(function(x){return x.active}),out=act.reduce(function(a,x){return a+x.out},0),over=c.L.filter(function(x){return x.over}),overOut=over.reduce(function(a,x){return a+x.out},0);
+ var par=out>0?Math.round(overOut/out*100):0,intInc=c.L.filter(function(x){return x.st!=='rejected'&&x.st!=='draft'}).reduce(function(a,x){return a+x.interest+x.pen},0);
+ var alerts=buildAlerts(c,d.cfg);
+ var K=[['Active loans',has?act.length:'—',''],['Outstanding (ZMW)',has?zmw(out):'—',''],['Collected this week (ZMW)',d.repayments.length?zmw(c.week):'—',''],['Overdue ('+par+'% PAR)',has?over.length:'—',over.length?' warn':'']];
+ var rec=d.repayments.slice(0,6).map(function(x){var ln=c.L.filter(function(y){return y.l.id===x.loan_id})[0];return [esc(ln?ln.client:'—'),esc(x.loan_id),zmw(x.amount),fd(x.paid_on)]});
+ var pct=c.weeklyTarget?Math.min(100,Math.round(c.week/c.weeklyTarget*100)):0;
+ m.innerHTML='<div class="kpis">'+K.map(function(k,i){return '<div class="kpi'+k[2]+'" style="animation-delay:'+(i*70)+'ms"><div class="l">'+k[0]+'</div><div class="v">'+k[1]+'</div></div>'}).join('')+'</div>'+
+ '<div class="dash"><section class="box"><div class="bh"><h2>Recent repayments</h2><a href="#/w/financial/repayments">View all</a></div>'+table([['Client'],['Loan'],['Amount (ZMW)',1],['Date']],rec,'No repayments recorded yet.')+
+ '<div class="ql"><h3>Alerts &amp; Reminders ('+alerts.length+')</h3>'+
+ (alerts.length?table([['Alert'],['Loan'],['Client'],['Details'],['Action']],alerts.slice(0,6).map(function(a){return ['<span class="pillst '+a.sev+'">'+esc(a.type)+'</span>',esc(a.loan),esc(a.client),esc(a.msg),'<button class="btn o sm" data-rem="'+esc(a.client+' ('+a.loan+'): '+a.type+' — '+a.msg)+'">Copy</button>']}),''):'<p class="mut">No overdue loans, low collateral or pending approvals.</p>')+
+ '</div></section>'+
+ '<aside class="box"><h2 style="margin-bottom:18px">Weekly target</h2><div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+pct+'"><i style="width:'+pct+'%"></i></div>'+
+ (c.target?'<p class="mut">ZMW '+zmw(c.week)+' of '+zmw(c.weeklyTarget)+' this week ('+pct+'%). Based on the '+c.mk+' target of ZMW '+zmw(c.target.collections)+'.</p>':'<p class="mut">No target set for this week yet.</p>')+
+ '<button class="ghostb" id="st">Set a target</button><p class="mut" id="stm" style="margin:12px 0 0;font-size:13px" role="status"></p>'+
+ '<div class="ql"><h3>Portfolio snapshot</h3><p class="mut" style="margin-bottom:6px">Projected interest &amp; penalties: <strong>ZMW '+zmw(intInc)+'</strong></p><p class="mut" style="margin:0">Active borrowers: <strong>'+Object.keys(act.reduce(function(a,x){a[x.l.client_id]=1;return a},{})).length+'</strong></p></div>'+
+ '</aside></div>'+
+ '<dialog id="td"><form method="dialog" id="tf"><h2>Set a target</h2><label for="tm">Month</label><input class="in" id="tm" type="month" required value="'+c.mk+'"><label for="tc">Collections (ZMW)</label><input class="in" id="tc" type="number" min="0" step="0.01" required><label for="tdv">Disbursements (ZMW)</label><input class="in" id="tdv" type="number" min="0" step="0.01" value="0"><label for="tn">New clients</label><input class="in" id="tn" type="number" min="0" step="1" value="0"><div id="te" style="color:#B3261E;font-size:14px;min-height:20px;margin-bottom:8px" role="alert"></div><div class="dacts"><button class="btn o" type="button" id="tx">Cancel</button><button class="btn p" type="submit">Save</button></div></form></dialog>';
+ m.querySelectorAll('[data-rem]').forEach(function(b){b.onclick=function(){if(navigator.clipboard)navigator.clipboard.writeText(b.dataset.rem);b.textContent='Copied'}});
+ $('#st').onclick=function(){if(!admin){$('#stm').textContent='Only administrators can set targets.';return}$('#td').showModal();$('#tc').focus()};
+ $('#tx').onclick=function(){$('#td').close()};
+ $('#tf').addEventListener('submit',function(ev){ev.preventDefault();
+  var body=JSON.stringify({month:$('#tm').value,collections:+$('#tc').value,disbursements:+$('#tdv').value||0,new_clients:parseInt($('#tn').value,10)||0});
+  api('targets','?on_conflict=month',{method:'POST',headers:{'Content-Type':'application/json','Prefer':'resolution=merge-duplicates,return=minimal'},body:body})
+  .then(function(){$('#td').close();finance('dashboard')}).catch(function(e){$('#te').textContent=e.message});
+ });
+}
+
+function renderLoansTab(m,d,c,s){
+ var fst='';
+ function draw(){
+  var list=c.L.filter(function(x){return !fst||x.st===fst});
+  m.innerHTML='<div class="box" style="margin-top:-28px;position:relative">'+
+   '<div class="fbar"><select id="lft" class="in" aria-label="Filter by status"><option value="">All statuses</option>'+['submitted','assessed','approved','active','overdue','cleared','rejected','restructured'].map(function(st){return '<option value="'+st+'"'+(fst===st?' selected':'')+'>'+st+'</option>'}).join('')+'</select><div class="sp"></div>'+(hasRole(['admin','manager','loan_officer'])?'<button class="btn p sm" id="ladd">+ New loan application</button>':'')+'</div>'+
+   table([['Loan'],['Client'],['Date'],['Principal',1],['Weeks',1],['Total due',1],['Paid',1],['Outstanding',1],['Status'],['Actions']],list.map(function(x){
+    return [esc(x.l.id),esc(x.client),fd(x.l.loan_date),zmw(x.l.principal),x.l.weeks,zmw(x.total),zmw(x.paid),zmw(x.out),statusBadge(x.st),'<button class="btn o sm" data-lm="'+esc(x.l.id)+'">Manage</button>'];
+   }),'No loans match this filter.')+
+   '</div><dialog id="ld"></dialog><dialog id="lmd" style="width:min(680px,95vw)"></dialog>';
+  $('#lft').onchange=function(){fst=this.value;draw()};
+  if($('#ladd'))$('#ladd').onclick=function(){openApp('')};
+  m.querySelectorAll('[data-lm]').forEach(function(b){b.onclick=function(){openManage(b.dataset.lm)}});
+ }
+ function openApp(parentId,presetAmt,presetClient){
+  var dl=$('#ld');
+  var cls=d.clients.filter(function(x){return x.status!=='blacklisted'});
+  dl.innerHTML='<form method="dialog" id="lf2"><h2>'+(parentId?'Restructure / Renew Loan':'New Loan Application')+'</h2>'+
+   '<label for="lc">Client</label><select class="in" id="lc" required>'+cls.map(function(x){return '<option value="'+esc(x.id)+'"'+(presetClient===x.id?' selected':'')+'>'+esc(x.name)+' ('+esc(x.phone)+')</option>'}).join('')+'</select>'+
+   '<label for="lp">Principal (ZMW)</label><input class="in" id="lp" type="number" min="1" step="0.01" required value="'+(presetAmt||1000)+'">'+
+   '<label for="lr">Weekly interest rate (%)</label><input class="in" id="lr" type="number" min="0" step="0.1" required value="'+d.cfg.default_rate+'">'+
+   '<label for="lw">Term (weeks)</label><input class="in" id="lw" type="number" min="1" step="1" required value="'+d.cfg.default_weeks+'">'+
+   '<label for="lpu">Purpose</label><input class="in" id="lpu" placeholder="Working capital, stock, etc.">'+
+   '<label for="lbr">Branch</label><select class="in" id="lbr">'+d.branches.map(function(b){return '<option value="'+esc(b.name)+'">'+esc(b.name)+'</option>'}).join('')+'</select>'+
+   '<div id="lprev" class="toast" style="margin-bottom:12px"></div>'+
+   '<label class="keep"><input type="checkbox" id="lagr" required> Client accepts loan terms &amp; repayment schedule</label>'+
+   '<div id="le" style="color:#B3261E;font-size:14px;min-height:20px;margin-bottom:8px" role="alert"></div>'+
+   '<div class="dacts"><button class="btn o" type="button" id="lx">Cancel</button><button class="btn p" type="submit">Submit application</button></div></form>';
+  function updPrev(){
+   var pr=+$('#lp').value||0,rt=+$('#lr').value||0,wk=+$('#lw').value||1,tot=pr*(1+rt/100*wk),inst=tot/wk;
+   var cl=c.cl[$('#lc').value]||{},inc=Number(cl.monthly_income||0),aff=inc>0?Math.round((inst*4)/inc*100)+'% of monthly income':'Income not recorded';
+   $('#lprev').textContent='Total due: ZMW '+zmw(tot)+' · Weekly installment: ZMW '+zmw(inst)+' · Affordability: '+aff;
+  }
+  ['lc','lp','lr','lw'].forEach(function(id){$('#'+id).oninput=updPrev});updPrev();
+  $('#lx').onclick=function(){dl.close()};
+  $('#lf2').addEventListener('submit',function(ev){ev.preventDefault();
+   if(!cls.length){$('#le').textContent='Register a client first.';return}
+   if(!$('#lagr').checked){$('#le').textContent='Confirm agreement acceptance.';return}
+   var payload={client_id:$('#lc').value,loan_date:isod(new Date()),principal:+$('#lp').value,rate:+$('#lr').value,weeks:parseInt($('#lw').value,10),status:'submitted',purpose:$('#lpu').value.trim()||null,branch:$('#lbr').value,parent_loan_id:parentId||null,agreement_accepted:true};
+   api('loans','',{method:'POST',headers:{'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify(payload)})
+   .then(function(){dl.close();finance('loans')}).catch(function(e){$('#le').textContent=e.message});
+  });
+  dl.showModal();
+ }
+ function openManage(id){
+  var x=c.L.filter(function(y){return y.l.id===id})[0];if(!x)return;
+  var dl=$('#lmd'),l=x.l;
+  dl.innerHTML='<button class="dclose" id="lmx" aria-label="Close">×</button><h2>Loan '+esc(l.id)+'</h2><p class="mut">'+esc(x.client)+' · '+statusBadge(x.st)+'</p>'+
+   '<dl class="dl" style="grid-template-columns:140px 1fr"><dt>Principal</dt><dd>ZMW '+zmw(l.principal)+'</dd><dt>Total due</dt><dd>ZMW '+zmw(x.total)+(x.pen?' (incl. ZMW '+zmw(x.pen)+' penalty)':'')+'</dd><dt>Paid / Out</dt><dd>ZMW '+zmw(x.paid)+' / ZMW '+zmw(x.out)+'</dd><dt>Collateral</dt><dd>ZMW '+zmw(x.colVal)+' ('+x.cov+'% coverage)</dd><dt>Branch</dt><dd>'+esc(l.branch||'Head Office')+'</dd><dt>Risk score</dt><dd>'+(l.risk_score||'Not assessed')+'</dd></dl>'+
+   '<div id="lmsch"><p class="mut">Loading schedule...</p></div>'+
+   '<div id="lmmsg" style="color:#B3261E;font-size:14px;min-height:20px;margin:8px 0" role="alert"></div>'+
+   '<div class="fbar" id="lmacts"></div>';
+  $('#lmx').onclick=function(){dl.close()};
+  safeApi('repayment_schedule','?loan_id=eq.'+encodeURIComponent(id)+'&order=installment_no.asc').then(function(sch){
+   $('#lmsch').innerHTML=sch.length?'<div class="dsec">Repayment schedule</div>'+table([['#'],['Due date'],['Total due',1],['Paid',1],['Status']],sch.map(function(r){return [r.installment_no,fd(r.due_date),zmw(r.total_due),zmw(r.paid_amount),statusBadge(r.status)]}),''):'<p class="mut">Repayment schedule is generated upon disbursement.</p>';
+  });
+  var acts=[];
+  if(hasRole(['admin','manager','loan_officer'])&&(l.status==='submitted'||l.status==='draft'))acts.push('<button class="btn o sm" id="ba">Assess</button>');
+  var canApprove=hasRole(['admin'])||(hasRole(['manager'])&&Number(l.principal)<=Number(d.cfg.manager_approval_limit))||(hasRole(['loan_officer'])&&Number(l.principal)<=Number(d.cfg.officer_approval_limit));
+  if(canApprove&&(l.status==='submitted'||l.status==='assessed'))acts.push('<button class="btn p sm" id="bap">Approve</button><button class="btn o sm" id="brj">Reject</button>');
+  if(hasRole(['admin','manager','cashier'])&&['approved','submitted','assessed'].indexOf(l.status)>-1)acts.push('<button class="btn p sm" id="bdb">Disburse</button>');
+  if(hasRole(['admin','manager'])&&x.over)acts.push('<button class="btn o sm" id="bpn">Apply penalty ('+d.cfg.penalty_rate+'%)</button>');
+  if(hasRole(['admin','manager','loan_officer'])&&x.active)acts.push('<button class="btn o sm" id="brs">Restructure</button>');
+  acts.push('<button class="btn o sm" id="bpr">Print contract</button>');
+  $('#lmacts').innerHTML=acts.join('');
+  if($('#ba'))$('#ba').onclick=function(){
+   var sc=prompt('Enter borrower risk score (1-100):','75');if(!sc)return;
+   var nt=prompt('Assessment notes:','Verified income and collateral.');
+   api('loans','?id=eq.'+encodeURIComponent(id),{method:'PATCH',headers:{'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify({status:'assessed',risk_score:parseInt(sc,10)||75,assessment_notes:nt||'',assessed_by:USER,assessed_at:new Date().toISOString()})})
+   .then(function(){dl.close();finance('loans')}).catch(function(e){$('#lmmsg').textContent=e.message});
+  };
+  if($('#bap'))$('#bap').onclick=function(){
+   api('loans','?id=eq.'+encodeURIComponent(id),{method:'PATCH',headers:{'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify({status:'approved',approved_by:USER,approved_at:new Date().toISOString()})})
+   .then(function(){dl.close();finance('loans')}).catch(function(e){$('#lmmsg').textContent=e.message});
+  };
+  if($('#brj'))$('#brj').onclick=function(){
+   api('loans','?id=eq.'+encodeURIComponent(id),{method:'PATCH',headers:{'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify({status:'rejected'})})
+   .then(function(){dl.close();finance('loans')}).catch(function(e){$('#lmmsg').textContent=e.message});
+  };
+  if($('#bdb'))$('#bdb').onclick=function(){
+   var mt=prompt('Disbursement method (Cash / Mobile Money / Bank Transfer):','Cash')||'Cash';
+   rpc('disburse_loan',{p_loan_id:id,p_method:mt,p_disbursed_on:isod(new Date())})
+   .then(function(){dl.close();finance('loans')}).catch(function(e){$('#lmmsg').textContent=e.message});
+  };
+  if($('#bpn'))$('#bpn').onclick=function(){
+   var add=Math.round(Number(l.principal)*(Number(d.cfg.penalty_rate)/100)*100)/100;
+   api('loans','?id=eq.'+encodeURIComponent(id),{method:'PATCH',headers:{'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify({penalty_accrued:Number(l.penalty_accrued||0)+add})})
+   .then(function(){dl.close();finance('loans')}).catch(function(e){$('#lmmsg').textContent=e.message});
+  };
+  if($('#brs'))$('#brs').onclick=function(){dl.close();openApp(id,Math.round(x.out*100)/100,l.client_id)};
+  $('#bpr').onclick=function(){
+   printHTML('Loan Agreement '+l.id,'<h1>Trimeldal Financial Services — Loan Agreement</h1><p class="mut">Loan ID: '+esc(l.id)+' · Date: '+fd(l.loan_date)+'</p><table><tr><th>Borrower</th><td>'+esc(x.client)+' ('+esc(x.phone)+')</td></tr><tr><th>Principal</th><td>ZMW '+zmw(l.principal)+'</td></tr><tr><th>Interest Rate &amp; Term</th><td>'+l.rate+'% weekly flat × '+l.weeks+' weeks</td></tr><tr><th>Total Repayable</th><td>ZMW '+zmw(x.total)+'</td></tr><tr><th>Purpose</th><td>'+esc(l.purpose||'Personal / Business')+'</td></tr></table><p style="margin-top:40px">Borrower Signature: ______________________ &nbsp;&nbsp; Officer: '+esc(USER)+'</p>');
+  };
+  dl.showModal();
+ }
+ draw();
+}
+
+function renderClientsTab(m,d,c,s){
+ var q='';
+ function draw(){
+  var list=d.clients.filter(function(x){return !q||(x.name+' '+x.phone+' '+(x.nrc_number||'')).toLowerCase().indexOf(q)>-1});
+  m.innerHTML='<div class="box" style="margin-top:-28px;position:relative">'+
+   '<div class="fbar"><input class="in" id="cq" type="search" placeholder="Search name, phone, NRC..." value="'+esc(q)+'"><div class="sp"></div>'+(hasRole(['admin','manager','loan_officer'])?'<button class="btn p sm" id="cadd">+ New client</button>':'')+'</div>'+
+   table([['Client'],['Name'],['Phone'],['NRC'],['Status'],['Joined'],['Actions']],list.map(function(x){
+    return [esc(x.id),esc(x.name),esc(x.phone),esc(x.nrc_number||'—'),statusBadge(x.status||'active'),fd(x.joined),'<button class="btn o sm" data-cp="'+esc(x.id)+'">Profile</button>'+(hasRole(['admin','manager','loan_officer'])?' <button class="btn o sm" data-ce="'+esc(x.id)+'">Edit</button>':'')];
+   }),'No clients match.')+'</div><dialog id="cd"></dialog><dialog id="cpd" style="width:min(680px,95vw)"></dialog>';
+  $('#cq').oninput=function(){q=this.value.toLowerCase().trim();draw()};
+  if($('#cadd'))$('#cadd').onclick=function(){openForm(null)};
+  m.querySelectorAll('[data-ce]').forEach(function(b){b.onclick=function(){openForm(d.clients.filter(function(x){return x.id===b.dataset.ce})[0])}});
+  m.querySelectorAll('[data-cp]').forEach(function(b){b.onclick=function(){openProfile(b.dataset.cp)}});
+ }
+ function openForm(x){
+  var dl=$('#cd');
+  dl.innerHTML='<form method="dialog" id="cf2"><h2>'+(x?'Edit Client':'New Client')+'</h2>'+
+   '<label for="cn">Full name</label><input class="in" id="cn" required value="'+esc(x?x.name:'')+'">'+
+   '<label for="cp">Phone</label><input class="in" id="cp" required value="'+esc(x?x.phone:'')+'">'+
+   '<label for="cnrc">NRC / National ID</label><input class="in" id="cnrc" value="'+esc(x?x.nrc_number||'':'')+'">'+
+   '<label for="cad">Residential address</label><input class="in" id="cad" value="'+esc(x?x.address||'':'')+'">'+
+   '<label for="coc">Occupation</label><input class="in" id="coc" value="'+esc(x?x.occupation||'':'')+'">'+
+   '<label for="cinc">Monthly income (ZMW)</label><input class="in" id="cinc" type="number" min="0" step="0.01" value="'+esc(x?x.monthly_income||0:0)+'">'+
+   '<label for="cnk">Next of kin name</label><input class="in" id="cnk" value="'+esc(x?x.next_of_kin_name||'':'')+'">'+
+   '<label for="cnkp">Next of kin phone</label><input class="in" id="cnkp" value="'+esc(x?x.next_of_kin_phone||'':'')+'">'+
+   '<label for="cst">Account status</label><select class="in" id="cst">'+['active','inactive','blacklisted'].map(function(st){return '<option value="'+st+'"'+((x?x.status:'active')===st?' selected':'')+'>'+st+'</option>'}).join('')+'</select>'+
+   '<label for="cidf">ID document (optional)</label><input class="in" id="cidf" type="file" accept="image/*,.pdf" style="padding:10px">'+
+   '<div id="ce" style="color:#B3261E;font-size:14px;min-height:20px;margin-bottom:8px" role="alert"></div>'+
+   '<div class="dacts"><button class="btn o" type="button" id="cx">Cancel</button><button class="btn p" type="submit">Save</button></div></form>';
+  $('#cx').onclick=function(){dl.close()};
+  $('#cf2').addEventListener('submit',function(ev){ev.preventDefault();
+   var nm=$('#cn').value.trim(),ph=$('#cp').value.trim(),nrc=$('#cnrc').value.trim();
+   if(!nm||!ph){$('#ce').textContent='Name and phone are required.';return}
+   var dup=d.clients.filter(function(o){return (!x||o.id!==x.id)&&((nrc&&o.nrc_number&&o.nrc_number.toLowerCase()===nrc.toLowerCase())||o.phone===ph)})[0];
+   if(dup&&!confirm('Possible duplicate client found ('+dup.name+', '+dup.phone+'). Continue anyway?'))return;
+   var fl=$('#cidf').files[0];
+   (fl?uploadDoc('clients',fl):Promise.resolve(x?x.id_doc_path:null)).then(function(docPath){
+    var body={name:nm,phone:ph,nrc_number:nrc||null,address:$('#cad').value.trim()||null,occupation:$('#coc').value.trim()||null,monthly_income:+$('#cinc').value||0,next_of_kin_name:$('#cnk').value.trim()||null,next_of_kin_phone:$('#cnkp').value.trim()||null,status:$('#cst').value,id_doc_path:docPath};
+    if(!x)body.joined=isod(new Date());
+    return api('clients',x?'?id=eq.'+encodeURIComponent(x.id):'',{method:x?'PATCH':'POST',headers:{'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify(body)});
+   }).then(function(){dl.close();finance('clients')}).catch(function(e){$('#ce').textContent=e.message});
+  });
+  dl.showModal();
+ }
+ function openProfile(cid){
+  var x=c.cl[cid];if(!x)return;
+  var loans=c.L.filter(function(l){return l.l.client_id===cid}),dl=$('#cpd');
+  dl.innerHTML='<button class="dclose" id="cpx" aria-label="Close">×</button><h2>'+esc(x.name)+'</h2><p class="mut">'+esc(x.id)+' · '+esc(x.phone)+' · '+statusBadge(x.status||'active')+'</p>'+
+   '<dl class="dl" style="grid-template-columns:140px 1fr"><dt>NRC</dt><dd>'+esc(x.nrc_number||'—')+'</dd><dt>Address</dt><dd>'+esc(x.address||'—')+'</dd><dt>Next of kin</dt><dd>'+esc(x.next_of_kin_name||'—')+(x.next_of_kin_phone?' ('+esc(x.next_of_kin_phone)+')':'')+'</dd></dl>'+
+   '<div class="fbar"><button class="btn o sm" id="cpst">Print statement</button>'+(x.id_doc_path?'<button class="btn o sm" id="cpid">View ID doc</button>':'')+'</div>'+
+   '<div class="dsec">Loan history</div>'+table([['Loan'],['Date'],['Principal',1],['Paid',1],['Outstanding',1],['Status']],loans.map(function(l){return [esc(l.l.id),fd(l.l.loan_date),zmw(l.l.principal),zmw(l.paid),zmw(l.out),statusBadge(l.st)]}),'No loans for this client.')+
+   '<div class="dsec">Communication log</div><div id="cmms"><p class="mut">Loading...</p></div>'+
+   '<form id="cmf" class="fbar" style="margin-top:10px"><select id="cmc" class="in" style="min-width:110px"><option value="call">Call</option><option value="whatsapp">WhatsApp</option><option value="sms">SMS</option><option value="email">Email</option></select><input id="cmm" class="in" style="flex:1" placeholder="Log communication note..." required><button class="btn p sm" type="submit">Log</button></form>';
+  $('#cpx').onclick=function(){dl.close()};
+  if($('#cpid'))$('#cpid').onclick=function(){signedUrl(x.id_doc_path).then(function(u){window.open(u,'_blank')}).catch(function(e){alert(e.message)})};
+  $('#cpst').onclick=function(){
+   printHTML('Client Statement - '+x.name,'<h1>Trimeldal Financial Services — Client Statement</h1><p class="mut">'+esc(x.name)+' ('+esc(x.id)+') · '+esc(x.phone)+'</p>'+table([['Loan'],['Date'],['Principal',1],['Total due',1],['Paid',1],['Outstanding',1],['Status']],loans.map(function(l){return [esc(l.l.id),fd(l.l.loan_date),zmw(l.l.principal),zmw(l.total),zmw(l.paid),zmw(l.out),esc(l.st)]}),'No loans.'));
+  };
+  function loadComms(){
+   safeApi('client_communications','?client_id=eq.'+encodeURIComponent(cid)+'&order=created_at.desc&limit=10').then(function(rows){
+    $('#cmms').innerHTML=rows.length?table([['When'],['Channel'],['Note'],['By']],rows.map(function(r){return [fd(r.created_at.slice(0,10)),esc(r.channel),esc(r.message),esc(r.logged_by||'—')]}),''):'<p class="mut">No communications logged yet.</p>';
+   });
+  }
+  loadComms();
+  $('#cmf').addEventListener('submit',function(ev){ev.preventDefault();
+   api('client_communications','',{method:'POST',headers:{'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify({client_id:cid,channel:$('#cmc').value,message:$('#cmm').value.trim(),logged_by:USER})})
+   .then(function(){$('#cmm').value='';loadComms()}).catch(function(e){alert(e.message)});
+  });
+  dl.showModal();
+ }
+ draw();
+}
+
+function renderRepaymentsTab(m,d,c,s){
+ var act=c.L.filter(function(x){return x.active}),canPay=hasRole(['admin','manager','loan_officer','cashier']),canRev=hasRole(['admin','manager']);
+ m.innerHTML='<div class="box" style="margin-top:-28px;position:relative">'+
+  '<div class="fbar"><strong>'+d.repayments.length+' repayment'+(d.repayments.length===1?'':'s')+'</strong><div class="sp"></div>'+(canPay?'<button class="btn p sm" id="radd">+ Record repayment</button>':'')+'</div>'+
+  table([['Date'],['Loan'],['Client'],['Amount (ZMW)',1],['Method'],['Receipt'],['Received by'],['Actions']],d.repayments.map(function(x){
+   var ln=c.L.filter(function(y){return y.l.id===x.loan_id})[0];
+   var acts='<button class="btn o sm" data-rc="'+esc(x.id)+'">Receipt</button>';
+   if(canRev&&!x.is_reversal&&Number(x.amount)>0)acts+=' <button class="btn o sm" data-rv="'+esc(x.id)+'">Reverse</button>';
+   return [fd(x.paid_on),esc(x.loan_id),esc(ln?ln.client:'—'),zmw(x.amount),esc(x.method),esc(x.receipt||'—'),esc(x.received_by||'—'),acts];
+  }),'No repayments recorded yet.')+
+  '</div><dialog id="rd"></dialog>';
+ if($('#radd'))$('#radd').onclick=function(){
+  var dl=$('#rd');
+  dl.innerHTML='<form method="dialog" id="rf2"><h2>Record Repayment</h2>'+
+   '<label for="rl">Loan</label><select class="in" id="rl" required>'+act.map(function(x){return '<option value="'+esc(x.l.id)+'">'+esc(x.l.id)+' — '+esc(x.client)+' (Out: ZMW '+zmw(x.out)+')</option>'}).join('')+'</select>'+
+   '<label for="ra">Amount (ZMW)</label><input class="in" id="ra" type="number" min="0.01" step="0.01" required>'+
+   '<label for="rm">Method</label><select class="in" id="rm"><option>Cash</option><option>Mobile Money</option><option>Bank Transfer</option></select>'+
+   '<label for="rdt">Payment date</label><input class="in" id="rdt" type="date" required value="'+isod(new Date())+'">'+
+   '<div id="re" style="color:#B3261E;font-size:14px;min-height:20px;margin-bottom:8px" role="alert"></div>'+
+   '<div class="dacts"><button class="btn o" type="button" id="rx">Cancel</button><button class="btn p" type="submit">Post payment</button></div></form>';
+  $('#rx').onclick=function(){dl.close()};
+  $('#rf2').addEventListener('submit',function(ev){ev.preventDefault();
+   if(!act.length){$('#re').textContent='No active loans available.';return}
+   rpc('record_repayment',{p_loan_id:$('#rl').value,p_amount:+$('#ra').value,p_method:$('#rm').value,p_paid_on:$('#rdt').value})
+   .then(function(){dl.close();finance('repayments')}).catch(function(e){$('#re').textContent=e.message});
+  });
+  dl.showModal();
+ };
+ m.querySelectorAll('[data-rc]').forEach(function(b){b.onclick=function(){
+  var r=d.repayments.filter(function(x){return String(x.id)===b.dataset.rc})[0];if(!r)return;
+  var ln=c.L.filter(function(y){return y.l.id===r.loan_id})[0];
+  printHTML('Receipt '+r.receipt,'<h1>Trimeldal Financial Services — Payment Receipt</h1><table><tr><th>Receipt #</th><td>'+esc(r.receipt)+'</td></tr><tr><th>Date</th><td>'+fd(r.paid_on)+'</td></tr><tr><th>Client</th><td>'+esc(ln?ln.client:'—')+'</td></tr><tr><th>Loan ID</th><td>'+esc(r.loan_id)+'</td></tr><tr><th>Amount</th><td>ZMW '+zmw(r.amount)+'</td></tr><tr><th>Method</th><td>'+esc(r.method)+'</td></tr><tr><th>Received by</th><td>'+esc(r.received_by||'—')+'</td></tr></table>');
+ }});
+ m.querySelectorAll('[data-rv]').forEach(function(b){b.onclick=function(){
+  var reason=prompt('Enter reason for reversing this repayment:');if(!reason)return;
+  rpc('reverse_repayment',{p_repayment_id:parseInt(b.dataset.rv,10),p_reason:reason})
+  .then(function(){finance('repayments')}).catch(function(e){alert(e.message)});
+ }});
+}
+
+function renderCollateralTab(m,d,c,s){
+ var canEdit=hasRole(['admin','manager','loan_officer']),canRel=hasRole(['admin','manager']);
+ m.innerHTML='<div class="box" style="margin-top:-28px;position:relative">'+
+  '<div class="fbar"><strong>'+d.collateral.length+' collateral item'+(d.collateral.length===1?'':'s')+'</strong><div class="sp"></div>'+(canEdit?'<button class="btn p sm" id="kadd">+ Add collateral</button>':'')+'</div>'+
+  table([['Loan'],['Type'],['Description'],['Value (ZMW)',1],['Coverage'],['Status'],['Location'],['Actions']],d.collateral.map(function(x){
+   var ln=c.L.filter(function(y){return y.l.id===x.loan_id})[0],cov=ln&&ln.l.principal?Math.round(Number(x.value)/Number(ln.l.principal)*100)+'%':'—';
+   var acts=[];if(x.photo_path)acts.push('<button class="btn o sm" data-kp="'+esc(x.photo_path)+'">Photo</button>');
+   if(canRel&&(x.status||'held')==='held')acts.push('<button class="btn o sm" data-kr="'+esc(x.id)+'">Release</button>');
+   return [esc(x.loan_id),esc(x.type),esc(x.description),zmw(x.value),cov,statusBadge(x.status||'held'),esc(x.location||'—'),acts.join(' ')||'—'];
+  }),'No collateral recorded yet.')+
+  '</div><dialog id="kd"></dialog>';
+ if($('#kadd'))$('#kadd').onclick=function(){
+  var dl=$('#kd');
+  dl.innerHTML='<form method="dialog" id="kf2"><h2>Add Collateral</h2>'+
+   '<label for="kl">Loan</label><select class="in" id="kl" required>'+d.loans.map(function(l){return '<option value="'+esc(l.id)+'">'+esc(l.id)+'</option>'}).join('')+'</select>'+
+   '<label for="kt">Item type</label><input class="in" id="kt" required placeholder="Vehicle, Electronics, Title Deed...">'+
+   '<label for="kds">Description</label><input class="in" id="kds" required>'+
+   '<label for="kv">Estimated value (ZMW)</label><input class="in" id="kv" type="number" min="1" step="0.01" required>'+
+   '<label for="kc">Condition</label><input class="in" id="kc" value="Good">'+
+   '<label for="klo">Storage location</label><input class="in" id="klo" value="Head Office Vault">'+
+   '<label for="kph">Photo (optional)</label><input class="in" id="kph" type="file" accept="image/*" style="padding:10px">'+
+   '<div id="ke" style="color:#B3261E;font-size:14px;min-height:20px;margin-bottom:8px" role="alert"></div>'+
+   '<div class="dacts"><button class="btn o" type="button" id="kx">Cancel</button><button class="btn p" type="submit">Save</button></div></form>';
+  $('#kx').onclick=function(){dl.close()};
+  $('#kf2').addEventListener('submit',function(ev){ev.preventDefault();
+   if(!d.loans.length){$('#ke').textContent='Create a loan first.';return}
+   var fl=$('#kph').files[0];
+   (fl?uploadDoc('collateral',fl):Promise.resolve(null)).then(function(path){
+    return api('collateral','',{method:'POST',headers:{'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify({loan_id:$('#kl').value,type:$('#kt').value.trim(),description:$('#kds').value.trim(),value:+$('#kv').value,condition:$('#kc').value.trim(),location:$('#klo').value.trim(),status:'held',photo_path:path})});
+   }).then(function(){dl.close();finance('collateral')}).catch(function(e){$('#ke').textContent=e.message});
+  });
+  dl.showModal();
+ };
+ m.querySelectorAll('[data-kp]').forEach(function(b){b.onclick=function(){signedUrl(b.dataset.kp).then(function(u){window.open(u,'_blank')}).catch(function(e){alert(e.message)})}});
+ m.querySelectorAll('[data-kr]').forEach(function(b){b.onclick=function(){
+  var note=prompt('Release notes (e.g. Loan cleared):','Loan cleared');if(note===null)return;
+  api('collateral','?id=eq.'+encodeURIComponent(b.dataset.kr),{method:'PATCH',headers:{'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify({status:'released',released_at:new Date().toISOString(),released_by:USER,release_notes:note})})
+  .then(function(){finance('collateral')}).catch(function(e){alert(e.message)});
+ }});
+}
+
+function renderReportsTab(m,d,c,s){
+ var sub='daily',rDate=isod(new Date());
+ safeApi('cashbook_entries','?select=*&order=entry_date.desc,id.desc&limit=200').then(function(cb){
+  function draw(){
+   var cols=[],rows=[],title='';
+   if(sub==='daily'){
+    title='Daily Collections ('+rDate+')';
+    var list=d.repayments.filter(function(r){return r.paid_on===rDate});
+    cols=[['Time/Date'],['Loan'],['Client'],['Amount (ZMW)',1],['Method'],['Receipt'],['Received by']];
+    rows=list.map(function(x){var ln=c.L.filter(function(y){return y.l.id===x.loan_id})[0];return [fd(x.paid_on),esc(x.loan_id),esc(ln?ln.client:'—'),zmw(x.amount),esc(x.method),esc(x.receipt),esc(x.received_by||'—')]});
+   }else if(sub==='register'){
+    title='Loan Register';
+    cols=[['Loan'],['Client'],['Date'],['Principal',1],['Total due',1],['Paid',1],['Outstanding',1],['Status']];
+    rows=c.L.map(function(x){return [esc(x.l.id),esc(x.client),fd(x.l.loan_date),zmw(x.l.principal),zmw(x.total),zmw(x.paid),zmw(x.out),esc(x.st)]});
+   }else if(sub==='arrears'){
+    title='Arrears & Portfolio-at-Risk (PAR)';
+    cols=[['Loan'],['Client'],['Phone'],['Days Overdue',1],['PAR Bucket'],['Outstanding (ZMW)',1]];
+    rows=c.L.filter(function(x){return x.over}).map(function(x){var bk=x.daysOver<=7?'1-7 days':x.daysOver<=30?'8-30 days':x.daysOver<=60?'31-60 days':'60+ days';return [esc(x.l.id),esc(x.client),esc(x.phone),x.daysOver,bk,zmw(x.out)]});
+   }else if(sub==='monthly'){
+    title='Monthly Performance & Interest Income';
+    var byM={};
+    c.L.filter(function(x){return x.st!=='rejected'&&x.st!=='draft'}).forEach(function(x){var k=String(x.l.loan_date).slice(0,7);if(!byM[k])byM[k]={n:0,p:0,i:0,pen:0};byM[k].n++;byM[k].p+=Number(x.l.principal);byM[k].i+=x.interest;byM[k].pen+=x.pen});
+    cols=[['Month'],['Loans',1],['Principal (ZMW)',1],['Interest Income (ZMW)',1],['Penalties (ZMW)',1]];
+    rows=Object.keys(byM).sort().reverse().map(function(k){return [k,byM[k].n,zmw(byM[k].p),zmw(byM[k].i),zmw(byM[k].pen)]});
+   }else if(sub==='staffperf'){
+    title='Staff Collection Performance';
+    var byS={};d.repayments.forEach(function(r){var k=r.received_by||'Unknown';if(!byS[k])byS[k]={n:0,amt:0};byS[k].n++;byS[k].amt+=Number(r.amount)});
+    cols=[['Staff Member'],['Receipts Count',1],['Total Collected (ZMW)',1]];
+    rows=Object.keys(byS).map(function(k){return [esc(k),byS[k].n,zmw(byS[k].amt)]});
+   }else{
+    title='Cashbook & Reconciliation';
+    cols=[['Date'],['Type'],['Method'],['Reference'],['Description'],['Amount (ZMW)',1],['By']];
+    rows=cb.map(function(x){return [fd(x.entry_date),esc(x.entry_type),esc(x.method),esc(x.reference||'—'),esc(x.description||'—'),zmw(x.amount),esc(x.created_by||'—')]});
+   }
+   var netCash=cb.reduce(function(a,x){return a+Number(x.amount||0)},0);
+   m.innerHTML='<div class="box" style="margin-top:-28px;position:relative">'+
+    '<div class="stabs" role="tablist">'+[['daily','Daily Collections'],['register','Loan Register'],['arrears','Arrears & PAR'],['monthly','Monthly Income'],['staffperf','Staff Performance'],['cashbook','Cashbook']].map(function(x){return '<button data-rs="'+x[0]+'" aria-current="'+(sub===x[0])+'">'+x[1]+'</button>'}).join('')+'</div>'+
+    '<div class="fbar">'+(sub==='daily'?'<input type="date" id="rdt" class="in" value="'+rDate+'">':'')+(sub==='cashbook'?'<strong>Net Cashbook Balance: ZMW '+zmw(netCash)+'</strong>'+(hasRole(['admin','manager','cashier'])?' <button class="btn p sm" id="cbadd">+ Cashbook entry</button>':''):'')+'<div class="sp"></div><button class="btn o sm" id="excsv">Export CSV</button><button class="btn o sm" id="exxls">Export Excel</button><button class="btn o sm" id="expr">Print / PDF</button></div>'+
+    table(cols,rows,'No records for this report.')+'</div><dialog id="cbd"></dialog>';
+   m.querySelectorAll('[data-rs]').forEach(function(b){b.onclick=function(){sub=b.dataset.rs;draw()}});
+   if($('#rdt'))$('#rdt').onchange=function(){rDate=this.value;draw()};
+   $('#excsv').onclick=function(){exportCSV('trimeldal-'+sub,cols,rows)};
+   $('#exxls').onclick=function(){exportExcel('trimeldal-'+sub,cols,rows)};
+   $('#expr').onclick=function(){printHTML(title,'<h1>'+esc(title)+'</h1>'+table(cols,rows,'No records.'))};
+   if($('#cbadd'))$('#cbadd').onclick=function(){
+    var dl=$('#cbd');
+    dl.innerHTML='<form method="dialog" id="cbf"><h2>New Cashbook Entry</h2><label for="cbt">Type</label><select class="in" id="cbt"><option value="opening_float">Opening Float (+)</option><option value="expense">Expense (-)</option><option value="adjustment">Adjustment</option></select><label for="cba">Amount (ZMW)</label><input class="in" id="cba" type="number" step="0.01" required><label for="cbm">Method</label><select class="in" id="cbm"><option>Cash</option><option>Mobile Money</option><option>Bank Transfer</option></select><label for="cbdsc">Description</label><input class="in" id="cbdsc" required><div id="cbe" style="color:#B3261E;font-size:14px;min-height:20px;margin-bottom:8px"></div><div class="dacts"><button class="btn o" type="button" id="cbx">Cancel</button><button class="btn p" type="submit">Save</button></div></form>';
+    $('#cbx').onclick=function(){dl.close()};
+    $('#cbf').addEventListener('submit',function(ev){ev.preventDefault();
+     var tp=$('#cbt').value,amt=+$('#cba').value;if(tp==='expense'&&amt>0)amt=-amt;
+     api('cashbook_entries','',{method:'POST',headers:{'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify({entry_date:isod(new Date()),entry_type:tp,amount:amt,method:$('#cbm').value,description:$('#cbdsc').value.trim(),created_by:USER})})
+     .then(function(){dl.close();finance('reports')}).catch(function(e){$('#cbe').textContent=e.message});
+    });
+    dl.showModal();
+   };
+  }
+  draw();
+ });
+}
+
+function renderTargetsTab(m,d,c,admin){
+ m.innerHTML='<div class="box" style="margin-top:-28px;position:relative">'+table([['Month'],['Collections (ZMW)',1],['Disbursements (ZMW)',1],['New clients',1]],d.targets.map(function(x){return [esc(x.month),zmw(x.collections),zmw(x.disbursements),x.new_clients]}),'No targets set yet.')+'</div>';
+}
+
+function renderSettingsTab(){
+ var m=$('#main');
+ Promise.all([api('settings','?select=*&limit=1'),api('branches','?select=*&order=name.asc')]).then(function(r){
+  var cfg=defSet((r[0]||[])[0]),br=r[1]||[];
+  m.innerHTML='<div class="dash" style="margin-top:-28px;position:relative"><section class="box"><h2 style="margin-bottom:14px">Lending &amp; Approval Policies</h2><form id="stf"><label for="s1">Default weekly rate (%)</label><input class="in" id="s1" type="number" step="0.1" value="'+cfg.default_rate+'"><label for="s2">Default weeks</label><input class="in" id="s2" type="number" value="'+cfg.default_weeks+'"><label for="s3">Late penalty rate (%)</label><input class="in" id="s3" type="number" step="0.1" value="'+cfg.penalty_rate+'"><label for="s4">Min collateral coverage (%)</label><input class="in" id="s4" type="number" value="'+cfg.min_collateral_coverage+'"><label for="s5">Loan Officer approval limit (ZMW)</label><input class="in" id="s5" type="number" value="'+cfg.officer_approval_limit+'"><label for="s6">Manager approval limit (ZMW)</label><input class="in" id="s6" type="number" value="'+cfg.manager_approval_limit+'"><button class="btn p" type="submit">Save settings</button><div id="stm2" class="okmsg" role="status"></div></form></section>'+
+  '<aside class="box"><h2 style="margin-bottom:14px">Branches</h2>'+table([['Name'],['Code'],['Status']],br.map(function(b){return [esc(b.name),esc(b.code),statusBadge(b.is_active?'active':'inactive')]}),'No branches.')+
+  '<form id="brf" style="margin-top:16px"><label for="bn">New branch name</label><input class="in" id="bn" required placeholder="Kitwe Branch"><label for="bc">Code</label><input class="in" id="bc" required placeholder="KTW"><button class="btn o" type="submit" style="width:100%">Add branch</button></form></aside></div>';
+  $('#stf').addEventListener('submit',function(ev){ev.preventDefault();
+   api('settings','?id=eq.default',{method:'PATCH',headers:{'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify({default_rate:+$('#s1').value,default_weeks:+$('#s2').value,penalty_rate:+$('#s3').value,min_collateral_coverage:+$('#s4').value,officer_approval_limit:+$('#s5').value,manager_approval_limit:+$('#s6').value})})
+   .then(function(){$('#stm2').textContent='Settings saved.'}).catch(function(e){$('#stm2').style.color='#B3261E';$('#stm2').textContent=e.message});
+  });
+  $('#brf').addEventListener('submit',function(ev){ev.preventDefault();
+   api('branches','',{method:'POST',headers:{'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify({name:$('#bn').value.trim(),code:$('#bc').value.trim().toUpperCase()})})
+   .then(function(){renderSettingsTab()}).catch(function(e){alert(e.message)});
+  });
+ }).catch(function(e){m.innerHTML='<div class="err" role="alert">'+esc(e.message)+' Run <code>002_full_lending_system.sql</code> in Supabase first.</div>'});
 }
 
 /* ---------- People Management: drill-down org chart ---------- */
@@ -767,7 +1172,14 @@ function renderAuditTab(){
  });
 }
 function clientNotice(){
- shell('w','<section class="panel" style="margin-top:28px"><span class="chip">CLIENT ACCESS</span><h1>Client Portal Coming Soon</h1><p>Your account is registered with the Client role. Staff workspaces are restricted. Please contact Trimeldal Financial Services for statements or assistance.</p></section>');
+ shell('w','<div id="cport" style="margin-top:28px"><div class="empty">Loading your loan portal...</div></div>','<section class="hero">'+mark(300,'#52396F','#43386B','class="bg"')+'<div class="eyebrow">CLIENT PORTAL</div><h1>Welcome, '+esc(USER.split(' ')[0])+'.</h1><p>View your active loans, repayment schedule and payment receipts.</p></section>');
+ Promise.all([safeApi('loans','?select=*&order=loan_date.desc'),safeApi('repayments','?select=*&order=paid_on.desc'),safeApi('repayment_schedule','?select=*&order=due_date.asc')]).then(function(r){
+  var lns=r[0]||[],reps=r[1]||[],sch=r[2]||[],cp=$('#cport');
+  if(!lns.length&&!reps.length){cp.innerHTML='<section class="panel"><span class="chip">CLIENT PORTAL</span><h2>No linked loans found</h2><p>Your account is active. Once a loan is linked to your profile, your balance, schedule and receipts will appear here.</p></section>';return}
+  cp.innerHTML='<section class="box" style="margin-bottom:20px"><h2>Your Loans</h2>'+table([['Loan'],['Date'],['Principal (ZMW)',1],['Weeks',1],['Status']],lns.map(function(l){return [esc(l.id),fd(l.loan_date),zmw(l.principal),l.weeks,statusBadge(l.status||'active')]}),'No loans.')+'</section>'+
+   '<section class="box" style="margin-bottom:20px"><h2>Upcoming Schedule</h2>'+table([['Loan'],['#'],['Due date'],['Amount (ZMW)',1],['Paid',1],['Status']],sch.slice(0,12).map(function(x){return [esc(x.loan_id),x.installment_no,fd(x.due_date),zmw(x.total_due),zmw(x.paid_amount),statusBadge(x.status)]}),'No schedule entries.')+'</section>'+
+   '<section class="box"><h2>Payment Receipts</h2>'+table([['Date'],['Loan'],['Amount (ZMW)',1],['Method'],['Receipt']],reps.map(function(x){return [fd(x.paid_on),esc(x.loan_id),zmw(x.amount),esc(x.method),esc(x.receipt||'—')]}),'No payments recorded yet.')+'</section>';
+ });
 }
 function route(){
  if(captureRecoveryToken())return;
