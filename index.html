@@ -905,7 +905,7 @@ function renderReportsTab(m,d,c,s){
     var b=this,sm=$('#sndmsg');b.disabled=true;sm.textContent='Sending...';
     fetch('/api/daily-report',{method:'POST',headers:{'Authorization':'Bearer '+(s&&s.access_token)}})
     .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||'Failed');return j})})
-    .then(function(j){b.disabled=false;sm.textContent=j.sent?'Sent to '+j.recipients.join(', '):j.reason})
+    .then(function(j){b.disabled=false;if(!j.sent){sm.textContent=j.reason;return}var ok=(j.delivered||[]).map(function(x){return x.to}).join(', '),bad=(j.failed||[]).map(function(x){return x.to+' ('+x.error+')'}).join('; ');sm.textContent='Sent to '+ok+(bad?'. Note: '+bad:'')})
     .catch(function(e){b.disabled=false;sm.textContent=e.message});
    };
    $('#excsv').onclick=function(){exportCSV('trimeldal-'+sub,cols,rows)};

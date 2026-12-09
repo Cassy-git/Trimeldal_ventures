@@ -151,25 +151,35 @@ module.exports = async function handler(req, res) {
       });
     }
 
-    const emailRes = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${RESEND_KEY}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        from: FROM_EMAIL,
-        to: RECIPIENTS,
-        subject,
-        html
-      })
-    });
-    const emailData = await emailRes.json();
-    if (!emailRes.ok) {
-      return res.status(502).json({ error: 'Email provider error', details: emailData });
+    const sent = [];
+    const failed = [];
+    for (const to of RECIPIENTS) {
+      const emailRes = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${RESEND_KEY}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          from: FROM_EMAIL,
+          to: [to],
+          subject,
+          html
+        })
+      });
+      const emailData = await emailRes.json();
+      if (emailRes.ok) {
+        sent.push({ to, id: emailData.id });
+      } else {
+        failed.push({ to, error: emailData.message || 'Send failed' });
+      }
     }
 
-    return res.status(200).json({ sent: true, id: emailData.id, recipients: RECIPIENTS, subject });
+    if (!sent.length) {
+      return res.status(502).json({ error: failed.map((f) => `${f.to}: ${f.error}`).join('; '), failed });
+    }
+
+    return res.status(200).json({ sent: true, delivered: sent, failed, subject });
   } catch (err) {
     return res.status(500).json({ error: err.message || 'Failed to generate daily report' });
   }
