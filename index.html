@@ -1,0 +1,527 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trimeldal Ventures Limited</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--plum:#3B1F5B;--deep:#261339;--mint:#3DBFA0;--mint2:#5FD8BB;--tint:#E3F6F0;--bg:#F1ECF7;--line:#DDD3E8;--muted:#5E4E70;--ink:#261339;--ok:#1F7A66}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;font-family:'Montserrat',system-ui,sans-serif;color:var(--ink);background:var(--bg);-webkit-font-smoothing:antialiased}
+a{color:inherit}
+button{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--mint);outline-offset:2px;border-radius:8px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+[hidden]{display:none!important}
+
+/* ---------- login ---------- */
+.login{min-height:100vh;display:grid;grid-template-columns:1fr 1fr;background:#fff}
+.art{position:relative;isolation:isolate;overflow:hidden;background:var(--deep);color:#fff;padding:64px;display:flex;flex-direction:column;justify-content:space-between;gap:40px}
+.brand{display:flex;align-items:center;gap:12px;text-decoration:none}
+.brand b{display:block;font-weight:800;font-size:20px;letter-spacing:.03em;line-height:1}
+.brand small{display:block;margin-top:6px;font-weight:600;font-size:8.5px;letter-spacing:.4em}
+.art .brand b{font-size:28px}.art .brand small{font-size:11px}
+.art h1{margin:16px 0 18px;font-weight:800;font-size:clamp(42px,5.5vw,72px);line-height:1}
+.art p{margin:0;max-width:520px;font-size:18px;line-height:1.6;color:#E3D6F0}
+.eyebrow{font-weight:600;font-size:13px;letter-spacing:.3em;color:var(--mint)}
+.art .bg{position:absolute;z-index:0;right:-40px;bottom:-40px;width:58%;pointer-events:none}
+.art>*:not(.bg){position:relative;z-index:1}
+.fwrap{display:flex;align-items:center;justify-content:center;padding:48px 32px}
+.login form{width:100%;max-width:400px}
+.login h2{margin:0 0 10px;font-weight:800;font-size:38px}
+.sub{margin:0 0 32px;color:var(--muted)}
+label{display:block;font-weight:600;font-size:15px;margin-bottom:10px}
+.lrow{display:flex;justify-content:space-between;align-items:baseline}
+.lrow a{font-size:14px;font-weight:600;color:var(--plum)}
+.in{width:100%;height:48px;margin-bottom:22px;padding:0 16px;font:inherit;font-size:16px;color:var(--ink);border:1.5px solid #B9AACB;border-radius:10px;background:#fff;transition:border-color .15s,box-shadow .15s}
+.in:focus{outline:none;border-color:var(--plum);box-shadow:0 0 0 4px rgba(61,191,160,.3)}
+.in.bad{border-color:#B3261E}
+.keep{display:flex;align-items:center;gap:12px;font-weight:500;margin:0 0 26px}
+.keep input{width:20px;height:20px;accent-color:var(--plum)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:52px;padding:0 24px;font-weight:800;font-size:16px;border-radius:10px;cursor:pointer;border:0;transition:transform .15s,background .15s}
+.btn.p{width:100%;color:#fff;background:var(--plum);border-bottom:4px solid var(--mint)}
+.btn.p:hover{background:var(--deep)}
+.btn.p:active{transform:translateY(1px)}
+.btn.p:disabled{opacity:.7;cursor:wait}
+.note{margin:24px 0 0;text-align:center;color:var(--muted);font-size:15px}
+.note a{font-weight:800;color:var(--plum)}
+#lmsg{margin-top:14px;min-height:20px;text-align:center;font-size:14px;color:#B3261E}
+
+/* ---------- app shell ---------- */
+.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:16px;padding:0 clamp(16px,4vw,56px);min-height:72px;background:rgba(255,255,255,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.top .brand{color:var(--plum)}
+.top nav{display:flex;gap:4px;margin-left:24px}
+.top nav a{padding:10px 14px;border-radius:999px;text-decoration:none;font-weight:600;font-size:14px;color:var(--muted)}
+.top nav a:hover{background:var(--bg)}
+.top nav a[aria-current=page]{background:var(--plum);color:#fff}
+.top nav.fnav{gap:2px;overflow-x:auto;scrollbar-width:none;align-self:stretch;align-items:stretch;margin-left:16px}
+.top nav.fnav a{display:flex;align-items:center;border-radius:0;padding:0 14px;color:var(--plum);border-bottom:4px solid transparent;white-space:nowrap}
+.top nav.fnav a:hover{background:transparent;border-bottom-color:var(--line)}
+.top nav.fnav a[aria-current=page]{background:transparent;color:var(--deep);font-weight:800;border-bottom-color:var(--mint)}
+.sp{flex:1}
+.me{display:flex;align-items:center;gap:10px;font-weight:600;font-size:14px}
+.av{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:var(--tint);border:2px solid var(--mint);color:var(--plum);font-weight:800;font-size:13px}
+.link{background:none;border:0;padding:8px;cursor:pointer;font-weight:600;font-size:14px;text-decoration:underline;color:var(--plum);white-space:nowrap}
+.hero{position:relative;isolation:isolate;overflow:hidden;background:var(--plum);color:#fff;padding:clamp(32px,5vw,56px) clamp(16px,4vw,56px) clamp(56px,6vw,72px)}
+.hero .bg{position:absolute;z-index:0;right:3%;top:-20px;width:min(300px,34vw);opacity:.9;pointer-events:none}
+.hero h1{margin:12px 0 10px;font-weight:800;font-size:clamp(34px,5vw,56px);line-height:1.05;position:relative;z-index:1}
+.hero p{margin:0;max-width:640px;color:#E3D6F0;font-size:17px;line-height:1.6;position:relative;z-index:1}
+.hero .eyebrow{position:relative;z-index:1}
+.hero .row{position:relative;z-index:1;display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:24px}
+.hero .acts{display:flex;gap:12px;flex-wrap:wrap}
+.hb{display:inline-flex;align-items:center;height:48px;padding:0 24px;border-radius:12px;font-weight:800;font-size:15px;text-decoration:none;border:1.5px solid #fff;color:#fff;transition:transform .15s,background .15s}
+.hb:hover{transform:translateY(-2px);background:rgba(255,255,255,.12)}
+.hb.m{background:var(--mint);border-color:var(--mint);color:var(--deep)}
+.hb.m:hover{background:var(--mint2)}
+main{max-width:1280px;margin:0 auto;padding:0 clamp(16px,4vw,56px) 56px}
+.search{position:relative;max-width:560px;margin:-28px 0 28px}
+.search input{width:100%;height:56px;padding:0 90px 0 52px;font:inherit;font-size:16px;border:1.5px solid var(--line);border-radius:14px;background:#fff;box-shadow:0 8px 24px rgba(38,19,57,.12)}
+.search input:focus{outline:none;border-color:var(--plum);box-shadow:0 0 0 4px rgba(61,191,160,.3),0 8px 24px rgba(38,19,57,.12)}
+.search svg{position:absolute;left:18px;top:18px}
+.search kbd{position:absolute;right:16px;top:16px;padding:3px 9px;font:inherit;font-size:12px;font-weight:600;color:var(--muted);border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:20px}
+.card{--a:var(--mint);position:relative;display:flex;flex-direction:column;gap:14px;padding:26px;text-align:left;cursor:pointer;background:#fff;border:1.5px solid var(--line);border-radius:18px;text-decoration:none;overflow:hidden;transition:transform .2s ease,box-shadow .2s ease,border-color .2s ease;animation:rise .5s both}
+.card:before{content:"";position:absolute;left:0;right:0;top:0;height:5px;background:var(--a);transform:scaleX(0);transform-origin:left;transition:transform .3s}
+.card:hover,.card:focus-visible{transform:translateY(-6px);border-color:var(--plum);box-shadow:0 18px 40px rgba(38,19,57,.18)}
+.card:hover:before,.card:focus-visible:before{transform:scaleX(1)}
+.ico{display:grid;place-items:center;width:56px;height:56px;border-radius:14px;background:var(--tint);transition:background .2s}
+.card:hover .ico{background:var(--plum)}
+.card:hover .ico svg{stroke:#fff}
+.card h2{margin:0;font-weight:800;font-size:20px;line-height:1.2}
+.card p{margin:0;color:var(--muted);line-height:1.5;font-size:15px}
+.tags{display:flex;flex-wrap:wrap;gap:6px}
+.tag{padding:4px 10px;border-radius:999px;background:var(--bg);font-size:12px;font-weight:600;color:var(--muted)}
+.go{margin-top:auto;display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;color:var(--plum)}
+.go i{font-style:normal;transition:transform .2s}
+.card:hover .go i{transform:translateX(6px)}
+.card.people{background:linear-gradient(160deg,#fff 0%,#F7F3FB 100%)}
+.empty{padding:48px 16px;text-align:center;color:var(--muted)}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+
+/* ---------- panels ---------- */
+.crumb{display:flex;align-items:center;gap:8px;margin:28px 0 20px;font-size:14px;font-weight:600;color:var(--muted)}
+.crumb a{color:var(--plum)}
+.panel{padding:clamp(24px,4vw,48px);background:#fff;border:1.5px solid var(--line);border-radius:18px}
+.panel h1{margin:0 0 10px;font-weight:800;font-size:clamp(28px,4vw,40px)}
+.panel p{color:var(--muted);line-height:1.6;max-width:560px}
+.chip{display:inline-block;margin-bottom:16px;padding:6px 12px;border-radius:999px;background:var(--tint);color:var(--ok);font-weight:800;font-size:12px;letter-spacing:.08em}
+
+/* ---------- finance dashboard ---------- */
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:20px;margin:-28px 0 24px;position:relative}
+.kpi{padding:24px 26px;background:#fff;border-radius:20px;box-shadow:0 8px 24px rgba(38,19,57,.08);animation:rise .5s both}
+.kpi .l{font-weight:600;font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);min-height:36px}
+.kpi .v{margin:10px 0 14px;font-weight:800;font-size:clamp(26px,3vw,34px);color:var(--deep);line-height:1.1}
+.kpi:after{content:"";display:block;width:28px;height:4px;border-radius:2px;background:var(--mint)}
+.kpi.warn .v{color:#B3261E}
+.dash{display:grid;grid-template-columns:1.6fr 1fr;gap:20px;align-items:start}
+.box{padding:28px;background:#fff;border-radius:20px;box-shadow:0 8px 24px rgba(38,19,57,.06)}
+.box h2{margin:0;font-weight:800;font-size:22px}
+.bh{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:18px}
+.bh a{font-weight:600;color:var(--plum)}
+.tw{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{padding:12px 10px;text-align:left;font-weight:600;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);border-bottom:2px solid var(--line);white-space:nowrap}
+td{padding:14px 10px;border-bottom:1px solid #EFE9F5;white-space:nowrap}
+td.n,th.n{text-align:right}
+tr:hover td{background:#FAF7FD}
+.bar{height:12px;border-radius:6px;background:#E6DFF0;overflow:hidden;margin:6px 0 14px}
+.bar i{display:block;height:100%;background:var(--mint);border-radius:6px;transition:width .6s ease}
+.mut{color:var(--muted);font-size:15px;margin:0 0 20px}
+.ghostb{display:flex;align-items:center;justify-content:center;width:100%;height:52px;border:1.5px solid var(--plum);border-radius:12px;background:#fff;font-weight:600;font-size:16px;color:var(--plum);cursor:pointer;text-decoration:none;transition:background .15s}
+.ghostb:hover{background:var(--bg)}
+.ql{margin-top:24px;padding-top:20px;border-top:1px solid var(--line)}
+.ql h3{margin:0 0 14px;font-weight:800;font-size:14px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.ql a{display:block;margin-bottom:12px;font-size:16px;color:var(--plum)}
+.pillst{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;background:var(--tint);color:var(--ok)}
+.pillst.o{background:#FBE9E7;color:#B3261E}.pillst.c{background:var(--bg);color:var(--muted)}
+.err{padding:16px;border-radius:12px;background:#FBE9E7;color:#B3261E;margin-top:24px}
+dialog{border:0;border-radius:20px;padding:28px;width:min(420px,92vw);box-shadow:0 30px 80px rgba(38,19,57,.35)}
+dialog::backdrop{background:rgba(38,19,57,.55)}
+dialog h2{margin:0 0 18px;font-weight:800}
+dialog .in{margin-bottom:16px}
+.dacts{display:flex;gap:12px}
+.dacts .btn{flex:1}
+.btn.o{background:#fff;border:1.5px solid var(--plum);color:var(--plum);height:52px}
+
+/* ---------- org chart (drill-down, Workday style) ---------- */
+.otools{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:24px 0 0;z-index:5}
+.otools .sp{flex:1}
+.cust{display:inline-flex;align-items:center;gap:10px;height:44px;padding:0 20px;border:0;border-radius:999px;background:var(--plum);color:#fff;font-weight:800;font-size:14px;cursor:pointer;border-bottom:3px solid var(--mint)}
+.cust:hover{background:var(--deep)}
+.cust svg{transition:transform .2s}
+.cust[aria-expanded=true] svg{transform:rotate(180deg)}
+.menu{position:absolute;top:52px;left:0;min-width:300px;padding:8px;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 16px 40px rgba(38,19,57,.2)}
+.menu label{display:flex;align-items:center;gap:12px;margin:0;padding:12px;border-radius:10px;font-weight:600;font-size:14px;cursor:pointer}
+.menu label:hover{background:var(--bg)}
+.menu input{width:18px;height:18px;accent-color:var(--plum)}
+.pill{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 18px;border:1.5px solid var(--line);border-radius:999px;background:#fff;font-weight:600;font-size:14px;cursor:pointer;transition:background .15s,border-color .15s}
+.pill:hover{border-color:var(--plum);background:var(--bg)}
+.legend{display:flex;gap:18px;flex-wrap:wrap;font-size:13px;color:var(--muted);font-weight:500}
+.legend span{display:flex;align-items:center;gap:8px}
+.dot{width:16px;height:16px;border-radius:5px;border:2px solid var(--mint);background:var(--tint)}
+.dot.d{border:2px dashed #B9AACB;background:var(--bg)}
+.stage{position:relative;margin-top:16px;min-height:560px;padding:24px clamp(12px,2vw,28px) 40px;background:#EDE7F4;border:1.5px solid var(--line);border-radius:18px;overflow-x:auto}
+.trail{position:absolute;top:20px;right:20px;display:flex;flex-direction:column;align-items:flex-end;gap:6px;z-index:2;max-width:40%}
+.trail button{max-width:100%;padding:6px 10px;border:0;border-radius:6px;background:transparent;font-weight:600;font-size:14px;text-decoration:underline;color:var(--plum);cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trail button:hover{background:rgba(59,31,91,.08)}
+.trail .now{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:6px;background:#DDD3E8;font-weight:600;font-size:14px;max-width:100%}
+.tree{display:flex;flex-direction:column;align-items:center;min-width:min-content}
+.up{display:grid;place-items:center;width:40px;height:40px;border:1.5px solid var(--deep);border-radius:50%;background:#fff;cursor:pointer;transition:background .15s,transform .15s}
+.up:hover{background:var(--tint);transform:translateY(-2px)}
+.stem{width:1.5px;height:28px;background:var(--muted)}
+.kids{display:flex;justify-content:center;gap:18px}
+.kid{position:relative;padding-top:28px}
+.kid:before{content:"";position:absolute;top:0;left:50%;width:1.5px;height:28px;background:var(--muted)}
+.kid:after{content:"";position:absolute;top:0;left:-9px;right:-9px;height:1.5px;background:var(--muted)}
+.kid:first-child:after{left:50%}.kid:last-child:after{right:50%}.kid:only-child:after{display:none}
+.oc{position:relative;display:flex;flex-direction:column;align-items:center;width:210px;min-height:236px;padding:28px 14px 16px;text-align:center;background:#fff;border-radius:4px;box-shadow:0 2px 8px rgba(38,19,57,.14);animation:rise .35s both;transition:box-shadow .2s,transform .2s}
+.oc:hover{box-shadow:0 10px 26px rgba(38,19,57,.22);transform:translateY(-3px)}
+.oc:before{content:"";position:absolute;left:0;right:0;top:0;height:5px;background:var(--mint)}
+.oc.inh:before{background:repeating-linear-gradient(90deg,#B9AACB 0 8px,transparent 8px 12px)}
+.oc.big{width:236px;min-height:210px}
+.pf{position:relative;display:grid;place-items:center;width:64px;height:64px;margin-bottom:12px;border-radius:30px 30px 22px 22px;background:var(--tint);border:2px solid var(--mint);color:var(--plum)}
+.oc.inh .pf{background:#F1ECF7;border:2px dashed #B9AACB;color:var(--muted)}
+.bdg{position:absolute;right:-8px;bottom:-6px;display:grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--plum);color:#fff;border:2px solid #fff;font-weight:800;font-size:11px}
+.nmb{padding:2px 4px;border:0;background:none;font-weight:800;font-size:14px;line-height:1.3;color:var(--plum);text-decoration:underline;cursor:pointer;border-radius:4px}
+.nmb:hover{background:var(--tint)}
+.tt{margin-top:6px;font-size:13px;line-height:1.35;color:var(--ink);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pin{display:flex;align-items:center;gap:5px;margin-top:6px;font-size:12px;color:var(--muted)}
+.exp{margin-top:auto;padding-top:10px;display:grid;place-items:center;width:44px;height:36px;border:0;background:none;cursor:pointer;border-radius:8px}
+.exp:hover{background:var(--bg)}
+.drawer{position:fixed;top:0;right:0;bottom:0;z-index:40;width:min(420px,100vw);padding:28px;overflow:auto;background:#fff;box-shadow:-20px 0 60px rgba(38,19,57,.28);transform:translateX(100%);transition:transform .3s ease;visibility:hidden}
+.drawer.open{transform:none;visibility:visible}
+.drawer h2{margin:0;font-weight:800;font-size:24px}
+.dclose{float:right;width:40px;height:40px;border:1.5px solid var(--line);border-radius:50%;background:#fff;font-size:20px;line-height:1;cursor:pointer}
+.dclose:hover{background:var(--bg)}
+.dl{display:grid;grid-template-columns:120px 1fr;gap:10px 14px;margin:20px 0;font-size:14px}
+.dl dt{color:var(--muted);font-weight:600}.dl dd{margin:0;font-weight:600}
+.dl button{padding:0;border:0;background:none;font-weight:600;text-decoration:underline;color:var(--plum);cursor:pointer;text-align:left}
+.dsec{margin:22px 0 10px;font-weight:800;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.drow{display:flex;align-items:center;gap:10px;width:100%;padding:10px;border:1.5px solid var(--line);border-radius:12px;background:#fff;margin-bottom:8px;cursor:pointer;text-align:left}
+.drow:hover{border-color:var(--plum);background:var(--bg)}
+.scrim{position:fixed;inset:0;z-index:35;background:rgba(38,19,57,.35)}
+@media print{.top,.hero,.otools,.trail,.up,.drawer,.scrim,footer{display:none!important}.stage{border:0;background:#fff}}
+
+@media(max-width:1100px){.kpis{grid-template-columns:repeat(2,1fr)}.dash{grid-template-columns:1fr}}
+@media(max-width:820px){
+.login{grid-template-columns:1fr}.art{padding:32px 24px;min-height:340px}
+.top>nav:not(.fnav){display:none}.me span{display:none}
+.top{flex-wrap:wrap;padding-top:10px;padding-bottom:0;gap:8px 12px}
+.top nav.fnav{order:5;width:100%;margin:0;min-height:48px}
+.hero .bg{opacity:.35}
+.trail{position:static;max-width:100%;align-items:flex-start;margin-bottom:16px}
+.kids{flex-direction:column;align-items:center;gap:0}
+.kid{padding-top:0;margin-top:14px}.kid:before,.kid:after{display:none}
+.oc{width:min(300px,100%)}
+.stage{overflow-x:visible}
+}
+@media(max-width:520px){.kpis{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="mark" viewBox="650 375 630 735"><path class="m1" d="M662 677 L750 630 L815 592 L817 888 L1022 1020 L893 1097 L662 962 Z"/><path class="m2" d="M847 517 L1087 384 L1088 556 L995 606 L995 956 L848 870 Z"/><path class="m1" d="M1028 647 L1267 514 L1267 963 L1131 1042 L1131 758 Q1115 735 1099 758 L1099 1020 L1028 982 Z"/></symbol>
+<symbol id="photo" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-9 9"/></g></symbol>
+</defs></svg>
+<style>.m1{fill:var(--c1,#3B1F5B)}.m2{fill:var(--c2,#3DBFA0)}</style>
+
+<div id="app"></div>
+
+<script>
+var SB='https://ajcayoluzoythuguhifk.supabase.co';
+var KEY='sb_publishable_zE2hlz9n_kgZu_OFN4XIRg_mn4THEjL';
+var LOANS_APP='https://trimeldal-loans.vercel.app';
+var BIZ=[
+{id:'financial',name:'Trimeldal Financial Services',desc:'Lending, financial services and investments.',tags:['Loans','Investments'],icon:'<path d="M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>'},
+{id:'insurance',name:'Trimeldal Insurance',desc:'Insurance solutions.',tags:['Policies','Claims'],icon:'<path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6l8-3z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>'},
+{id:'technologies',name:'Trimeldal Technologies',desc:'Software and technology.',tags:['Software','Support'],icon:'<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/>'},
+{id:'properties',name:'Trimeldal Properties',desc:'Real estate and property development.',tags:['Leasing','Development'],icon:'<path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-6h4v6"/>'},
+{id:'agro',name:'Trimeldal Agro',desc:'Agriculture and agribusiness.',tags:['Farming','Agribusiness'],icon:'<path d="M12 21v-8"/><path d="M12 13c0-4 2.5-6 7-6 0 4-2.5 6-7 6z"/><path d="M12 15c0-3-2-5-6-5 0 3 2 5 6 5z"/>'},
+{id:'people',name:'People Management',desc:'Organisation chart, departments and team members.',tags:['Org chart','Team'],icon:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.7a3.5 3.5 0 010 6.6M18 14.8c1.9.7 3.2 2.5 3.5 5.2"/>',people:true}
+];
+var DEPTS=[
+{n:'Financial Services',p:['Head of Financial Services','Loans Manager','Accountant']},
+{n:'Insurance',p:['Head of Insurance','Claims Officer','Sales Agent']},
+{n:'Technologies',p:['Head of Technologies','Lead Developer','Support Officer']},
+{n:'Properties',p:['Head of Properties','Property Manager','Leasing Officer']},
+{n:'Agro',p:['Head of Agro','Farm Manager','Agribusiness Officer']}
+];
+var CEO='Fridah Chishimba';
+var BDM='Castrol Chilambe';
+var APPT={'Technologies/Support Officer':'Myziel Chilambe'};
+var USER=CEO;
+var $=function(s,r){return (r||document).querySelector(s)};
+var app=$('#app');
+
+/* ---- session (real Supabase auth) ---- */
+function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);v===null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){return null}}
+function ss(k,v){try{if(v===undefined)return sessionStorage.getItem(k);v===null?sessionStorage.removeItem(k):sessionStorage.setItem(k,v)}catch(e){return null}}
+function getSession(){var raw=ss('tv.s')||ls('tv.s');if(!raw)return null;try{var s=JSON.parse(raw);if(!s.expires_at||s.expires_at*1000<Date.now())return null;return s}catch(e){return null}}
+function setSession(s,keep){clearSession();(keep?ls:ss)('tv.s',JSON.stringify(s))}
+function clearSession(){ss('tv.s',null);ls('tv.s',null)}
+function signIn(email,pw){
+ return fetch(SB+'/auth/v1/token?grant_type=password',{method:'POST',headers:{'apikey':KEY,'Content-Type':'application/json'},body:JSON.stringify({email:email,password:pw})})
+ .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(r.status===400?'Incorrect email or password.':(j.msg||j.error_description||'Could not sign in.'));return j})})
+ .then(function(j){
+  var s={access_token:j.access_token,expires_at:j.expires_at||Math.floor(Date.now()/1000)+(j.expires_in||3600),email:j.user&&j.user.email,name:null};
+  return fetch(SB+'/rest/v1/staff?select=full_name,role&limit=1',{headers:{'apikey':KEY,'Authorization':'Bearer '+j.access_token}})
+   .then(function(r){return r.ok?r.json():[]}).catch(function(){return[]})
+   .then(function(rows){
+    if(!rows.length)throw new Error('This account does not have staff access.');
+    s.name=rows[0].full_name;s.role=rows[0].role;return s;
+   });
+ });
+}
+function api(t,q,opt){
+ var s=getSession();if(!s){location.hash='#/login';return Promise.reject(new Error('signed out'))}
+ opt=opt||{};
+ var h={'apikey':KEY,'Authorization':'Bearer '+s.access_token};
+ for(var k in (opt.headers||{}))h[k]=opt.headers[k];
+ return fetch(SB+'/rest/v1/'+t+(q||''),{method:opt.method||'GET',headers:h,body:opt.body}).then(function(r){
+  if(r.status===401){clearSession();location.hash='#/login';throw new Error('Session expired')}
+  if(!r.ok)throw new Error(r.status===403?'You do not have permission to do that.':'Could not load '+t+'.');
+  return r.status===204?null:r.text().then(function(x){return x?JSON.parse(x):null});
+ });
+}
+
+function svg(inner,sz){return '<svg width="'+(sz||28)+'" height="'+(sz||28)+'" viewBox="0 0 24 24" fill="none" stroke="#3B1F5B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+inner+'</svg>'}
+function mark(w,c1,c2,extra){return '<svg width="'+w+'" height="'+Math.round(w*1.167)+'" style="--c1:'+c1+';--c2:'+c2+'" '+(extra||'')+' aria-hidden="true"><use href="#mark"/></svg>'}
+function brand(c1,c2,sub,href){return '<a class="brand" href="'+(href||'#/workplaces')+'" aria-label="Trimeldal Ventures Limited home">'+mark(32,c1,c2)+'<div><b>TRIMELDAL</b><small>'+(sub||'VENTURES LIMITED')+'</small></div></a>'}
+function photo(c){return '<svg width="'+c+'" height="'+c+'" aria-hidden="true"><use href="#photo"/></svg>'}
+function esc(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+
+function login(){
+ app.innerHTML='<div class="login"><section class="art">'+mark(380,'#43305A','#2E2A4B','class="bg"')+'<div class="brand">'+mark(56,'#fff','#5FD8BB')+'<div><b>TRIMELDAL</b><small>VENTURES LIMITED</small></div></div><div><div class="eyebrow">WELCOME</div><h1>Welcome back.</h1><p>Sign in to pick up where you left off and keep every venture, partner and project in one place.</p></div><div style="font-size:14px;color:#D9CCE8">© 2026 Trimeldal Ventures Limited</div></section><main class="fwrap"><form id="lf" novalidate><h2>Sign in</h2><p class="sub">Enter your details to access your account.</p><label for="e">Email address</label><input class="in" id="e" type="email" placeholder="name@company.com" autocomplete="email"><div class="lrow"><label for="p">Password</label><a href="#/login">Forgot password?</a></div><input class="in" id="p" type="password" placeholder="Enter your password" autocomplete="current-password"><label class="keep"><input type="checkbox" id="k"> Keep me signed in</label><button class="btn p" id="sb" type="submit">Sign in</button><p class="note">New to Trimeldal? <a href="#/login">Request access</a></p><div id="lmsg" role="alert"></div></form></main></div>';
+ var f=$('#lf');
+ f.addEventListener('submit',function(ev){ev.preventDefault();
+  var e=$('#e'),p=$('#p'),ok=true,m=$('#lmsg');
+  [e,p].forEach(function(x){x.classList.remove('bad')});m.textContent='';
+  if(!/^\S+@\S+\.\S+$/.test(e.value.trim())){e.classList.add('bad');ok=false}
+  if(!p.value){p.classList.add('bad');ok=false}
+  if(!ok){m.textContent='Enter a valid email and your password.';(e.classList.contains('bad')?e:p).focus();return}
+  var b=$('#sb');b.disabled=true;b.textContent='Signing in...';
+  signIn(e.value.trim(),p.value).then(function(s){setSession(s,$('#k').checked);USER=s.name||CEO;location.hash='#/workplaces'})
+  .catch(function(err){b.disabled=false;b.textContent='Sign in';m.textContent=err.message||'Could not sign in.';p.classList.add('bad');p.value='';p.focus()});
+ });
+}
+
+function foot(extra){return '<footer style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:24px clamp(16px,4vw,56px);border-top:1px solid #DDD3E8;background:#fff;font-size:13px;color:#5E4E70"><span>© 2026 Trimeldal Ventures Limited</span><span>'+(extra||'')+'</span></footer>'}
+function shell(active,body,hero){
+ var ini=USER.split(' ').map(function(x){return x[0]}).join('').slice(0,2);
+ app.innerHTML='<header class="top">'+brand('#3B1F5B','#3DBFA0')+'<nav aria-label="Main"><a href="#/workplaces"'+(active==='w'?' aria-current="page"':'')+'>Workplaces</a><a href="#/people"'+(active==='p'?' aria-current="page"':'')+'>People</a></nav><div class="sp"></div><div class="me"><span>'+esc(USER)+'</span><div class="av" aria-hidden="true">'+esc(ini)+'</div></div><button class="link" id="so">Sign out</button></header>'+(hero||'')+'<main id="main">'+body+'</main>'+foot();
+ $('#so').onclick=function(){clearSession();location.hash='#/login'};
+ window.scrollTo(0,0);
+}
+function greet(){var h=new Date().getHours();return h<12?'Good morning':h<17?'Good afternoon':'Good evening'}
+
+function workplaces(){
+ var hero='<section class="hero">'+mark(300,'#52396F','#43386B','class="bg"')+'<div class="eyebrow">WORKPLACE</div><h1>'+greet()+', '+esc(USER.split(' ')[0])+'.</h1><p>Pick the Trimeldal business you are working in today. You can switch to another one at any time.</p></section>';
+ var body='<div class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#5E4E70" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><label class="sr" for="q">Search workplaces</label><input id="q" type="search" placeholder="Search workplaces" autocomplete="off"><kbd aria-hidden="true">/</kbd></div><div class="grid" id="g" role="list"></div><div class="empty" id="em" hidden>No workplace matches that search.</div>';
+ shell('w',body,hero);
+ var g=$('#g');
+ function draw(q){
+  q=(q||'').toLowerCase().trim();
+  var list=BIZ.filter(function(b){return !q||(b.name+' '+b.desc+' '+b.tags.join(' ')).toLowerCase().indexOf(q)>-1});
+  g.innerHTML=list.map(function(b,i){return '<a role="listitem" class="card'+(b.people?' people':'')+'" href="#/'+(b.people?'people':'w/'+b.id)+'" style="animation-delay:'+(i*60)+'ms"><div class="ico">'+svg(b.icon)+'</div><h2>'+b.name+'</h2><p>'+b.desc+'</p><div class="tags">'+b.tags.map(function(t){return '<span class="tag">'+t+'</span>'}).join('')+'</div><span class="go">Continue <i>→</i></span></a>'}).join('');
+  $('#em').hidden=list.length>0;
+ }
+ draw();
+ $('#q').addEventListener('input',function(e){draw(e.target.value)});
+ $('#q').addEventListener('keydown',function(e){if(e.key==='Enter'){var c=$('.card');if(c)c.click()}if(e.key==='Escape'){e.target.value='';draw()}});
+}
+
+function workplace(id){
+ var b=BIZ.filter(function(x){return x.id===id})[0];
+ if(!b){location.hash='#/workplaces';return}
+ shell('w','<div class="crumb"><a href="#/workplaces">Workplaces</a><span aria-hidden="true">/</span><span>'+b.name+'</span></div><section class="panel"><span class="chip">COMING SOON</span><h1>'+b.name+'</h1><p>'+b.desc+' This workspace will open here once it is connected. Until then you can switch to another workplace or open People Management.</p><p><a class="btn p" style="width:auto;text-decoration:none" href="#/workplaces">Back to workplaces</a></p></section>');
+}
+
+/* ---------- Financial Services: loans dashboard on live data ---------- */
+var TABS=[['dashboard','Dashboard'],['loans','Loans'],['clients','Clients'],['repayments','Repayments'],['collateral','Collateral'],['targets','Targets']];
+function zmw(n){return Number(n||0).toLocaleString('en-US',{maximumFractionDigits:2})}
+function pd(s){var p=String(s).split('-');return new Date(+p[0],+p[1]-1,+p[2])}
+function fd(s){return pd(s).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})}
+function isod(d){return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)}
+function calc(d){
+ var today=new Date();today.setHours(0,0,0,0);
+ var paid={},cl={};
+ d.repayments.forEach(function(r){paid[r.loan_id]=(paid[r.loan_id]||0)+Number(r.amount)});
+ d.clients.forEach(function(c){cl[c.id]=c});
+ var L=d.loans.map(function(l){
+  var total=Number(l.principal)*(1+Number(l.rate)/100*l.weeks),inst=total/l.weeks,p=paid[l.id]||0,out=Math.max(0,total-p);
+  var wk=Math.max(0,Math.min(l.weeks,Math.floor((today-pd(l.loan_date))/604800000)));
+  var over=out>0.005&&p+0.005<inst*wk;
+  return {l:l,client:(cl[l.client_id]||{}).name||l.client_id,total:total,paid:p,out:out,over:over,active:out>0.005};
+ });
+ var mon=new Date(today);mon.setDate(mon.getDate()-((mon.getDay()+6)%7));
+ var ms=isod(mon),week=d.repayments.filter(function(r){return r.paid_on>=ms}).reduce(function(a,r){return a+Number(r.amount)},0);
+ var mk=today.getFullYear()+'-'+('0'+(today.getMonth()+1)).slice(-2);
+ var t=d.targets.filter(function(x){return x.month===mk})[0];
+ var dim=new Date(today.getFullYear(),today.getMonth()+1,0).getDate();
+ return {L:L,cl:cl,week:week,target:t,weeklyTarget:t?Number(t.collections)/(dim/7):0,mk:mk};
+}
+function table(cols,rows,empty){
+ if(!rows.length)return '<p class="empty">'+empty+'</p>';
+ return '<div class="tw"><table><thead><tr>'+cols.map(function(c){return '<th'+(c[1]?' class="n"':'')+'>'+c[0]+'</th>'}).join('')+'</tr></thead><tbody>'+rows.map(function(r){return '<tr>'+r.map(function(v,i){return '<td'+(cols[i][1]?' class="n"':'')+'>'+v+'</td>'}).join('')+'</tr>'}).join('')+'</tbody></table></div>';
+}
+function finance(tab){
+ if(!TABS.some(function(t){return t[0]===tab}))tab='dashboard';
+ var s=getSession(),admin=s&&s.role==='admin';
+ var titles={dashboard:'Welcome back.',loans:'Loans.',clients:'Clients.',repayments:'Repayments.',collateral:'Collateral.',targets:'Targets.'};
+ var lead=tab==='dashboard'?'Trimeldal Loans is a brand of Trimeldal Ventures Limited. All amounts are in ZMW, at a flat 10% weekly.':'Trimeldal Loans, a brand of Trimeldal Ventures Limited. All amounts are in ZMW.';
+ var acts=tab==='dashboard'?'<div class="acts"><a class="hb m" href="'+LOANS_APP+'" target="_blank" rel="noopener">New loan</a><a class="hb" href="'+LOANS_APP+'" target="_blank" rel="noopener">Record repayment</a></div>':'';
+ app.innerHTML='<header class="top">'+brand('#3B1F5B','#3DBFA0','LOANS')+'<nav class="fnav" aria-label="Loans">'+TABS.map(function(t){return '<a href="#/w/financial'+(t[0]==='dashboard'?'':'/'+t[0])+'"'+(t[0]===tab?' aria-current="page"':'')+'>'+t[1]+'</a>'}).join('')+'</nav><div class="sp"></div><a class="link" href="#/workplaces">Workplaces</a><button class="link" id="so">Sign out</button></header>'+
+ '<section class="hero">'+mark(300,'#52396F','#43386B','class="bg"')+'<div class="row"><div><div class="eyebrow">'+(tab==='dashboard'?'DASHBOARD':tab.toUpperCase())+'</div><h1>'+titles[tab]+'</h1><p>'+lead+'</p></div>'+acts+'</div></section><main id="main"><div class="empty" style="padding-top:80px">Loading...</div></main>'+foot('Trimeldal Loans · ZMW · 10% weekly flat');
+ $('#so').onclick=function(){clearSession();location.hash='#/login'};
+ window.scrollTo(0,0);
+ Promise.all(['clients','loans','repayments','collateral','targets'].map(function(t){return api(t,'?select=*'+(t==='repayments'?'&order=paid_on.desc,created_at.desc':t==='targets'?'&order=month.desc':''))}))
+ .then(function(r){
+  var d={clients:r[0],loans:r[1],repayments:r[2],collateral:r[3],targets:r[4]},c=calc(d),m=$('#main'),has=d.loans.length>0;
+  var html='';
+  if(tab==='dashboard'){
+   var act=c.L.filter(function(x){return x.active}),out=act.reduce(function(a,x){return a+x.out},0),over=c.L.filter(function(x){return x.over}).length;
+   var K=[['Active loans',has?act.length:'—',''],['Outstanding (ZMW)',has?zmw(out):'—',''],['Collected this week (ZMW)',d.repayments.length?zmw(c.week):'—',''],['Overdue',has?over:'—',over?' warn':'']];
+   var rec=d.repayments.slice(0,6).map(function(x){var ln=c.L.filter(function(y){return y.l.id===x.loan_id})[0];return [esc(ln?ln.client:'—'),esc(x.loan_id),zmw(x.amount),fd(x.paid_on)]});
+   var pct=c.weeklyTarget?Math.min(100,Math.round(c.week/c.weeklyTarget*100)):0;
+   html='<div class="kpis">'+K.map(function(k,i){return '<div class="kpi'+k[2]+'" style="animation-delay:'+(i*70)+'ms"><div class="l">'+k[0]+'</div><div class="v">'+k[1]+'</div></div>'}).join('')+'</div>'+
+   '<div class="dash"><section class="box"><div class="bh"><h2>Recent repayments</h2><a href="#/w/financial/repayments">View all</a></div>'+table([['Client'],['Loan'],['Amount (ZMW)',1],['Date']],rec,'No repayments recorded yet. Repayments you record will show up here.')+'</section>'+
+   '<aside class="box"><h2 style="margin-bottom:18px">Weekly target</h2><div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+pct+'"><i style="width:'+pct+'%"></i></div>'+
+   (c.target?'<p class="mut">ZMW '+zmw(c.week)+' of '+zmw(c.weeklyTarget)+' this week ('+pct+'%). Based on the '+c.mk+' collections target of ZMW '+zmw(c.target.collections)+'.</p>':'<p class="mut">No target set for this week yet.</p>')+
+   '<button class="ghostb" id="st">Set a target</button><p class="mut" id="stm" style="margin:12px 0 0;font-size:13px" role="status"></p>'+
+   '<div class="ql"><h3>Quick links</h3><a href="'+LOANS_APP+'" target="_blank" rel="noopener">Add a client</a><a href="'+LOANS_APP+'" target="_blank" rel="noopener">Record collateral</a></div></aside></div>'+
+   '<dialog id="td"><form method="dialog" id="tf"><h2>Set a target</h2><label for="tm">Month</label><input class="in" id="tm" type="month" required value="'+c.mk+'"><label for="tc">Collections (ZMW)</label><input class="in" id="tc" type="number" min="0" step="0.01" required><label for="tdv">Disbursements (ZMW)</label><input class="in" id="tdv" type="number" min="0" step="0.01" value="0"><label for="tn">New clients</label><input class="in" id="tn" type="number" min="0" step="1" value="0"><div id="te" style="color:#B3261E;font-size:14px;min-height:20px;margin-bottom:8px" role="alert"></div><div class="dacts"><button class="btn o" type="button" id="tx">Cancel</button><button class="btn p" type="submit">Save</button></div></form></dialog>';
+  } else if(tab==='loans'){
+   html='<div class="box" style="margin-top:-28px;position:relative">'+table([['Loan'],['Client'],['Date'],['Principal',1],['Weeks',1],['Total due',1],['Paid',1],['Outstanding',1],['Status']],c.L.map(function(x){return [esc(x.l.id),esc(x.client),fd(x.l.loan_date),zmw(x.l.principal),x.l.weeks,zmw(x.total),zmw(x.paid),zmw(x.out),'<span class="pillst '+(x.over?'o':x.active?'':'c')+'">'+(x.over?'Overdue':x.active?'Active':'Cleared')+'</span>']}),'No loans yet.')+'</div>';
+  } else if(tab==='clients'){
+   html='<div class="box" style="margin-top:-28px;position:relative">'+table([['Client'],['Name'],['Phone'],['Occupation'],['Joined']],d.clients.map(function(x){return [esc(x.id),esc(x.name),esc(x.phone),esc(x.occupation||'—'),fd(x.joined)]}),'No clients yet.')+'</div>';
+  } else if(tab==='repayments'){
+   html='<div class="box" style="margin-top:-28px;position:relative">'+table([['Date'],['Loan'],['Client'],['Amount (ZMW)',1],['Method'],['Receipt'],['Received by']],d.repayments.map(function(x){var ln=c.L.filter(function(y){return y.l.id===x.loan_id})[0];return [fd(x.paid_on),esc(x.loan_id),esc(ln?ln.client:'—'),zmw(x.amount),esc(x.method),esc(x.receipt),esc(x.received_by)]}),'No repayments recorded yet.')+'</div>';
+  } else if(tab==='collateral'){
+   html='<div class="box" style="margin-top:-28px;position:relative">'+table([['Loan'],['Type'],['Description'],['Value (ZMW)',1],['Condition'],['Location']],d.collateral.map(function(x){return [esc(x.loan_id),esc(x.type),esc(x.description),zmw(x.value),esc(x.condition),esc(x.location||'—')]}),'No collateral recorded yet.')+'</div>';
+  } else {
+   html='<div class="box" style="margin-top:-28px;position:relative">'+table([['Month'],['Collections (ZMW)',1],['Disbursements (ZMW)',1],['New clients',1]],d.targets.map(function(x){return [esc(x.month),zmw(x.collections),zmw(x.disbursements),x.new_clients]}),'No targets set yet.')+'</div>';
+  }
+  m.innerHTML=html;
+  if(tab==='dashboard'){
+   $('#st').onclick=function(){if(!admin){$('#stm').textContent='Only administrators can set targets.';return}$('#td').showModal();$('#tc').focus()};
+   $('#tx').onclick=function(){$('#td').close()};
+   $('#tf').addEventListener('submit',function(ev){ev.preventDefault();
+    var body=JSON.stringify({month:$('#tm').value,collections:+$('#tc').value,disbursements:+$('#tdv').value||0,new_clients:parseInt($('#tn').value,10)||0});
+    api('targets','?on_conflict=month',{method:'POST',headers:{'Content-Type':'application/json','Prefer':'resolution=merge-duplicates,return=minimal'},body:body})
+    .then(function(){$('#td').close();finance('dashboard')}).catch(function(e){$('#te').textContent=e.message});
+   });
+  }
+ })
+ .catch(function(e){if(getSession())$('#main').innerHTML='<div class="err" role="alert">'+esc(e.message||'Could not load data.')+' <a href="#/w/financial" onclick="location.reload()">Try again</a></div>'});
+}
+
+/* ---------- People Management: drill-down org chart ---------- */
+var NODES={};
+function buildOrg(){
+ NODES={};
+ function mk(id,title,dept,holder,inh){var n={id:id,t:title,d:dept,h:holder,inh:inh,k:[],p:null};NODES[id]=n;return n}
+ function heads(pre,idx,holder){return idx.map(function(i){
+  var d=DEPTS[i],id=pre+'/d'+i,ps=d.p;
+  var h=mk(id,ps[0],d.n,APPT[d.n+'/'+ps[0]]||holder,!APPT[d.n+'/'+ps[0]]);
+  h.k=ps.slice(1).map(function(r,j){var a=APPT[d.n+'/'+r];var c=mk(id+'/p'+j,r,d.n,a||holder,!a);c.p=h;return c});
+  return h})}
+ var ceo=mk('ceo','CEO','Trimeldal Ventures Limited',CEO,false);
+ var ops=mk('m0','Business Operations Manager','Trimeldal Ventures Limited',CEO,false);
+ var biz=mk('m1','Business Development Manager','Trimeldal Ventures Limited',BDM,false);
+ ops.p=ceo;biz.p=ceo;ceo.k=[ops,biz];
+ ops.k=heads('m0',[0,1],CEO);ops.k.forEach(function(h){h.p=ops});
+ biz.k=heads('m1',[2,3,4],BDM);biz.k.forEach(function(h){h.p=biz});
+ return ceo;
+}
+function people(){
+ var ROOT=buildOrg();
+ var st={path:[ROOT],inh:true,dept:true,cnt:true,sel:null};
+ var CH='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+ var UP='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>';
+ var PIN='<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0114 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>';
+ var body='<div class="crumb" style="margin-bottom:0"><a href="#/workplaces">Workplaces</a><span aria-hidden="true">/</span><span>People Management</span></div>'+
+ '<div class="otools"><button class="cust" id="cb" aria-expanded="false" aria-controls="cm">Customize chart view '+CH+'</button><div class="menu" id="cm" hidden><label><input type="checkbox" id="o1" checked> Inherited positions</label><label><input type="checkbox" id="o2" checked> Show department</label><label><input type="checkbox" id="o3" checked> Show direct report counts</label></div><div class="legend"><span><i class="dot"></i>Appointed</span><span><i class="dot d"></i>(Name) inherited, not filled yet</span></div><div class="sp"></div><button class="pill" id="pr">Print</button></div>'+
+ '<section class="stage" id="stage" aria-label="Organisation chart"></section>'+
+ '<div class="scrim" id="sc" hidden></div><aside class="drawer" id="dr" role="dialog" aria-modal="true" aria-labelledby="dn" tabindex="-1"></aside>';
+ shell('p',body,'<section class="hero">'+mark(300,'#52396F','#43386B','class="bg"')+'<div class="eyebrow">PEOPLE MANAGEMENT</div><h1>Organisation chart.</h1><p>Select a card to see details, or use the arrow under a card to open that team. A name in brackets means the position is not filled yet and is inherited by the manager above it.</p></section>');
+ function kids(n){return n.k.filter(function(k){return st.inh||!k.inh})}
+ function nm(n){return n.inh?'('+n.h+', inherited)':n.h}
+ function card(n,big){
+  var ks=kids(n);
+  return '<article class="oc'+(n.inh?' inh':'')+(big?' big':'')+'"><div class="pf">'+photo(30)+(st.cnt&&ks.length?'<span class="bdg" title="'+ks.length+' direct reports">'+ks.length+'</span>':'')+'</div><button class="nmb" data-sel="'+n.id+'">'+esc(nm(n))+'</button><div class="tt">'+esc(n.t)+'</div>'+(st.dept?'<div class="pin">'+PIN+esc(n.d)+'</div>':'')+(ks.length&&!big?'<button class="exp" data-go="'+n.id+'" aria-label="Show team of '+esc(n.t)+'">'+CH+'</button>':'')+'</article>';
+ }
+ function draw(){
+  var cur=st.path[st.path.length-1],ks=kids(cur),h='';
+  if(st.path.length>1)h+='<div class="trail" aria-label="Reporting line">'+st.path.slice(0,-1).reverse().map(function(n){var i=st.path.indexOf(n);return '<button data-to="'+i+'">'+esc(n.t)+'</button>'}).join('')+'<div class="now">'+esc(cur.t)+' <span aria-hidden="true">←</span></div></div>';
+  h+='<div class="tree">'+(st.path.length>1?'<button class="up" id="up" aria-label="Show manager">'+UP+'</button><div class="stem"></div>':'')+card(cur,true)+(ks.length?'<div class="stem"></div><div class="kids">'+ks.map(function(k,i){return '<div class="kid" style="animation-delay:'+(i*40)+'ms">'+card(k)+'</div>'}).join('')+'</div>':'')+'</div>';
+  $('#stage').innerHTML=h;
+ }
+ function openD(id){
+  var n=NODES[id];if(!n)return;st.sel=id;
+  var ks=kids(n),par=n.p;
+  $('#dr').innerHTML='<button class="dclose" id="dx" aria-label="Close">×</button><div class="eyebrow" style="font-size:11px">'+(n.inh?'INHERITED POSITION':'APPOINTED')+'</div><h2 id="dn" style="margin-top:8px">'+esc(nm(n))+'</h2><p style="margin:6px 0 0;color:#5E4E70">'+esc(n.t)+'</p>'+
+   '<dl class="dl"><dt>Organization</dt><dd>'+esc(n.d)+'</dd><dt>Business title</dt><dd>'+esc(n.t)+'</dd><dt>Holder</dt><dd>'+esc(n.h)+(n.inh?' (inherited, no one appointed yet)':'')+'</dd><dt>Reports to</dt><dd>'+(par?'<button data-sel="'+par.id+'">'+esc(par.t)+' ('+esc(par.h)+')</button>':'—')+'</dd><dt>Direct reports</dt><dd>'+ks.length+'</dd></dl>'+
+   (ks.length?'<div class="dsec">Direct reports</div>'+ks.map(function(k){return '<button class="drow" data-sel="'+k.id+'"><div class="pf" style="width:40px;height:40px;margin:0;border-radius:14px">'+photo(18)+'</div><div><div style="font-weight:800;font-size:13px">'+esc(k.t)+'</div><div style="font-size:12px;color:#5E4E70">'+esc(nm(k))+'</div></div></button>'}).join('')+'<button class="btn p" style="margin-top:12px" data-view="'+n.id+'">View team</button>':'');
+  $('#dr').classList.add('open');$('#sc').hidden=false;$('#dx').focus();
+ }
+ function closeD(){$('#dr').classList.remove('open');$('#sc').hidden=true}
+ function goto(id){
+  var n=NODES[id],p=[];while(n){p.unshift(n);n=n.p}st.path=p;draw();
+ }
+ $('#stage').addEventListener('click',function(e){
+  var b=e.target.closest('button');if(!b)return;
+  if(b.dataset.sel)openD(b.dataset.sel);
+  else if(b.dataset.go)goto(b.dataset.go);
+  else if(b.dataset.to!==undefined){st.path=st.path.slice(0,+b.dataset.to+1);draw()}
+  else if(b.id==='up'){st.path.pop();draw()}
+ });
+ $('#dr').addEventListener('click',function(e){
+  var b=e.target.closest('button');if(!b)return;
+  if(b.id==='dx')closeD();
+  else if(b.dataset.sel)openD(b.dataset.sel);
+  else if(b.dataset.view){goto(b.dataset.view);closeD()}
+ });
+ $('#sc').onclick=closeD;
+ document.addEventListener('keydown',function onk(e){
+  if(!$('#dr')){document.removeEventListener('keydown',onk);return}
+  if(e.key==='Escape'){closeD();var m=$('#cm');if(m&&!m.hidden){m.hidden=true;$('#cb').setAttribute('aria-expanded','false')}}
+ });
+ $('#cb').onclick=function(e){e.stopPropagation();var m=$('#cm'),o=m.hidden;m.hidden=!o;this.setAttribute('aria-expanded',o)};
+ $('#cm').onclick=function(e){e.stopPropagation()};
+ document.addEventListener('click',function oc(){var m=$('#cm');if(!m){document.removeEventListener('click',oc);return}if(!m.hidden){m.hidden=true;$('#cb').setAttribute('aria-expanded','false')}});
+ $('#o1').onchange=function(){st.inh=this.checked;if(!st.inh){var c=st.path[st.path.length-1];while(c.inh&&c.p){c=c.p}goto(c.id);return}draw()};
+ $('#o2').onchange=function(){st.dept=this.checked;draw()};
+ $('#o3').onchange=function(){st.cnt=this.checked;draw()};
+ $('#pr').onclick=function(){window.print()};
+ draw();
+}
+
+function route(){
+ var h=location.hash.replace(/^#\/?/,'');
+ var s=getSession();
+ if(!s){if(h!=='login'){location.hash='#/login';return}}
+ else USER=s.name||CEO;
+ if(s&&(h===''||h==='login')){location.hash='#/workplaces';return}
+ var parts=h.split('/');
+ if(h==='login')login();
+ else if(h==='workplaces')workplaces();
+ else if(h==='people')people();
+ else if(parts[0]==='w'&&parts[1]==='financial')finance(parts[2]||'dashboard');
+ else if(parts[0]==='w')workplace(parts[1]);
+ else location.hash='#/workplaces';
+ document.title=(h==='login'?'Sign in':h==='people'?'People Management':parts[1]==='financial'?'Trimeldal Loans':'Workplaces')+' | Trimeldal Ventures Limited';
+}
+window.addEventListener('hashchange',route);
+document.addEventListener('keydown',function(e){
+ var q=$('#q');
+ if(e.key==='/'&&q&&document.activeElement!==q&&!/INPUT|TEXTAREA/.test((document.activeElement||{}).tagName||'')){e.preventDefault();q.focus()}
+});
+route();
+</script>
+</body>
+</html>
