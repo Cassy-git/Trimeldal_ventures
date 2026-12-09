@@ -29,7 +29,8 @@ end $$;
 -- Normalize any legacy role values before enforcing the expanded role constraint
 update public.staff
 set role = case
-  when lower(trim(full_name)) = 'fridah chishimba' then 'admin'
+  when lower(trim(full_name)) = 'castrol chilambe' then 'admin'
+  when lower(trim(full_name)) = 'fridah chishimba' then 'manager'
   when lower(trim(coalesce(role, ''))) in ('admin', 'administrator') then 'admin'
   when lower(trim(coalesce(role, ''))) in ('manager') then 'manager'
   when lower(trim(coalesce(role, ''))) in ('cashier') then 'cashier'
