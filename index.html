@@ -870,18 +870,44 @@ function renderReportsTab(m,d,c,s){
     var byS={};d.repayments.forEach(function(r){var k=r.received_by||'Unknown';if(!byS[k])byS[k]={n:0,amt:0};byS[k].n++;byS[k].amt+=Number(r.amount)});
     cols=[['Staff Member'],['Receipts Count',1],['Total Collected (ZMW)',1]];
     rows=Object.keys(byS).map(function(k){return [esc(k),byS[k].n,zmw(byS[k].amt)]});
-   }else{
+   }else if(sub==='cashbook'){
     title='Cashbook & Reconciliation';
     cols=[['Date'],['Type'],['Method'],['Reference'],['Description'],['Amount (ZMW)',1],['By']];
     rows=cb.map(function(x){return [fd(x.entry_date),esc(x.entry_type),esc(x.method),esc(x.reference||'—'),esc(x.description||'—'),zmw(x.amount),esc(x.created_by||'—')]});
+   }else{
+    title='07:00 Morning Report (Castrol & Fridah)';
+    var bal={Cash:0,'Mobile Money':0,'Bank Transfer':0};
+    cb.forEach(function(x){var k=bal[x.method]!==undefined?x.method:'Cash';bal[k]+=Number(x.amount||0)});
+    var totLiq=bal.Cash+bal['Mobile Money']+bal['Bank Transfer'];
+    var actL=c.L.filter(function(x){return x.active}),overL=c.L.filter(function(x){return x.over});
+    var pend=c.L.filter(function(x){return x.l.status==='submitted'||x.l.status==='assessed'}).length;
+    cols=[['Metric'],['Value']];
+    rows=[
+     ['Cash Available','ZMW '+zmw(bal.Cash)],
+     ['Mobile Money Available','ZMW '+zmw(bal['Mobile Money'])],
+     ['Bank Transfer Available','ZMW '+zmw(bal['Bank Transfer'])],
+     ['Total Available Liquidity','ZMW '+zmw(totLiq)],
+     ['Active Loans',String(actL.length)],
+     ['Total Outstanding','ZMW '+zmw(actL.reduce(function(a,x){return a+x.out},0))],
+     ['Overdue Loans',overL.length+' (ZMW '+zmw(overL.reduce(function(a,x){return a+x.out},0))+')'],
+     ['Pending Loan Approvals',String(pend)],
+     ['Scheduled Recipients','chilambecastrol2@gmail.com, fridahchishimba25@gmail.com (07:00 CAT daily)']
+    ];
    }
    var netCash=cb.reduce(function(a,x){return a+Number(x.amount||0)},0);
    m.innerHTML='<div class="box" style="margin-top:-28px;position:relative">'+
-    '<div class="stabs" role="tablist">'+[['daily','Daily Collections'],['register','Loan Register'],['arrears','Arrears & PAR'],['monthly','Monthly Income'],['staffperf','Staff Performance'],['cashbook','Cashbook']].map(function(x){return '<button data-rs="'+x[0]+'" aria-current="'+(sub===x[0])+'">'+x[1]+'</button>'}).join('')+'</div>'+
-    '<div class="fbar">'+(sub==='daily'?'<input type="date" id="rdt" class="in" value="'+rDate+'">':'')+(sub==='cashbook'?'<strong>Net Cashbook Balance: ZMW '+zmw(netCash)+'</strong>'+(hasRole(['admin','manager','cashier'])?' <button class="btn p sm" id="cbadd">+ Cashbook entry</button>':''):'')+'<div class="sp"></div><button class="btn o sm" id="excsv">Export CSV</button><button class="btn o sm" id="exxls">Export Excel</button><button class="btn o sm" id="expr">Print / PDF</button></div>'+
+    '<div class="stabs" role="tablist">'+[['daily','Daily Collections'],['register','Loan Register'],['arrears','Arrears & PAR'],['monthly','Monthly Income'],['staffperf','Staff Performance'],['cashbook','Cashbook'],['morning','07:00 Morning Report']].map(function(x){return '<button data-rs="'+x[0]+'" aria-current="'+(sub===x[0])+'">'+x[1]+'</button>'}).join('')+'</div>'+
+    '<div class="fbar">'+(sub==='daily'?'<input type="date" id="rdt" class="in" value="'+rDate+'">':'')+(sub==='cashbook'?'<strong>Net Cashbook Balance: ZMW '+zmw(netCash)+'</strong>'+(hasRole(['admin','manager','cashier'])?' <button class="btn p sm" id="cbadd">+ Cashbook entry</button>':''):'')+(sub==='morning'&&hasRole(['admin','manager'])?'<button class="btn p sm" id="sndm">Send 07:00 Report Now</button> <span id="sndmsg" class="mut" style="margin:0"></span>':'')+'<div class="sp"></div><button class="btn o sm" id="excsv">Export CSV</button><button class="btn o sm" id="exxls">Export Excel</button><button class="btn o sm" id="expr">Print / PDF</button></div>'+
     table(cols,rows,'No records for this report.')+'</div><dialog id="cbd"></dialog>';
    m.querySelectorAll('[data-rs]').forEach(function(b){b.onclick=function(){sub=b.dataset.rs;draw()}});
    if($('#rdt'))$('#rdt').onchange=function(){rDate=this.value;draw()};
+   if($('#sndm'))$('#sndm').onclick=function(){
+    var b=this,sm=$('#sndmsg');b.disabled=true;sm.textContent='Sending...';
+    fetch('/api/daily-report',{method:'POST',headers:{'Authorization':'Bearer '+(s&&s.access_token)}})
+    .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||'Failed');return j})})
+    .then(function(j){b.disabled=false;sm.textContent=j.sent?'Sent to '+j.recipients.join(', '):j.reason})
+    .catch(function(e){b.disabled=false;sm.textContent=e.message});
+   };
    $('#excsv').onclick=function(){exportCSV('trimeldal-'+sub,cols,rows)};
    $('#exxls').onclick=function(){exportExcel('trimeldal-'+sub,cols,rows)};
    $('#expr').onclick=function(){printHTML(title,'<h1>'+esc(title)+'</h1>'+table(cols,rows,'No records.'))};
