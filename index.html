@@ -1102,23 +1102,68 @@ function pfSave(n,d){
 function pref(name){try{var d=JSON.parse(ls('tv.pf.'+name)||'{}');return d.pref&&!d.useLegal?d.pref:name}catch(e){return name}}
 function profile(id){
  buildOrg();var n=NODES[id];if(!n){location.hash='#/people';return}
- var D=pfLoad(n),tab='summary',sub={job:'details',contact:'contact',personal:'info'},ed=false,msg='',menu=false;
+ var D=pfLoad(n),tab='summary',sub={job:'details',contact:'contact',personal:'info',more:'history'},ed=false,msg='',menu=false,PR,conf=null,dr=null,tlf='all';
  var disp=function(){return D.useLegal===false&&D.pref?D.pref:n.h};
  function chain(){var c=[],x=n;while(x){c.push(x);x=x.p}return c}
+ var TLF={all:'View All',job:'Job and Assignments',talent:'Talent and Performance'};
+ function fd(x){return x?String(x).slice(0,10):''}
+ function tlMatch(r){if(tlf==='all')return true;return tlf==='job'?/Job|Assignment/i.test(r.process_type):/Talent|Performance/i.test(r.process_type)}
+ function loadPR(){return api('people_processes','?staff_name=eq.'+encodeURIComponent(n.h)+'&order=initiated_on.desc').then(function(rows){PR=rows||[]}).catch(function(){PR=null})}
+ function inbox(){
+  var drafts=(PR||[]).filter(function(r){return r.status==='Draft'});
+  var t='<div class="dsec">Inbox</div><div class="drow"><div style="flex:1"><div style="font-weight:800;font-size:13px">Change Emergency Contacts</div><div style="font-size:12px;color:#5E4E70">Task</div></div><button class="ib" id="inbE">Open</button></div>';
+  return t+drafts.map(function(r){return '<div class="drow"><div style="flex:1"><div style="font-weight:800;font-size:13px">'+esc(r.process_type)+'</div><div style="font-size:12px;color:#5E4E70">Saved for later</div></div><button class="ib" data-res="'+esc(r.id)+'">Resume</button></div>'}).join('');
+ }
+ function confHTML(){return '<div class="conf" role="status"><h2>'+(conf.status==='Completed'?'You have submitted':'Saved for later')+'</h2><p>'+(conf.status==='Completed'?'Process Successfully Completed.':'Your change is in your Inbox. Submit it when you are ready.')+'</p><p class="hint">'+esc(conf.title)+'</p><div class="frow"><button class="btn p" id="dan">Do Another</button><button class="btn o" id="gin">Go to Inbox</button></div></div>'}
+ function cget(work){
+  var o={},keys=work?['wphone','wemail','waddr']:['phone','email','addr'];
+  keys.forEach(function(k){var el=$('#f_'+k);o[k]=el?el.value.trim():''});
+  o.eff=$('#f_eff').value;o.cmt=$('#f_cmt').value.trim();o.pri=!!$('#f_pri').checked;o.vis=work?'Public':$('#f_vis').value;
+  return o;
+ }
+ function cform(work){
+  var V=dr&&dr.payload?Object.assign({},D,dr.payload):D;
+  var eff=V.eff||new Date().toISOString().slice(0,10);
+  var contact=work?inp('Work phone','wphone','tel',V.wphone)+inp('Work email','wemail','email',V.wemail)+inp('Work address','waddr','text',V.waddr):inp('Phone','phone','tel',V.phone)+inp('Email','email','email',V.email)+inp('Address','addr','text',V.addr);
+  var extra='<label for="f_eff">Effective Date</label><input class="in" id="f_eff" type="date" value="'+esc(eff)+'">'+
+   (work?'<p class="hint">Work contact is always Public (visible to the organisation).</p>':'<label for="f_vis">Visibility</label><select class="in" id="f_vis">'+['Private','Public'].map(function(x){return '<option'+(V.vis===x?' selected':'')+'>'+x+'</option>'}).join('')+'</select>')+
+   '<label class="keep"><input type="checkbox" id="f_pri"'+(V.pri?' checked':'')+'> Primary '+(work?'business contact':'home contact')+'</label>'+
+   '<label for="f_cmt">Comments</label><textarea class="in" id="f_cmt" rows="3">'+esc(V.cmt||'')+'</textarea>';
+  return '<form id="cf" novalidate>'+contact+extra+'<div class="frow"><button class="btn p" type="submit">Submit</button><button class="btn o" type="button" id="sfl">Save for Later</button><button class="btn o" type="button" id="cx">Cancel</button></div></form>';
+ }
+ function cgo(status){
+  var work=ed==='work',o=cget(work),now=new Date().toISOString();
+  var type=work?'Change Work Contact Information':'Change Home Contact Information';
+  var row={staff_name:n.h,process_type:type,status:status,effective_date:o.eff||null,is_primary:o.pri,visibility:o.vis,comments:o.cmt||null,payload:o,initiated_on:(dr&&dr.init)||now,completed_on:status==='Completed'?now:null};
+  if(status==='Completed'){
+   var keys=work?['wphone','wemail','waddr']:['phone','email','addr'];
+   keys.forEach(function(k){D[k]=o[k]});
+   pfSave(n,D);
+  }
+  var H={'Content-Type':'application/json','Prefer':'return=minimal'};
+  var req=dr&&dr.id?api('people_processes','?id=eq.'+encodeURIComponent(dr.id),{method:'PATCH',headers:H,body:JSON.stringify(row)}):api('people_processes','',{method:'POST',headers:H,body:JSON.stringify(row)});
+  req.then(function(){conf={title:type,status:status,kind:work?'work':'home'};dr=null;ed=false;msg='';return loadPR()}).then(function(){render()}).catch(function(){msg='Could not record this process. Check that migration 005 has been run in Supabase.';render()});
+ }
+ function resume(id){
+  var r=(PR||[]).filter(function(x){return x.id===id})[0];if(!r)return;
+  dr={id:r.id,init:r.initiated_on,payload:r.payload||{}};conf=null;tab='contact';sub.contact='contact';ed=/Work/.test(r.process_type)?'work':'home';render();
+ }
+ function histRows(){return (PR||[]).map(function(r){return [esc(r.process_type),'<span class="pillst">'+esc(r.status)+'</span>',esc(fd(r.initiated_on)),esc(fd(r.due_date)),esc(fd(r.completed_on)),esc(fd(r.effective_date))]})}
  function f(l,v){return '<dt>'+l+'</dt><dd>'+(v?esc(v):'—')+'</dd>'}
  function inp(l,k,type,val){return '<label for="f_'+k+'">'+l+'</label><input class="in" id="f_'+k+'" type="'+(type||'text')+'" value="'+esc(val||'')+'">'}
  function form(title,fields,onSave){return '<form id="ef" novalidate>'+fields+'<div class="frow"><button class="btn p" type="submit">Submit</button><button class="btn o" type="button" id="cx">Cancel</button></div></form>'}
- var TABS=[['summary','Summary','<path d="M4 6h16M4 12h16M4 18h10"/>'],['job','Job','<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V4h6v3"/>'],['contact','Contact','<rect x="4" y="3" width="16" height="18" rx="2"/><circle cx="12" cy="10" r="2.5"/><path d="M7.5 17c.7-2 2.4-3 4.5-3s3.8 1 4.5 3"/>'],['personal','Personal','<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>']];
+ var TABS=[['summary','Summary','<path d="M4 6h16M4 12h16M4 18h10"/>'],['job','Job','<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V4h6v3"/>'],['contact','Contact','<rect x="4" y="3" width="16" height="18" rx="2"/><circle cx="12" cy="10" r="2.5"/><path d="M7.5 17c.7-2 2.4-3 4.5-3s3.8 1 4.5 3"/>'],['personal','Personal','<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>'],['comp','Compensation','<path d="M12 3v18M16 7H10a2.5 2.5 0 000 5h4a2.5 2.5 0 010 5H7"/>'],['ids','IDs','<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="12" r="2"/><path d="M14 10h4M14 14h3"/>'],['more','More','<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>']];
  function body(){
   var ch=chain(),par=n.p,ks=n.k;
   if(tab==='summary'){
-   return '<h2>Summary</h2><p class="hint">Overview of this position and its holder.</p><dl class="dl">'+f('Name',disp())+f('Business title',n.t)+f('Organization',n.d)+f('Status',n.inh?'Inherited, no one appointed yet':'Appointed')+f('Manager',par?pref(par.h)+' ('+par.t+')':'')+f('Direct reports',String(ks.length))+f('Phone',D.phone)+f('Email',D.email)+'</dl>'+(ks.length?'<div class="dsec">Team</div>'+ks.map(function(k){return '<a class="drow" href="#/people/'+k.id+'" style="text-decoration:none;color:inherit"><div class="pf" style="width:40px;height:40px;margin:0;border-radius:14px">'+photo(18)+'</div><div><div style="font-weight:800;font-size:13px">'+esc(k.t)+'</div><div style="font-size:12px;color:#5E4E70">'+esc(k.inh?'('+k.h+', inherited)':k.h)+'</div></div></a>'}).join(''):'');
+   return '<h2>Summary</h2><p class="hint">Overview of this position and its holder.</p><dl class="dl">'+f('Name',disp())+f('Business title',n.t)+f('Organization',n.d)+f('Status',n.inh?'Inherited, no one appointed yet':'Appointed')+f('Manager',par?pref(par.h)+' ('+par.t+')':'')+f('Direct reports',String(ks.length))+f('Phone',D.phone)+f('Email',D.email)+'</dl>'+(ks.length?'<div class="dsec">Team</div>'+ks.map(function(k){return '<a class="drow" href="#/people/'+k.id+'" style="text-decoration:none;color:inherit"><div class="pf" style="width:40px;height:40px;margin:0;border-radius:14px">'+photo(18)+'</div><div><div style="font-weight:800;font-size:13px">'+esc(k.t)+'</div><div style="font-size:12px;color:#5E4E70">'+esc(k.inh?'('+k.h+', inherited)':k.h)+'   </div></div></a>'}).join(''):'')+inbox();
   }
   var subs,cur;
   if(tab==='job'){subs=[['details','Job Details'],['orgs','Organizations'],['history','Manager History'],['chain','Management Chain']];cur=sub.job}
   if(tab==='contact'){subs=[['contact','Contact'],['emerg','Emergency Contacts']];cur=sub.contact}
   if(tab==='personal'){subs=[['info','Personal Information'],['names','Names']];cur=sub.personal}
-  var h='<div class="stabs" role="tablist">'+subs.map(function(x){return '<button data-sub="'+x[0]+'" aria-current="'+(x[0]===cur)+'">'+x[1]+'</button>'}).join('')+'</div>'+(msg?'<div class="toast" role="status">'+esc(msg)+'</div>':'');
+  if(tab==='more'){subs=[['history','Worker History'],['timeline','Timeline'],['support','Support Roles']];cur=sub.more}
+  var h='<div class="stabs" role="tablist">'+(subs||[]).map(function(x){return '<button data-sub="'+x[0]+'" aria-current="'+(x[0]===cur)+'">'+x[1]+'</button>'}).join('')+'</div>'+(msg?'<div class="toast" role="status">'+esc(msg)+'</div>':'');
   if(tab==='job'){
    if(cur==='details')h+='<h2>Job Details</h2><dl class="dl">'+f('Job title',n.t)+f('Business title',n.t)+f('Position status',n.inh?'Inherited':'Filled')+f('Worker',n.h)+f('Organization',n.d)+f('Company','Trimeldal Ventures Limited')+f('Supervisory org',par?par.t:'Board')+'</dl>';
    if(cur==='orgs')h+='<h2>Organizations</h2><p class="hint">Organizations this position belongs to.</p>'+table([['Type'],['Organization']],[['Company','Trimeldal Ventures Limited']].concat(n.d!=='Trimeldal Ventures Limited'?[['Department',esc(n.d)]]:[]).concat(par?[['Supervisory',esc(par.t)]]:[]),'None.');
@@ -1126,21 +1171,36 @@ function profile(id){
    if(cur==='chain')h+='<h2>Management Chain</h2><p class="hint">Reporting line from this position up to the CEO.</p>'+table([['Organization'],['Position'],['Manager']],ch.map(function(x){return [esc(x.d),'<a href="#/people/'+x.id+'">'+esc(x.t)+'</a>',esc(pref(x.h))+(x.inh?' (inherited)':'')]}),'-');
    return h;
   }
+  if(tab==='comp'){
+   if(!ed)return h+'<h2>Compensation</h2><p class="hint">Stored on this device only.</p><button class="ib" id="ed">Edit</button><dl class="dl">'+f('Base salary (ZMW)',D.salary)+f('Pay frequency',D.freq)+'</dl>';
+   return h+'<h2>Compensation</h2><p class="hint">Stored on this device only.</p>'+form('',inp('Base salary (ZMW)','salary','number',D.salary)+inp('Pay frequency','freq','text',D.freq));
+  }
+  if(tab==='ids'){
+   if(!ed)return h+'<h2>IDs</h2><p class="hint">Stored on this device only.</p><button class="ib" id="ed">Edit</button><dl class="dl">'+f('NRC number',D.nrc)+f('Passport number',D.passport)+f('Tax number (TPIN)',D.tpin)+'</dl>';
+   return h+'<h2>IDs</h2><p class="hint">Stored on this device only.</p>'+form('',inp('NRC number','nrc','text',D.nrc)+inp('Passport number','passport','text',D.passport)+inp('Tax number (TPIN)','tpin','text',D.tpin));
+  }
+  if(tab==='more'){
+   if(PR===undefined)return h+'<div class="empty">Loading...</div>';
+   var note=PR===null?'<p class="hint">Process history is unavailable. Run migration 005 in Supabase.</p>':'';
+   if(cur==='history')return h+'<h2>Worker History</h2><p class="hint">Business processes for this worker.</p>'+note+table([['Process'],['Status'],['Initiated On'],['Due Date'],['Completed On'],['Effective Date']],histRows(),'No business processes yet.');
+   if(cur==='timeline')return h+'<h2>Timeline</h2><label for="tlf">Filter</label><select class="in" id="tlf">'+Object.keys(TLF).map(function(k){return '<option value="'+k+'"'+(tlf===k?' selected':'')+'>'+TLF[k]+'</option>'}).join('')+'</select>'+note+table([['Date'],['Event'],['Status']],(PR||[]).filter(tlMatch).map(function(r){return [esc(fd(r.initiated_on)),esc(r.process_type),'<span class="pillst">'+esc(r.status)+'</span>']}),'No events for this filter.');
+   return h+'<h2>Support Roles</h2><p class="hint">Roles this worker supports outside their position.</p>'+table([['Role'],['Scope'],['Status']],[],'No support roles assigned.');
+  }
+  if(tab==='contact'&&conf&&cur==='contact')return h+confHTML();
   if(tab==='contact'){
    if(cur==='contact'){
     if(!ed)return h+'<h2>Contact Information</h2><div class="fbar"><select class="in" id="edsel" aria-label="Choose contact information to change"><option value="home">Change My Home Contact Information</option><option value="work">Change My Work Contact Information</option></select><button class="ib" id="ed">Edit</button></div>'+
      '<div class="dsec">Home Contact Information</div><dl class="dl">'+f('Phone',D.phone)+f('Email',D.email)+f('Address',D.addr)+'</dl>'+
      '<div class="dsec">Work Contact Information</div><p class="hint">Visible to everyone in the organisation. To limit who can see it, contact HR.</p><dl class="dl">'+f('Work phone',D.wphone)+f('Work email',D.wemail)+f('Work address',D.waddr)+'</dl>';
-    if(ed==='work')return h+'<h2>Change My Work Contact Information</h2><p class="hint">Visible to everyone in the organisation. To limit who can see it, contact HR.</p>'+form('',inp('Work phone','wphone','tel',D.wphone)+inp('Work email','wemail','email',D.wemail)+inp('Work address','waddr','text',D.waddr));
-    return h+'<h2>Change My Home Contact Information</h2>'+form('',inp('Phone','phone','tel',D.phone)+inp('Email','email','email',D.email)+inp('Address','addr','text',D.addr));
+    return h+'<h2>'+(ed==='work'?'Change My Work Contact Information':'Change My Home Contact Information')+'</h2>'+(ed==='work'?'<p class="hint">Visible to everyone in the organisation. To limit who can see it, contact HR.</p>':'')+cform(ed==='work');
    }
    if(!ed)return h+'<h2>Emergency Contacts</h2><button class="ib" id="ed">'+(D.em_name?'Edit':'Add')+'</button><dl class="dl">'+f('Name',D.em_name)+f('Relationship',D.em_rel)+f('Phone',D.em_phone)+'</dl>';
    return h+'<h2>Emergency Contacts</h2>'+form('',inp('Name','em_name','text',D.em_name)+inp('Relationship','em_rel','text',D.em_rel)+inp('Phone','em_phone','tel',D.em_phone));
   }
   if(tab==='personal'){
    if(cur==='info'){
-    if(!ed)return h+'<h2>Personal Information</h2><button class="ib" id="ed">Edit</button><dl class="dl">'+f('Legal name',n.h)+f('Date of birth',D.dob)+f('Gender',D.gender)+f('Nationality',D.nat)+'</dl>';
-    return h+'<h2>Personal Information</h2>'+form('',inp('Date of birth','dob','date',D.dob)+inp('Gender','gender','text',D.gender)+inp('Nationality','nat','text',D.nat));
+    if(!ed)return h+'<h2>Personal Information</h2><button class="ib" id="ed">Edit</button><dl class="dl">'+f('Legal name',n.h)+f('Date of birth',D.dob)+f('Gender',D.gender)+f('Nationality',D.nat)+f('Marital status',D.marital)+f('Place of birth',D.pob)+'</dl>';
+    return h+'<h2>Personal Information</h2>'+form('',inp('Date of birth','dob','date',D.dob)+inp('Gender','gender','text',D.gender)+inp('Nationality','nat','text',D.nat)+inp('Marital status','marital','text',D.marital)+inp('Place of birth','pob','text',D.pob));
    }
    if(!ed)return h+'<h2>Names</h2><button class="ib" id="ed">Edit</button><dl class="dl">'+f('Legal name',n.h)+f('Preferred name',D.useLegal===false&&D.pref?D.pref:n.h+' (legal name)')+'</dl>';
    return h+'<h2>Preferred Name</h2><p class="hint">If you choose, your preferred name shows in the chart instead of your legal name.</p>'+form('','<label class="keep"><input type="checkbox" id="f_ul" '+(D.useLegal===false?'':'checked')+'> Use legal name as preferred name</label>'+inp('Preferred name','pref','text',D.pref));
@@ -1157,21 +1217,27 @@ function profile(id){
   var m=$('#main');
   m.onclick=function(e){
    var b=e.target.closest('button');if(!b){if(menu&&!e.target.closest('.act')){menu=false;render()}return}
-   if(b.dataset.tab){tab=b.dataset.tab;ed=false;msg='';menu=false;render()}
-   else if(b.dataset.sub){sub[tab]=b.dataset.sub;ed=false;msg='';render()}
+   if(b.dataset.tab){tab=b.dataset.tab;ed=false;msg='';menu=false;conf=null;dr=null;render()}
+   else if(b.dataset.sub){sub[tab]=b.dataset.sub;ed=false;msg='';conf=null;dr=null;render()}
    else if(b.id==='ed'){var eds=$('#edsel');ed=eds?eds.value:true;msg='';render()}
-   else if(b.id==='cx'){ed=false;render()}
+   else if(b.id==='cx'){ed=false;dr=null;render()}
+   else if(b.id==='dan'){var k=conf.kind;conf=null;ed=k;render()}
+   else if(b.id==='gin'){tab='summary';conf=null;render()}
+   else if(b.id==='inbE'){tab='contact';sub.contact='emerg';ed=false;render()}
+   else if(b.dataset.res){resume(b.dataset.res)}
    else if(b.id==='ab'){menu=!menu;render()}
    else if(b.id==='gc'){tab='contact';menu=false;render()}
    else if(b.id==='gn'){tab='personal';menu=false;render()}
    else if(b.id==='chp'){menu=false;$('#pf').click()}
    else if(b.id==='qp'||b.id==='qe'){tab='contact';sub.contact='contact';ed=true;render()}
   };
+  m.onchange=function(e){if(e.target.id==='tlf'){tlf=e.target.value;render()}};
   var qt=$('#qt');if(qt)qt.onclick=function(){ss('tv.focus',n.id)};
   var pfin=$('#pf');if(pfin)pfin.onchange=function(){
    var fl=this.files[0];if(!fl)return;var r=new FileReader();
    r.onload=function(){var im=new Image();im.onload=function(){var c=document.createElement('canvas'),s=Math.min(im.width,im.height),z=240;c.width=c.height=z;c.getContext('2d').drawImage(im,(im.width-s)/2,(im.height-s)/2,s,s,0,0,z,z);D.photo=c.toDataURL('image/jpeg',.82);pfSave(n,D);msg='Photo updated.';render()};im.src=r.result};r.readAsDataURL(fl);
   };
+  var cf=$('#cf');if(cf){cf.onsubmit=function(ev){ev.preventDefault();cgo('Completed')};var sv=$('#sfl');if(sv)sv.onclick=function(){cgo('Draft')};var ci=cf.querySelector('input');if(ci)ci.focus()}
   var ef=$('#ef');if(ef){ef.addEventListener('submit',function(ev){ev.preventDefault();
    Array.prototype.forEach.call(ef.querySelectorAll('input.in'),function(i){D[i.id.slice(2)]=i.value.trim()});
    var ul=$('#f_ul');if(ul){D.useLegal=ul.checked?undefined:false;if(ul.checked)delete D.pref}
@@ -1180,6 +1246,7 @@ function profile(id){
   });var fi=ef.querySelector('input.in');if(fi)fi.focus();}
  }
  render();
+ loadPR().then(function(){if(!ed&&!conf&&location.hash==='#/people/'+n.id)render()});
  /* Load saved contact details from Supabase so they show on any device; server values win when present. */
  api('staff','?select=*&full_name=eq.'+encodeURIComponent(n.h)+'&limit=1').then(function(rows){
   var r=rows&&rows[0];if(!r)return;
