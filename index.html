@@ -1086,6 +1086,9 @@ function pfSave(n,d){
  ls(pfKey(n),JSON.stringify(d));
  var patch={phone:d.phone||null,email:d.email||null,address:d.addr||null,dob:d.dob||null,gender:d.gender||null,nationality:d.nat||null,em_name:d.em_name||null,em_rel:d.em_rel||null,em_phone:d.em_phone||null,pref_name:d.useLegal===false&&d.pref?d.pref:null};
  api('staff','?full_name=eq.'+encodeURIComponent(n.h),{method:'PATCH',headers:{'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify(patch)}).catch(function(){});
+ /* Sent separately so a missing work_* column (migration 004 not yet run) cannot block the home-contact sync. */
+ var wpatch={work_phone:d.wphone||null,work_email:d.wemail||null,work_address:d.waddr||null};
+ api('staff','?full_name=eq.'+encodeURIComponent(n.h),{method:'PATCH',headers:{'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify(wpatch)}).catch(function(){});
 }
 function pref(name){try{var d=JSON.parse(ls('tv.pf.'+name)||'{}');return d.pref&&!d.useLegal?d.pref:name}catch(e){return name}}
 function profile(id){
@@ -1116,7 +1119,10 @@ function profile(id){
   }
   if(tab==='contact'){
    if(cur==='contact'){
-    if(!ed)return h+'<h2>Home Contact Information</h2><button class="ib" id="ed">Edit</button><dl class="dl">'+f('Phone',D.phone)+f('Email',D.email)+f('Address',D.addr)+'</dl>';
+    if(!ed)return h+'<h2>Contact Information</h2><div class="fbar"><select class="in" id="edsel" aria-label="Choose contact information to change"><option value="home">Change My Home Contact Information</option><option value="work">Change My Work Contact Information</option></select><button class="ib" id="ed">Edit</button></div>'+
+     '<div class="dsec">Home Contact Information</div><dl class="dl">'+f('Phone',D.phone)+f('Email',D.email)+f('Address',D.addr)+'</dl>'+
+     '<div class="dsec">Work Contact Information</div><p class="hint">Visible to everyone in the organisation. To limit who can see it, contact HR.</p><dl class="dl">'+f('Work phone',D.wphone)+f('Work email',D.wemail)+f('Work address',D.waddr)+'</dl>';
+    if(ed==='work')return h+'<h2>Change My Work Contact Information</h2><p class="hint">Visible to everyone in the organisation. To limit who can see it, contact HR.</p>'+form('',inp('Work phone','wphone','tel',D.wphone)+inp('Work email','wemail','email',D.wemail)+inp('Work address','waddr','text',D.waddr));
     return h+'<h2>Change My Home Contact Information</h2>'+form('',inp('Phone','phone','tel',D.phone)+inp('Email','email','email',D.email)+inp('Address','addr','text',D.addr));
    }
    if(!ed)return h+'<h2>Emergency Contacts</h2><button class="ib" id="ed">'+(D.em_name?'Edit':'Add')+'</button><dl class="dl">'+f('Name',D.em_name)+f('Relationship',D.em_rel)+f('Phone',D.em_phone)+'</dl>';
@@ -1144,7 +1150,7 @@ function profile(id){
    var b=e.target.closest('button');if(!b){if(menu&&!e.target.closest('.act')){menu=false;render()}return}
    if(b.dataset.tab){tab=b.dataset.tab;ed=false;msg='';menu=false;render()}
    else if(b.dataset.sub){sub[tab]=b.dataset.sub;ed=false;msg='';render()}
-   else if(b.id==='ed'){ed=true;msg='';render()}
+   else if(b.id==='ed'){var eds=$('#edsel');ed=eds?eds.value:true;msg='';render()}
    else if(b.id==='cx'){ed=false;render()}
    else if(b.id==='ab'){menu=!menu;render()}
    else if(b.id==='gc'){tab='contact';menu=false;render()}
@@ -1165,6 +1171,15 @@ function profile(id){
   });var fi=ef.querySelector('input.in');if(fi)fi.focus();}
  }
  render();
+ /* Load saved contact details from Supabase so they show on any device; server values win when present. */
+ api('staff','?select=*&full_name=eq.'+encodeURIComponent(n.h)+'&limit=1').then(function(rows){
+  var r=rows&&rows[0];if(!r)return;
+  var map={phone:'phone',email:'email',addr:'address',dob:'dob',gender:'gender',nat:'nationality',em_name:'em_name',em_rel:'em_rel',em_phone:'em_phone',wphone:'work_phone',wemail:'work_email',waddr:'work_address'};
+  Object.keys(map).forEach(function(k){if(r[map[k]]!==undefined)D[k]=r[map[k]]==null?undefined:String(r[map[k]])});
+  if(r.pref_name){D.pref=r.pref_name;D.useLegal=false}
+  ls(pfKey(n),JSON.stringify(D));
+  if(!ed&&location.hash==='#/people/'+n.id)render();
+ }).catch(function(){});
 }
 
 function renderStaffTab(admin){
