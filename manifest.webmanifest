@@ -1,0 +1,25 @@
+{
+  "name": "Trimeldal Ventures Limited",
+  "short_name": "Trimeldal",
+  "description": "Trimeldal Ventures Limited — Shareholders, Company Finance, Trimeldal Loans, Divisions, Projects & People Management.",
+  "start_url": "/#/workplaces",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#3B1F5B",
+  "background_color": "#F1ECF7",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
