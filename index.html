@@ -299,7 +299,7 @@ var BIZ=[
 {id:'technologies',name:'Trimeldal Technologies',desc:'Software, IT services and technical support.',tags:['Software','Support'],icon:'<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/>'},
 {id:'properties',name:'Trimeldal Properties',desc:'Real estate, leasing and property development.',tags:['Leasing','Development'],icon:'<path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-6h4v6"/>'},
 {id:'agro',name:'Trimeldal Agro',desc:'Agriculture and agribusiness.',tags:['Farming','Agribusiness'],icon:'<path d="M12 21v-8"/><path d="M12 13c0-4 2.5-6 7-6 0 4-2.5 6-7 6z"/><path d="M12 15c0-3-2-5-6-5 0 3 2 5 6 5z"/>'},
-{id:'people',name:'People Management',desc:'Organisation chart, departments and team members.',tags:['Org chart','Team'],icon:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.7a3.5 3.5 0 010 6.6M18 14.8c1.9.7 3.2 2.5 3.5 5.2"/>',people:true}
+{id:'people',name:'People Management',desc:'Worker profiles, job details, contact information and the organisation chart.',tags:['Org chart','Team'],icon:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.7a3.5 3.5 0 010 6.6M18 14.8c1.9.7 3.2 2.5 3.5 5.2"/>',people:true}
 ];
 var DEPTS=[
 {n:'Financial Services',p:['Head of Financial Services','Loans Manager','Accountant']},
@@ -1025,7 +1025,7 @@ function people(){
  '<div class="otools"><button class="cust" id="cb" aria-expanded="false" aria-controls="cm">Customize chart view '+CH+'</button><div class="menu" id="cm" hidden><label><input type="checkbox" id="o1" checked> Inherited positions</label><label><input type="checkbox" id="o2" checked> Show department</label><label><input type="checkbox" id="o3" checked> Show direct report counts</label></div><div class="legend"><span><i class="dot"></i>Appointed</span><span><i class="dot d"></i>(Name) inherited, not filled yet</span></div><div class="sp"></div><button class="pill" id="pr">Print</button></div>'+
  '<section class="stage" id="stage" aria-label="Organisation chart"></section>'+
  '<div class="scrim" id="sc" hidden></div><aside class="drawer" id="dr" role="dialog" aria-modal="true" aria-labelledby="dn" tabindex="-1"></aside>';
- shell('p',body,'<section class="hero">'+mark(300,'#52396F','#43386B','class="bg"')+'<div class="eyebrow">PEOPLE MANAGEMENT</div><h1>Organisation chart.</h1><p>Select a card to see details, or use the arrow under a card to open that team. A name in brackets means the position is not filled yet and is inherited by the manager above it.</p></section>');
+ shell('p',body,'<section class="hero">'+mark(300,'#52396F','#43386B','class="bg"')+'<div class="eyebrow">PEOPLE MANAGEMENT</div><h1>Organisation chart.</h1><p>Everything about your people in one place: each worker\u2019s profile, job details, reporting line, contact information and emergency contacts, and the organisation chart for every department. Select a card to open a profile, or use the arrow under a card to open that team. A name in brackets means the position is not filled yet and is inherited by the manager above it.</p></section>');
  function kids(n){return n.k.filter(function(k){return st.inh||!k.inh})}
  function nm(n){var h=pref(n.h);return n.inh?'('+h+', inherited)':h}
  function card(n,big){
