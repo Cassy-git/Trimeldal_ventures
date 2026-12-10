@@ -319,6 +319,7 @@ var DEPTS=[
 var CEO='Fridah Chishimba';
 var BDM='Castrol Chilambe';
 var APPT={'Technologies/Support Officer':'Myziel Chilambe'};
+var POS_DESC={'Mobile Money Supervisor':'Supervises daily activities, transactions and staff.','Mobile Money Cashier/Teller':'Handles deposits, withdrawals, transfers and customer transactions.'};
 var USER=CEO;
 var $=function(s,r){return (r||document).querySelector(s)};
 var app=$('#app');
@@ -1020,6 +1021,9 @@ function buildOrg(){
  var biz=mk('m1','Business Development Manager','Trimeldal Ventures Limited',BDM,false);
  ops.p=ceo;biz.p=ceo;ceo.k=[ops,biz];
  ops.k=heads('m0',[0,1],CEO);ops.k.forEach(function(h){h.p=ops});
+ var mmsKey='Insurance/Mobile Money Supervisor',mmsA=APPT[mmsKey];
+ var mms=mk('m0/d1/mms','Mobile Money Supervisor','Insurance',mmsA||CEO,!mmsA);mms.p=ops;ops.k.push(mms);
+ mms.k=[1,2,3,4].map(function(j){var c=mk('m0/d1/mms/t'+j,'Mobile Money Cashier/Teller','Insurance',mms.h,true);c.p=mms;return c});
  biz.k=heads('m1',[2,3,4],BDM);biz.k.forEach(function(h){h.p=biz});
  return ceo;
 }
@@ -1165,7 +1169,7 @@ function profile(id){
   if(tab==='more'){subs=[['history','Worker History'],['timeline','Timeline'],['support','Support Roles']];cur=sub.more}
   var h='<div class="stabs" role="tablist">'+(subs||[]).map(function(x){return '<button data-sub="'+x[0]+'" aria-current="'+(x[0]===cur)+'">'+x[1]+'</button>'}).join('')+'</div>'+(msg?'<div class="toast" role="status">'+esc(msg)+'</div>':'');
   if(tab==='job'){
-   if(cur==='details')h+='<h2>Job Details</h2><dl class="dl">'+f('Job title',n.t)+f('Business title',n.t)+f('Position status',n.inh?'Inherited':'Filled')+f('Worker',n.h)+f('Organization',n.d)+f('Company','Trimeldal Ventures Limited')+f('Supervisory org',par?par.t:'Board')+'</dl>';
+   if(cur==='details')h+='<h2>Job Details</h2><dl class="dl">'+f('Job title',n.t)+f('Business title',n.t)+f('Description',POS_DESC[n.t])+f('Position status',n.inh?'Inherited':'Filled')+f('Worker',n.h)+f('Organization',n.d)+f('Company','Trimeldal Ventures Limited')+f('Supervisory org',par?par.t:'Board')+'</dl>';
    if(cur==='orgs')h+='<h2>Organizations</h2><p class="hint">Organizations this position belongs to.</p>'+table([['Type'],['Organization']],[['Company','Trimeldal Ventures Limited']].concat(n.d!=='Trimeldal Ventures Limited'?[['Department',esc(n.d)]]:[]).concat(par?[['Supervisory',esc(par.t)]]:[]),'None.');
    if(cur==='history')h+='<h2>Manager History</h2><p class="hint">Current and prior managers.</p>'+table([['Manager'],['Title'],['Status']],par?[[esc(pref(par.h)),esc(par.t),'<span class="pillst">Current</span>']]:[],'No manager. This is the top position.');
    if(cur==='chain')h+='<h2>Management Chain</h2><p class="hint">Reporting line from this position up to the CEO.</p>'+table([['Organization'],['Position'],['Manager']],ch.map(function(x){return [esc(x.d),'<a href="#/people/'+x.id+'">'+esc(x.t)+'</a>',esc(pref(x.h))+(x.inh?' (inherited)':'')]}),'-');
