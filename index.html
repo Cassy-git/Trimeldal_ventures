@@ -72,6 +72,14 @@ label{display:block;font-weight:600;font-size:15px;margin-bottom:10px}
 .me{display:flex;align-items:center;gap:8px;font-weight:600;font-size:13px;white-space:nowrap}
 .av{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--tint);border:2px solid var(--mint);color:var(--plum);font-weight:800;font-size:12px}
 .link{background:none;border:0;padding:6px;cursor:pointer;font-weight:600;font-size:13px;text-decoration:underline;color:var(--plum);white-space:nowrap}
+.acct{position:relative}
+.acct>summary{list-style:none;cursor:pointer;padding:4px 6px;border-radius:999px}
+.acct>summary::-webkit-details-marker{display:none}
+.acct>summary:hover,.acct[open]>summary{background:var(--bg)}
+.acct>summary:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+.acct .amenu{position:absolute;right:0;top:calc(100% + 6px);min-width:200px;padding:8px;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 16px 40px rgba(38,19,57,.2);display:flex;flex-direction:column;gap:2px;z-index:30}
+.acct .amenu button{text-align:left;text-decoration:none;padding:9px 10px;border-radius:10px}
+.acct .amenu button:hover{background:var(--bg)}
 .hero{position:relative;isolation:isolate;overflow:hidden;background:var(--plum);color:#fff;padding:clamp(20px,3vw,32px) clamp(14px,2.5vw,32px) clamp(36px,4vw,46px)}
 .hero .bg{position:absolute;z-index:0;right:3%;top:-20px;width:min(240px,28vw);opacity:.9;pointer-events:none}
 .hero h1{margin:8px 0 6px;font-weight:800;font-size:clamp(26px,3.2vw,38px);line-height:1.08;position:relative;z-index:1}
@@ -466,7 +474,7 @@ function shell(active,body,hero){
   (lead?'<a href="#/shareholders"'+(active==='sh'?' aria-current="page"':'')+'>Shareholders</a><a href="#/finance"'+(active==='cf'?' aria-current="page"':'')+'>Finance</a>':'')+
   (s&&s.role!=='client'?'<a href="#/projects"'+(active==='prj'?' aria-current="page"':'')+'>Projects</a><a href="#/reports"'+(active==='rep'?' aria-current="page"':'')+'>Reports</a><a href="#/people"'+(active==='p'?' aria-current="page"':'')+'>People</a>':'');
  app.innerHTML=(navigator.onLine?'':'<div class="offbar" role="status">Offline mode — financial records require an active connection.</div>')+
- '<header class="top">'+brand('#3B1F5B','#3DBFA0')+'<nav aria-label="Main">'+nav+'</nav><nav class="mnav" aria-label="Mobile navigation">'+nav+'</nav><div class="sp"></div><div class="me"><span>'+esc(USER)+'</span>'+rb+'<div class="av" aria-hidden="true">'+esc(ini)+'</div></div><button class="link" id="pwaBtn">Install App</button><button class="link" id="cpw">Password</button><button class="link" id="so">Sign out</button></header>'+(hero||'')+'<main id="main">'+body+'</main>'+foot()+
+ '<header class="top">'+brand('#3B1F5B','#3DBFA0')+'<nav aria-label="Main">'+nav+'</nav><nav class="mnav" aria-label="Mobile navigation">'+nav+'</nav><div class="sp"></div><details class="acct"><summary class="me" aria-label="Account menu"><span>'+esc(USER)+'</span>'+rb+'<div class="av" aria-hidden="true">'+esc(ini)+'</div></summary><div class="amenu"><button class="link" id="pwaBtn">Install App</button><button class="link" id="cpw">Password</button><button class="link" id="so">Sign out</button></div></details></header>'+(hero||'')+'<main id="main">'+body+'</main>'+foot()+
  '<dialog id="pwad"><h2 style="margin-bottom:8px">Install Trimeldal App &amp; Alerts</h2><p class="mut" style="margin-bottom:12px">Use Trimeldal Ventures Limited as a standalone app across all devices with one central Supabase database.</p>'+
  '<div id="pwaAct" style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px"><button class="btn p sm" id="pwaInst" hidden>Install Now</button><button class="btn o sm" id="pwaNotif">Enable Push Notifications</button></div>'+
  '<div id="pwaMsg" class="okmsg" style="margin-bottom:10px" role="status"></div>'+
@@ -476,6 +484,7 @@ function shell(active,body,hero){
  $('#cpw').onclick=function(){location.hash='#/reset'};
  $('#pwaBtn').onclick=function(){
   var dl=$('#pwad'),ib=$('#pwaInst');
+  $('.acct').open=false;
   if(ib)ib.hidden=!window._pwaPrompt;
   dl.showModal();
  };
