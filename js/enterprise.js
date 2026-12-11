@@ -442,7 +442,7 @@
             (p.doc_path ? '<p><button class="btn o sm" id="pdoc">View Supporting Doc</button></p>' : '') +
             table([['Task'], ['Assignee'], ['Due'], ['%'], ['Status']], tasks.map(function (t) { return [esc(t.title), esc(t.assignee), fd(t.due_date), t.completion_pct + '%', statusBadge(t.status)]; }), 'No tasks yet.') +
             (canEdit ? '<form id="tkf" class="fbar" style="margin-top:12px"><input class="in" id="tkt" placeholder="New task..." required style="flex:1"><input class="in" id="tka" placeholder="Assignee" value="' + esc(USER) + '"><input class="in" id="tkd" type="date" value="' + esc(p.due_date) + '"><button class="btn p sm" type="submit">Add Task</button></form>' +
-              '<div class="fbar" style="margin-top:10px"><label style="margin:0">Update %:</label><input id="pup" type="number" min="0" max="100" class="in" style="width:90px" value="' + p.completion_pct + '"><label style="margin:0">Spend:</label><input id="psp" type="number" min="0" step="0.01" class="in" style="width:120px" value="' + p.actual_spend + '"><button class="btn o sm" id="psv">Save Progress</button></div>' : '');
+              '<div class="fbar" style="margin-top:10px"><label style="margin:0">Update %:</label><input id="pup" type="number" min="0" max="100" class="in" style="width:90px" value="' + p.completion_pct + '"><button class="btn o sm" id="psv">Save Progress</button></div>' : '');
           $('#ptx').onclick = function () { dl.close(); };
           if ($('#pdoc')) $('#pdoc').onclick = function () { signedUrl(p.doc_path).then(function (u) { window.open(u, '_blank'); }); };
           if ($('#tkf')) $('#tkf').addEventListener('submit', function (ev) {
@@ -451,8 +451,9 @@
               .then(function () { dl.close(); projectsPage(); }).catch(function (e) { alert(e.message); });
           });
           if ($('#psv')) $('#psv').onclick = function () {
-            var pct = parseInt($('#pup').value, 10) || 0, sp = +$('#psp').value || 0;
-            api('projects', '?id=eq.' + encodeURIComponent(p.id), { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'Prefer': 'return=minimal' }, body: JSON.stringify({ completion_pct: pct, actual_spend: sp }) })
+            // Spend is not editable here: actual_spend is derived from paid expenses (migration 009).
+            var pct = parseInt($('#pup').value, 10) || 0;
+            api('projects', '?id=eq.' + encodeURIComponent(p.id), { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'Prefer': 'return=minimal' }, body: JSON.stringify({ completion_pct: pct }) })
               .then(function () { dl.close(); projectsPage(); }).catch(function (e) { alert(e.message); });
           };
           dl.showModal();
