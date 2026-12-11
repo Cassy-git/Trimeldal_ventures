@@ -1,5 +1,20 @@
 # Decisions
 
+## DEC-002 — Over-budget expenditure requires an admin override with a reason
+
+**Date:** 2026-12-11
+
+**Decision:** `decide_project_expense` no longer approves an expenditure that would exceed the project budget, for any role, including admin. Over-budget approval goes only through `admin_override_expense(p_id, p_reason)`, which is admin-only and requires a reason of at least 10 characters. The override writes an `OVERRIDE` audit row with the reason.
+
+**Why:** Previously, admins were exempt from the budget check and approved over-budget spend silently. The decision and its justification were not recorded.
+
+**Consequences:**
+- Non-admins see "raise the budget or ask an admin" when an approval would exceed the budget.
+- Admins are prompted for a reason in the expenditure approval UI (`js/project-management.js`).
+- `js/notifications.js` still calls `decide_project_expense` for expenditure, so an over-budget approval from the notifications panel fails with no override path. Tracked as a follow-up before merge.
+
+**Status:** Applies with migration 011. Not yet applied to live.
+
 ## DEC-001 — Migrations are not self-contained
 
 **Date:** 2026-12-11
