@@ -142,7 +142,7 @@
         '<p style="margin:8px 0 0"><a href="#/shareholders" style="font-weight:700;color:var(--plum)">Manage Shareholders &amp; Statements →</a></p></div></section>' +
         '<aside class="box"><h2 style="margin-bottom:14px">Executive Snapshot</h2>' +
         '<p class="mut" style="margin-bottom:8px">Shareholder Loans: <strong>ZMW ' + zmw(d.totalShLoans) + '</strong></p>' +
-        '<p class="mut" style="margin-bottom:8px">Trimeldal Ventures Limited Cashbook Net: <strong>ZMW ' + zmw(d.loansCashNet) + '</strong></p>' +
+        '<p class="mut" style="margin-bottom:8px">Cash in all accounts: <strong>ZMW ' + zmw(d.loansCashNet) + '</strong></p>' +
         '<p class="mut" style="margin-bottom:8px">Projects: <strong>' + ongoing + ' ongoing</strong> · <strong>' + completed + ' completed</strong></p>' +
         '<div class="dsec">Planned Project Funding</div>' +
         '<p class="mut" style="margin-bottom:6px">Budget for ' + d.plan.count + ' open project(s): <strong>ZMW ' + zmw(d.plan.budget) + '</strong></p>' +
@@ -252,7 +252,7 @@
               ['Total Active Assets', zmw(totalAssets)],
               ['Total Liabilities (incl. Shareholder Loans)', zmw(totalLiab)],
               ['Mobile Money Wallets Balance', zmw(mmTotal)],
-              ['Trimeldal Ventures Limited Cashbook Balance', zmw(d.loansCashNet)]
+              ['Cash in all accounts', zmw(d.loansCashNet)]
             ], 'No financial data.');
         } else if (sub === 'tx') {
           body = '<div class="fbar"><strong>Company Income, Expenses &amp; Commitments</strong><div class="sp"></div>' + (canEdit ? '<button class="btn p sm" id="ctxadd">+ Record Entry</button>' : '') + '</div>' +
