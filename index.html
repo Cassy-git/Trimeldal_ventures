@@ -259,6 +259,22 @@ dialog .in{margin-bottom:12px}
 .rbadge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;background:var(--bg);color:var(--plum);border:1px solid var(--line)}
 .rbadge.adm{background:var(--tint);color:var(--ok);border-color:var(--mint)}
 .btn.sm{height:34px;padding:0 12px;font-size:13px;border-radius:8px;width:auto}
+.bell{position:relative}
+.bellbtn{position:relative;width:40px;height:40px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--plum);cursor:pointer;display:grid;place-items:center;padding:0}
+.bdg{position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:#C0392B;color:#fff;font-size:11px;font-weight:800;line-height:20px;text-align:center}
+.bdg[hidden]{display:none}
+.bpanel{position:absolute;right:0;top:calc(100% + 8px);width:min(400px,92vw);max-height:70vh;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 30px rgba(38,19,57,.18);padding:12px;z-index:60}
+.bpanel[hidden]{display:none}
+.bhead{padding:4px 4px 10px}
+.nitem{border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px;background:#fff}
+.nitem.pend{border-left:4px solid var(--plum);background:#FBF9FD}
+.nitem.od{border-left-color:#C0392B}
+.nitem .meta{font-size:12px;color:var(--muted);margin:4px 0 8px}
+.nitem .od-txt{color:#C0392B;font-weight:700}
+.nitem .acts{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.nitem .nrj{margin-top:8px}
+.nitem .nrj-in{width:100%;box-sizing:border-box;margin-bottom:6px}
+.nitem .nerr{color:#C0392B;font-size:12px;margin-top:6px}
 .fbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:18px}
 .fbar .in,.fbar select{width:auto;min-width:160px;height:40px;margin:0}
 .fbar .sp{flex:1}
@@ -1372,6 +1388,7 @@ function route(){
  else if(h==='finance'&&typeof companyFinancePage==='function')companyFinancePage();
  else if(h==='projects'&&typeof projectsPage==='function')projectsPage();
  else if(h==='requests'&&typeof requestsPage==='function')requestsPage();
+ else if(parts[0]==='notifications'&&typeof notificationsPage==='function')notificationsPage(parts[1]||'pending');
  else if(parts[0]==='project'&&parts[1]&&typeof projectDetailPage==='function')projectDetailPage(parts.slice(1).join('/'));
  else if(h==='reports'&&typeof companyReportsPage==='function')companyReportsPage();
  else if(h==='people')people();
@@ -1379,7 +1396,8 @@ function route(){
  else if(parts[0]==='w'&&parts[1]==='financial')finance(parts[2]||'dashboard');
  else if(parts[0]==='w')workplace(parts[1]);
  else location.hash='#/workplaces';
- document.title=(h==='login'?'Sign in':h==='forgot'?'Forgot password':h==='reset'?'Reset password':h==='company'?'Company Overview':h==='shareholders'?'Shareholders':h==='finance'?'Company Finance':h==='projects'?'Projects':h==='requests'?'Requests & Approvals':h==='reports'?'Company Reports':h==='people'?'People Management':parts[0]==='project'?'Project':parts[1]==='financial'?'Trimeldal Loans':'Workplaces')+' | Trimeldal Ventures Limited';
+ if(typeof mountBell==='function')mountBell();
+ document.title=(h==='login'?'Sign in':h==='forgot'?'Forgot password':h==='reset'?'Reset password':h==='company'?'Company Overview':h==='shareholders'?'Shareholders':h==='finance'?'Company Finance':h==='projects'?'Projects':h==='requests'?'Requests & Approvals':h==='reports'?'Company Reports':h==='people'?'People Management':parts[0]==='notifications'?'Notifications':parts[0]==='project'?'Project':parts[1]==='financial'?'Trimeldal Loans':'Workplaces')+' | Trimeldal Ventures Limited';
 }
 window.addEventListener('hashchange',route);
 document.addEventListener('keydown',function(e){
@@ -1395,6 +1413,7 @@ if('serviceWorker' in navigator&&location.protocol.indexOf('http')===0){
 </script>
 <script src="js/enterprise.js"></script>
 <script src="js/project-management.js"></script>
+<script src="js/notifications.js"></script>
 <script>route();</script>
 <script defer src="/_vercel/speed-insights/script.js"></script>
 </body>
