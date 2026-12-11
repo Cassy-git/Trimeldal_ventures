@@ -103,8 +103,7 @@
     var overview = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin-bottom:12px">' +
       kv('Reference', esc(p.id)) + kv('Status', pill(p.status)) + kv('Project manager', esc(p.owner_name || 'To be assigned')) +
       kv('Sponsor', esc(p.sponsor || '—')) + kv('Responsible department', esc(p.department || (division ? division.name : '—'))) +
-      kv('Deadline', p.due_date ? fd(p.due_date) : 'To be assigned') + kv('Budget (ZMW)', budget > 0 ? zmw(budget) : 'To be approved') +
-      kv('Committed (ZMW)', zmw(committed)) + kv('Paid (ZMW)', zmw(paid)) + kv('Task progress', p.completion_pct + '%') + '</div>' +
+      kv('Deadline', p.due_date ? fd(p.due_date) : 'To be assigned') + kv('Task progress', p.completion_pct + '%') + '</div>' +
       '<div style="background:#EEE8F4;border-radius:6px;height:10px;overflow:hidden"><div style="height:100%;width:' + Math.min(100, p.completion_pct) + '%;background:#3DBFA0"></div></div>';
 
     var edit = canManage ? '<details style="margin-top:14px"><summary>Edit project details</summary>' +
@@ -138,17 +137,16 @@
       '<input class="in" id="pt-owner" placeholder="Owner" required value="' + esc(p.owner_name || '') + '">' +
       '<input class="in" id="pt-due" type="date">' +
       '<button class="btn p sm" type="submit">Add Task</button></form>' : '';
-    var tasks = '<h2 style="margin-top:22px">Tasks</h2>' +
+    var tasks = '<h3 style="margin-top:22px">Tasks</h3>' +
       table([['#'], ['Task'], ['Expected output'], ['Owner'], ['Department'], ['Priority'], ['Due'], ['Status'], ['']], taskRows, 'No tasks yet.') + taskForm;
 
     var docRows = d.docs.map(function (x) {
       var act = (x.file_path && canStaff ? '<button class="btn o sm pview" data-path="' + esc(x.file_path) + '">View</button> ' : '') +
         (canStaff ? '<label class="btn o sm" style="cursor:pointer">' + (x.file_path ? 'Replace' : 'Upload') +
-          '<input type="file" class="pdoc" style="display:none" data-id="' + x.id + '" data-folder="' + esc(x.folder) + '"></label>' : '');
+          '<input type="file" class="pdoc" accept="image/*,application/pdf" style="display:none" data-id="' + x.id + '" data-folder="' + esc(x.folder) + '"></label>' : '');
       return [esc(x.folder), esc(x.document_name), x.is_required ? 'Required' : 'Optional', pill(x.status), act];
     });
-    var docs = '<h2 style="margin-top:22px">Documents</h2>' +
-      table([['Folder'], ['Document'], ['Type'], ['Status'], ['']], docRows, 'No document checklist for this project.');
+    var docs = table([['Folder'], ['Document'], ['Type'], ['Status'], ['']], docRows, 'No document checklist for this project.');
 
     var expRows = d.exp.map(function (e) {
       var act = '';
@@ -161,7 +159,7 @@
       '<input class="in" id="pe-payee" placeholder="Payee">' +
       '<input class="in" id="pe-amt" type="number" min="0.01" step="0.01" placeholder="Amount (ZMW)" required>' +
       '<button class="btn p sm" type="submit">Request Payment</button></form>' : '';
-    var expenses = '<h2 style="margin-top:22px">Expenditure</h2>' +
+    var expenses = '<h3 style="margin-top:22px">Expenditure requests</h3>' +
       table([['Date'], ['Description'], ['Payee'], ['Amount (ZMW)', 1], ['Requested by'], ['Status'], ['']], expRows, 'No expenditure recorded.') + expForm;
 
     var closure;
@@ -188,13 +186,57 @@
 
     var notes = d.notes.length ? '<ul>' + d.notes.map(function (n) { return '<li><strong>' + fd(n.created_at) + '</strong> ' + esc(n.message) + '</li>'; }).join('') + '</ul>' : '<p class="mut">No activity yet.</p>';
 
+    var personMap = {};
+    if (p.owner_name) personMap['pm'] = { name: p.owner_name, role: 'Project manager', dept: p.department || '—', tasks: 0, done: 0 };
+    if (p.sponsor) personMap['sp'] = { name: p.sponsor, role: 'Project sponsor', dept: '—', tasks: 0, done: 0 };
+    d.tasks.forEach(function (t) {
+      var key = 'task:' + (t.assignee || 'Unassigned');
+      if (!personMap[key]) personMap[key] = { name: t.assignee || 'Unassigned', role: 'Task owner', dept: t.department || '—', tasks: 0, done: 0 };
+      personMap[key].tasks++;
+      if (t.status === 'completed') personMap[key].done++;
+    });
+    var personRows = Object.keys(personMap).map(function (k) {
+      var x = personMap[k];
+      return [esc(x.name), esc(x.role), esc(x.dept), String(x.tasks), String(x.done)];
+    });
+    var personnel = table([['Name'], ['Role on project'], ['Department'], ['Tasks', 1], ['Completed', 1]], personRows, 'No personnel assigned yet.');
+
+    var budgetSummary = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin-bottom:12px">' +
+      kv('Budget (ZMW)', budget > 0 ? zmw(budget) : 'To be approved') + kv('Committed (ZMW)', zmw(committed)) +
+      kv('Paid (ZMW)', zmw(paid)) + kv('Remaining (ZMW)', budget > 0 ? zmw(Math.max(0, budget - committed)) : '—') + '</div>';
+
+    var closureRows = d.closures.map(function (c) {
+      return [fd(c.submitted_at), esc(c.submitted_by || '—'), pill(c.status), esc(c.decided_by || '—'), esc(c.decision_comment || '—')];
+    });
+    var pendingExp = d.exp.filter(function (e) { return e.status === 'pending'; }).length;
+    var rejectedExp = d.exp.filter(function (e) { return e.status === 'rejected'; }).length;
+    var approvals = '<p class="mut">Expenditure: ' + pendingExp + ' pending, ' + d.exp.filter(function (e) { return e.status === 'approved' || e.status === 'paid'; }).length + ' approved, ' + rejectedExp + ' rejected.</p>' +
+      table([['Submitted'], ['Submitted by'], ['Status'], ['Decided by'], ['Comment']], closureRows, 'No closure requests yet.');
+
+    var reqDocs = d.docs.filter(function (x) { return x.is_required; });
+    var reqUploaded = reqDocs.filter(function (x) { return !!x.file_path; }).length;
+    var stagesDone = d.stages.filter(function (s) { return s.status === 'completed'; }).length;
+    var doneTasks = d.tasks.filter(function (t) { return t.status === 'completed'; }).length;
+    var progress = table([['Measure'], ['Result', 1]], [
+      ['Overall completion', p.completion_pct + '%'],
+      ['Milestones completed', stagesDone + ' of ' + d.stages.length],
+      ['Tasks completed', doneTasks + ' of ' + d.tasks.length],
+      ['Overdue tasks', String(overdue.length)],
+      ['Required documents uploaded', reqUploaded + ' of ' + reqDocs.length],
+      ['Committed spend', budget > 0 ? pct + '% of budget' : 'No budget set']
+    ], 'No progress data yet.');
+
     return '<div class="box" style="margin-top:-28px;position:relative">' +
       (alerts ? '<div class="err" style="margin:0 0 16px">' + alerts + '</div>' : '') +
       '<p><a href="#/projects">← All projects</a></p>' +
       '<h2>Project Overview</h2>' + overview + edit +
-      '<h2 style="margin-top:22px">Milestones</h2>' + milestones +
-      tasks + docs + expenses +
-      '<h2 style="margin-top:22px">Closure</h2>' + closure +
+      '<h2 style="margin-top:22px">Tasks and Milestones</h2>' + milestones + tasks +
+      '<h2 style="margin-top:22px">Assigned Personnel</h2>' + personnel +
+      '<h2 style="margin-top:22px">Project Budget</h2>' + budgetSummary + expenses +
+      '<h2 style="margin-top:22px">Documents and Attachments</h2>' + docs +
+      '<h2 style="margin-top:22px">Approvals and Decisions</h2>' + approvals +
+      '<h2 style="margin-top:22px">Progress Reports</h2>' + progress +
+      '<h2 style="margin-top:22px">Project Closure</h2>' + closure +
       '<h2 style="margin-top:22px">Notifications and Activity</h2>' + notes +
       '</div><dialog id="pmd" style="width:min(680px,95vw)"></dialog>';
   }
