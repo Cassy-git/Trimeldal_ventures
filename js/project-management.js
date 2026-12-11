@@ -153,7 +153,8 @@
       if (e.status === 'pending' && canManage) act += '<button class="btn p sm pexp" data-id="' + e.id + '" data-d="approved">Approve</button> <button class="btn o sm pexp" data-id="' + e.id + '" data-d="rejected">Reject</button>';
       if (e.status === 'approved' && canPay) act += '<button class="btn p sm ppaid" data-id="' + e.id + '">Mark paid</button>';
       var refs = esc(e.expense_ref || '—') + (e.payment_ref ? '<br><span class="mut">' + esc(e.payment_ref) + '</span>' : '') +
-        (e.request_id ? '<br><span class="mut">Request ' + esc(e.request_id) + '</span>' : '');
+        (e.request_id ? '<br><span class="mut">Request ' + esc(e.request_id) + '</span>' : '') +
+        (e.receipt_path ? '<br><button class="btn o sm prcp" data-path="' + esc(e.receipt_path) + '">View receipt</button>' : '');
       return [fd(e.created_at), refs, esc(e.description), esc(e.payee || '—'), zmw(e.amount), esc(e.requested_by || '—'), pill(e.status), act || '—'];
     });
     var expForm = canStaff ? '<form id="pef" class="fbar" style="margin-top:12px;flex-wrap:wrap">' +
@@ -334,10 +335,25 @@
           .then(function () { projectDetailPage(id); }).catch(fail);
       };
     });
+    m.querySelectorAll('.prcp').forEach(function (b) {
+      b.onclick = function () { signedUrl(b.dataset.path).then(function (u) { window.open(u, '_blank'); }).catch(fail); };
+    });
     m.querySelectorAll('.ppaid').forEach(function (b) {
       b.onclick = function () {
-        rpc('mark_project_expense_paid', { p_id: +b.dataset.id, p_receipt_path: null })
-          .then(function () { projectDetailPage(id); }).catch(fail);
+        var pay = function (receiptPath) {
+          return rpc('mark_project_expense_paid', { p_id: +b.dataset.id, p_receipt_path: receiptPath || null })
+            .then(function () { projectDetailPage(id); });
+        };
+        if (!confirm('Attach a receipt? OK to choose a file, Cancel to mark paid without one.')) return pay(null).catch(fail);
+        var inp = document.createElement('input');
+        inp.type = 'file';
+        inp.accept = 'image/*,application/pdf';
+        inp.onchange = function () {
+          var f = inp.files[0];
+          if (!f) return;
+          uploadDoc('projects/' + id + '/receipts', f).then(pay).catch(fail);
+        };
+        inp.click();
       };
     });
 
