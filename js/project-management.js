@@ -152,7 +152,9 @@
       var act = '';
       if (e.status === 'pending' && canManage) act += '<button class="btn p sm pexp" data-id="' + e.id + '" data-d="approved">Approve</button> <button class="btn o sm pexp" data-id="' + e.id + '" data-d="rejected">Reject</button>';
       if (e.status === 'approved' && canPay) act += '<button class="btn p sm ppaid" data-id="' + e.id + '">Mark paid</button>';
-      return [fd(e.created_at), esc(e.description), esc(e.payee || '—'), zmw(e.amount), esc(e.requested_by || '—'), pill(e.status), act || '—'];
+      var refs = esc(e.expense_ref || '—') + (e.payment_ref ? '<br><span class="mut">' + esc(e.payment_ref) + '</span>' : '') +
+        (e.request_id ? '<br><span class="mut">Request ' + esc(e.request_id) + '</span>' : '');
+      return [fd(e.created_at), refs, esc(e.description), esc(e.payee || '—'), zmw(e.amount), esc(e.requested_by || '—'), pill(e.status), act || '—'];
     });
     var expForm = canStaff ? '<form id="pef" class="fbar" style="margin-top:12px;flex-wrap:wrap">' +
       '<input class="in" id="pe-desc" placeholder="What is the payment for?" required style="flex:2;min-width:200px">' +
@@ -160,7 +162,7 @@
       '<input class="in" id="pe-amt" type="number" min="0.01" step="0.01" placeholder="Amount (ZMW)" required>' +
       '<button class="btn p sm" type="submit">Request Payment</button></form>' : '';
     var expenses = '<h3 style="margin-top:22px">Expenditure requests</h3>' +
-      table([['Date'], ['Description'], ['Payee'], ['Amount (ZMW)', 1], ['Requested by'], ['Status'], ['']], expRows, 'No expenditure recorded.') + expForm;
+      table([['Date'], ['Reference'], ['Description'], ['Payee'], ['Amount (ZMW)', 1], ['Requested by'], ['Status'], ['']], expRows, 'No expenditure recorded.') + expForm;
 
     var closure;
     if (p.status === 'completed') {
