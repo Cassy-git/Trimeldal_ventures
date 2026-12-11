@@ -1,0 +1,52 @@
+# Smoke Test Checklist
+
+Run this checklist after any change to `index.html`, `js/*.js` or `supabase/migrations/*.sql`.
+Use a staff account with the `admin` role, and a `manager` account for the approval steps.
+
+Record each run with the date, tester, and result (pass / fail / bug link).
+
+## A. Database checks (SQL Editor, read-only)
+
+Run after applying a migration. Each check should match the expected value.
+
+| Check | Query | Expected |
+|---|---|---|
+| Migrations 006 and 007 RPCs exist | `select count(*) from pg_proc where proname in ('decide_management_request','create_project_from_request','create_project_from_template','request_project_closure','decide_project_expense');` | 5 |
+| Active template | `select id, is_active from project_templates;` | `company-registration`, `true` |
+| TRI-PROJ-001 tasks | `select count(*) from project_tasks where project_id = 'TRI-PROJ-001';` | 12 |
+| TRI-PROJ-001 stages | `select count(*) from project_stages where project_id = 'TRI-PROJ-001';` | 6 |
+
+## B. Happy path (signed in)
+
+Each step should succeed and leave an audit entry.
+
+1. **Request**: Open `#/requests`, submit a request under 5,000 ZMW. It gets a `REQ-YYYY-NNN` reference.
+2. **Approve**: Sign in as the manager and approve it. Check that the status changes.
+3. **Create project**: From the approved request, create a project. Check that it gets a `TRI-PROJ-NNN` reference.
+4. **Template project**: Open `#/projects`, click **+ New from Template**, and choose Company Registration. Check that 6 stages and 12 tasks are created.
+5. **Upload document**: On the project page, upload a PDF and a PNG to a document folder. Check that both appear and open.
+6. **Expense**: Record an expense against the project budget. Check that it is pending.
+7. **Approve expense**: Approve it as a different user. Check that the submitter cannot approve their own expense.
+8. **Pay**: Mark the approved expense as paid with a receipt path.
+9. **Closure**: Submit a closure request with the checklist. Check that the project does not close automatically.
+10. **Verify**: As management, verify the closure. Check that the project status becomes completed.
+
+## C. Negative checks
+
+- Upload a file with an unsupported type. It should be rejected or not offered.
+- Try to record spending through the legacy "Save Progress" field. Record the result here until the field is removed (Phase 1.1).
+- Exceed a project budget. The overrun should be blocked unless an admin overrides it.
+- Sign in as a `cashier` or `client` and confirm project management actions are hidden or refused.
+
+## D. Recording results
+
+| Date | Tester | Section | Result | Bug |
+|---|---|---|---|---|
+| 2026-12-11 | Castrol (submit), Fridah (approve, pay) | B.1-B.2 | Pass (request REQ-2026-002 linked) | |
+| 2026-12-11 | Fridah | B.7 | Pass: self-approval blocked; approval by a different user worked | |
+| 2026-12-11 | Fridah | B.8 | Partial: EXP-2026-005 paid as PAY-2026-003. No receipt path was recorded because "Mark paid" shows no receipt field. | Gap: receipt path not captured |
+| 2026-12-11 | Pass (guard) | B.9 closure: Castrol clicked Submit for closure on TRI-PROJ-003. The app blocked it: "8 required document(s) are still missing." No closure request was created (Required documents 1 of 9). | Partly done |
+| 2026-12-11 | Not run | B.10 verify | Needs a closure request from B.9. Blocked until the documents are uploaded. | Pending |
+| 2026-12-11 | Pass (partial) | Bell approve: REQ-2026-003 approved from the bell as Fridah (user-reported). Reject from bell, read marking and Overdue still open. Badge reappeared on reload, so read state may not persist. | Re-check the badge after reload. | Partly done |
+| 2026-12-11 | Skipped | Bell reject: REQ-2026-004 "TEST - smoke test - bell reject" (300 ZMW) was submitted by Castrol and left at status submitted. Skipped at the user's request. Fridah's tab was signed out by a reload. | Leave REQ-2026-004 as a TEST record, or cancel it if it's not needed. |
+| 2026-12-11 | Unknown | Unexplained records | 150 ZMW expense (EXP-2026-001) was marked paid with no visible approval. Also EXP-2026-003 "transportation" 2,000 and EXP-2026-004 "logding" 5,000 on TRI-PROJ-003, origin unknown. | Control failure: investigate |
