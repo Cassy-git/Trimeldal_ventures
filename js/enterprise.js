@@ -67,6 +67,13 @@
     });
   }
 
+  /* Budget utilisation: projects at 80% of budget warn, at 100% they are over budget. */
+  function budgetAlerts(prj) {
+    var over = prj.filter(function (p) { return Number(p.budget) > 0 && Number(p.actual_spend) >= Number(p.budget); });
+    var warn = prj.filter(function (p) { return Number(p.budget) > 0 && Number(p.actual_spend) >= 0.8 * Number(p.budget) && Number(p.actual_spend) < Number(p.budget); });
+    return { over: over, warn: warn };
+  }
+
   /* ---------- 1. Central Company Management Dashboard (#/company) ---------- */
   window.companyOverview = function () {
     shell('c', '<div class="empty" style="padding-top:60px">Loading company overview...</div>',
@@ -91,6 +98,9 @@
       });
       var alertItems = [];
       if (d.delayedPrj.length) alertItems.push('<span class="pillst o">' + d.delayedPrj.length + ' delayed project(s)</span>');
+      var bud = budgetAlerts(d.prj);
+      if (bud.over.length) alertItems.push('<span class="pillst o">' + bud.over.length + ' project(s) over budget</span>');
+      if (bud.warn.length) alertItems.push('<span class="pillst c">' + bud.warn.length + ' project(s) at 80%+ of budget</span>');
       if (d.pendingLoans) alertItems.push('<span class="pillst">' + d.pendingLoans + ' loan approval(s) pending</span>');
       if (pendingComms) alertItems.push('<span class="pillst c">' + pendingComms + ' financial commitment(s) pending</span>');
 
@@ -352,6 +362,13 @@
       });
       m.innerHTML = '<div class="box" style="margin-top:-28px;position:relative">' +
         (d.delayedPrj.length ? '<div class="err" style="margin:0 0 16px">' + d.delayedPrj.length + ' delayed project(s) past deadline: ' + d.delayedPrj.map(function (p) { return esc(p.name); }).join(', ') + '</div>' : '') +
+        (function () {
+          var b = budgetAlerts(d.prj);
+          if (!b.over.length && !b.warn.length) return '';
+          return '<div class="err" style="margin:0 0 16px">' +
+            (b.over.length ? b.over.length + ' project(s) over budget (100%+): ' + b.over.map(function (p) { return esc(p.name); }).join(', ') + '. ' : '') +
+            (b.warn.length ? b.warn.length + ' project(s) at 80%+ of budget: ' + b.warn.map(function (p) { return esc(p.name); }).join(', ') : '') + '</div>';
+        })() +
         '<div class="fbar"><strong>' + d.prj.length + ' project(s)</strong><div class="sp"></div>' + (canEdit ? '<button class="btn p sm" id="padd">+ New Project</button>' : '') + '</div>' +
         table([['ID'], ['Project'], ['Division'], ['Owner'], ['Budget', 1], ['Actual', 1], ['Due Date'], ['Done %', 1], ['Status'], ['Actions']], rows, 'No projects registered yet.') +
         '</div><dialog id="pdg"></dialog><dialog id="ptd" style="width:min(680px,95vw)"></dialog>';
@@ -399,6 +416,115 @@
             var pct = parseInt($('#pup').value, 10) || 0, sp = +$('#psp').value || 0;
             api('projects', '?id=eq.' + encodeURIComponent(p.id), { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'Prefer': 'return=minimal' }, body: JSON.stringify({ completion_pct: pct, actual_spend: sp, status: pct >= 100 ? 'completed' : 'in_progress' }) })
               .then(function () { dl.close(); projectsPage(); }).catch(function (e) { alert(e.message); });
+          };
+          dl.showModal();
+        };
+      });
+    });
+  };
+
+  /* ---------- 4b. Management Requests & Approvals (#/requests) ---------- */
+  window.requestsPage = function () {
+    var role = (getSession() || {}).role;
+    var canCreate = hasRole(['admin', 'manager', 'loan_officer', 'cashier']);
+    var canLead = hasRole(['admin', 'manager']);
+    shell('req', '<div class="empty" style="padding-top:60px">Loading requests...</div>',
+      '<section class="hero">' + mark(300, '#52396F', '#43386B', 'class="bg"') + '<div class="eyebrow">MANAGEMENT</div><h1>Requests &amp; Approvals.</h1><p>Submit requests for management approval. The approver depends on the amount, and approved requests become tracked projects.</p></section>');
+    Promise.all([
+      safeApi('management_requests', '?select=*&order=created_at.desc'),
+      safeApi('divisions', '?select=id,name&order=name.asc'),
+      safeApi('projects', '?select=id,request_id'),
+      safeApi('request_approval_rules', '?select=*&is_active=eq.true')
+    ]).then(function (r) {
+      var reqs = r[0] || [], divs = r[1] || [], prjs = r[2] || [], rules = r[3] || [];
+      var divName = function (id) { var x = divs.filter(function (dv) { return dv.id === id; })[0]; return x ? x.name : '—'; };
+      var projFor = function (id) { return prjs.filter(function (p) { return p.request_id === id; })[0]; };
+      var canDecide = function (q) { return role === 'admin' || (role === 'manager' && q.required_role === 'manager'); };
+
+      var rows = reqs.map(function (q) {
+        var p = projFor(q.id), act = '';
+        if (q.status === 'submitted' && canDecide(q)) act += '<button class="btn p sm" data-rd="' + esc(q.id) + '">Decide</button> ';
+        if (q.status === 'approved' && !p && canLead) act += '<button class="btn o sm" data-rp="' + esc(q.id) + '">Create Project</button> ';
+        if (p) act += '<span class="mut">Project ' + esc(p.id) + '</span>';
+        return [esc(q.id), esc(q.title), esc(q.request_type), esc(divName(q.division_id)), zmw(q.amount), esc(q.required_role), statusBadge(q.status), esc(q.requested_by || '—'), act || '—'];
+      });
+
+      var m = $('#main');
+      m.innerHTML = '<div class="box" style="margin-top:-28px;position:relative">' +
+        '<div class="fbar"><strong>' + reqs.length + ' request(s)</strong><div class="sp"></div>' + (canCreate ? '<button class="btn p sm" id="rnew">+ New Request</button>' : '') + '</div>' +
+        table([['ID'], ['Title'], ['Type'], ['Division'], ['Amount', 1], ['Approver'], ['Status'], ['Requested by'], ['Actions']], rows, 'No management requests yet.') +
+        '</div><dialog id="rqd" style="width:min(640px,95vw)"></dialog>';
+
+      // Mirrors the server-side rule choice (most specific, then highest threshold). The database decides on submit.
+      function approverFor(type, div, amt) {
+        var match = rules.filter(function (x) {
+          return (!x.request_type || x.request_type === type) && (!x.division_id || x.division_id === div) &&
+            amt >= Number(x.min_amount) && (x.max_amount == null || amt <= Number(x.max_amount));
+        });
+        match.sort(function (a, b) {
+          var sa = (a.request_type ? 1 : 0) + (a.division_id ? 1 : 0), sb = (b.request_type ? 1 : 0) + (b.division_id ? 1 : 0);
+          return sb - sa || Number(b.min_amount) - Number(a.min_amount);
+        });
+        return match.length ? match[0].approver_role : 'admin';
+      }
+
+      if ($('#rnew')) $('#rnew').onclick = function () {
+        var dl = $('#rqd');
+        dl.innerHTML = '<form method="dialog" id="rqf"><h2>New Management Request</h2>' +
+          '<label for="rqt">Title</label><input class="in" id="rqt" required>' +
+          '<label for="rqy">Request type</label><select class="in" id="rqy"><option value="project">Project</option><option value="purchase">Purchase</option><option value="expenditure">Expenditure</option><option value="investment">Investment</option><option value="other">Other</option></select>' +
+          '<label for="rqv">Division</label><select class="in" id="rqv"><option value="">— None —</option>' + divs.map(function (dv) { return '<option value="' + esc(dv.id) + '">' + esc(dv.name) + '</option>'; }).join('') + '</select>' +
+          '<label for="rqa">Amount (ZMW)</label><input class="in" id="rqa" type="number" min="0" step="0.01" value="0" required>' +
+          '<p class="mut" id="rqp" style="margin:8px 0" role="status"></p>' +
+          '<label for="rqde">Description</label><textarea class="in" id="rqde" rows="3"></textarea>' +
+          '<div class="dacts"><button class="btn o" type="button" id="rqx">Cancel</button><button class="btn p" type="submit">Submit</button></div></form>';
+        var preview = function () { $('#rqp').textContent = 'Approver required: ' + approverFor($('#rqy').value, $('#rqv').value, +$('#rqa').value || 0); };
+        ['rqy', 'rqv', 'rqa'].forEach(function (id) { $('#' + id).onchange = preview; $('#' + id).oninput = preview; });
+        preview();
+        $('#rqx').onclick = function () { dl.close(); };
+        $('#rqf').addEventListener('submit', function (ev) {
+          ev.preventDefault();
+          api('management_requests', '', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Prefer': 'return=minimal' }, body: JSON.stringify({ title: $('#rqt').value.trim(), request_type: $('#rqy').value, division_id: $('#rqv').value || null, amount: +$('#rqa').value || 0, description: $('#rqde').value.trim() || null, requested_by: USER, status: 'submitted' }) })
+            .then(function () { dl.close(); requestsPage(); }).catch(function (e) { alert(e.message); });
+        });
+        dl.showModal();
+      };
+
+      m.querySelectorAll('[data-rd]').forEach(function (b) {
+        b.onclick = function () {
+          var q = reqs.filter(function (x) { return x.id === b.dataset.rd; })[0];
+          if (!q) return;
+          var dl = $('#rqd');
+          dl.innerHTML = '<button class="dclose" id="rqcl">×</button><h2>' + esc(q.id) + ' · ' + esc(q.title) + '</h2>' +
+            '<p class="mut">Amount: ZMW ' + zmw(q.amount) + ' · Requested by ' + esc(q.requested_by || '—') + '</p>' +
+            (q.description ? '<p>' + esc(q.description) + '</p>' : '') +
+            '<label for="rqc">Decision comment (optional)</label><input class="in" id="rqc">' +
+            '<div class="dacts"><button class="btn o" id="rqrej">Reject</button><button class="btn p" id="rqok">Approve</button></div>';
+          $('#rqcl').onclick = function () { dl.close(); };
+          var decide = function (dec) {
+            rpc('decide_management_request', { p_id: q.id, p_decision: dec, p_comment: $('#rqc').value || null })
+              .then(function () { dl.close(); requestsPage(); }).catch(function (e) { alert(e.message); });
+          };
+          $('#rqok').onclick = function () { decide('approved'); };
+          $('#rqrej').onclick = function () { decide('rejected'); };
+          dl.showModal();
+        };
+      });
+
+      m.querySelectorAll('[data-rp]').forEach(function (b) {
+        b.onclick = function () {
+          var q = reqs.filter(function (x) { return x.id === b.dataset.rp; })[0];
+          if (!q) return;
+          var dl = $('#rqd');
+          dl.innerHTML = '<button class="dclose" id="rpcl">×</button><h2>Create project from ' + esc(q.id) + '</h2>' +
+            '<p class="mut">The project budget will be set to the approved amount (ZMW ' + zmw(q.amount) + ').</p>' +
+            '<label for="rpm">Responsible person</label><input class="in" id="rpm" required value="' + esc(USER) + '">' +
+            '<label for="rpdd">Due date</label><input class="in" id="rpdd" type="date" required value="' + isod(new Date(Date.now() + 30 * 86400000)) + '">' +
+            '<div class="dacts"><button class="btn p" id="rpgo">Create Project</button></div>';
+          $('#rpcl').onclick = function () { dl.close(); };
+          $('#rpgo').onclick = function () {
+            rpc('create_project_from_request', { p_request_id: q.id, p_manager: $('#rpm').value.trim(), p_due_date: $('#rpdd').value })
+              .then(function () { dl.close(); requestsPage(); }).catch(function (e) { alert(e.message); });
           };
           dl.showModal();
         };

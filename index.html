@@ -473,7 +473,7 @@ function shell(active,body,hero){
  var nav='<a href="#/workplaces"'+(active==='w'?' aria-current="page"':'')+'>Workplaces</a>'+
   (s&&s.role!=='client'?'<a href="#/company"'+(active==='c'?' aria-current="page"':'')+'>Company</a>':'')+
   (lead?'<a href="#/shareholders"'+(active==='sh'?' aria-current="page"':'')+'>Shareholders</a><a href="#/finance"'+(active==='cf'?' aria-current="page"':'')+'>Finance</a>':'')+
-  (s&&s.role!=='client'?'<a href="#/projects"'+(active==='prj'?' aria-current="page"':'')+'>Projects</a><a href="#/reports"'+(active==='rep'?' aria-current="page"':'')+'>Reports</a><a href="#/people"'+(active==='p'?' aria-current="page"':'')+'>People</a>':'');
+  (s&&s.role!=='client'?'<a href="#/projects"'+(active==='prj'?' aria-current="page"':'')+'>Projects</a><a href="#/requests"'+(active==='req'?' aria-current="page"':'')+'>Requests</a><a href="#/reports"'+(active==='rep'?' aria-current="page"':'')+'>Reports</a><a href="#/people"'+(active==='p'?' aria-current="page"':'')+'>People</a>':'');
  app.innerHTML=(navigator.onLine?'':'<div class="offbar" role="status">Offline mode — financial records require an active connection.</div>')+
  '<header class="top">'+brand('#3B1F5B','#3DBFA0')+'<nav aria-label="Main">'+nav+'</nav><nav class="mnav" aria-label="Mobile navigation">'+nav+'</nav><div class="sp"></div><details class="acct"><summary class="me" aria-label="Account menu"><span>'+esc(USER)+'</span>'+rb+'<div class="av" aria-hidden="true">'+esc(ini)+'</div></summary><div class="amenu"><button class="link" id="pwaBtn">Install App</button><button class="link" id="cpw">Password</button><button class="link" id="so">Sign out</button></div></details></header>'+(hero||'')+'<main id="main">'+body+'</main>'+foot()+
  '<dialog id="pwad"><h2 style="margin-bottom:8px">Install Trimeldal App &amp; Alerts</h2><p class="mut" style="margin-bottom:12px">Use Trimeldal Ventures Limited as a standalone app across all devices with one central Supabase database.</p>'+
@@ -1371,13 +1371,14 @@ function route(){
  else if(h==='shareholders'&&typeof shareholdersPage==='function')shareholdersPage();
  else if(h==='finance'&&typeof companyFinancePage==='function')companyFinancePage();
  else if(h==='projects'&&typeof projectsPage==='function')projectsPage();
+ else if(h==='requests'&&typeof requestsPage==='function')requestsPage();
  else if(h==='reports'&&typeof companyReportsPage==='function')companyReportsPage();
  else if(h==='people')people();
  else if(parts[0]==='people')profile(parts.slice(1).join('/'));
  else if(parts[0]==='w'&&parts[1]==='financial')finance(parts[2]||'dashboard');
  else if(parts[0]==='w')workplace(parts[1]);
  else location.hash='#/workplaces';
- document.title=(h==='login'?'Sign in':h==='forgot'?'Forgot password':h==='reset'?'Reset password':h==='company'?'Company Overview':h==='shareholders'?'Shareholders':h==='finance'?'Company Finance':h==='projects'?'Projects':h==='reports'?'Company Reports':h==='people'?'People Management':parts[1]==='financial'?'Trimeldal Loans':'Workplaces')+' | Trimeldal Ventures Limited';
+ document.title=(h==='login'?'Sign in':h==='forgot'?'Forgot password':h==='reset'?'Reset password':h==='company'?'Company Overview':h==='shareholders'?'Shareholders':h==='finance'?'Company Finance':h==='projects'?'Projects':h==='requests'?'Requests & Approvals':h==='reports'?'Company Reports':h==='people'?'People Management':parts[1]==='financial'?'Trimeldal Loans':'Workplaces')+' | Trimeldal Ventures Limited';
 }
 window.addEventListener('hashchange',route);
 document.addEventListener('keydown',function(e){
