@@ -1,0 +1,37 @@
+name: migrations
+
+on:
+  push:
+    paths: ['supabase/migrations/**', '.github/workflows/migrations.yml']
+  pull_request:
+    paths: ['supabase/migrations/**', '.github/workflows/migrations.yml']
+
+jobs:
+  from-empty:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: public.ecr.aws/supabase/postgres:17.12.0.002
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Require baseline (DEC-001)
+        run: test -f supabase/migrations/000_baseline.sql
+      - name: Apply 000 to latest on an empty database
+        run: |
+          for f in $(ls supabase/migrations/*.sql | sort); do
+            echo "== $f"
+            psql -v ON_ERROR_STOP=1 -f "$f"
+          done
