@@ -58,3 +58,6 @@
 
 **Revisit:** Query `information_schema.routine_privileges` on the live schema and revoke anon where not needed, in a later migration.
 
+
+**Status update (2026-12-11):** CI job added in `.github/workflows/migrations.yml`. It fails until `000_baseline.sql` exists. Extraction is blocked: `supabase db dump --linked` hangs because the Docker `pg_dump` container cannot reach the database, and no `SUPABASE_DB_PASSWORD` is set for the pooler. Unblock by exporting the schema or setting the password, then extract 000 and run T1-T6 in TESTING.md section E.
+
