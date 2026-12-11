@@ -49,10 +49,19 @@
         var inc = ctx.filter(function (x) { return x.division_id === dv.id && x.category === 'income' && x.status !== 'cancelled'; }).reduce(function (a, x) { return a + Number(x.amount || 0); }, 0);
         var exp = ctx.filter(function (x) { return x.division_id === dv.id && x.category === 'expense' && x.status !== 'cancelled'; }).reduce(function (a, x) { return a + Number(x.amount || 0); }, 0);
         if (dv.id === 'financial') inc += loansRev;
+        var projExp = pexp.filter(function (e) {
+          if (e.status !== 'paid') return false;
+          var pr = prj.filter(function (p) { return p.id === e.project_id; })[0];
+          return pr && pr.division_id === dv.id;
+        }).reduce(function (a, e) { return a + Number(e.amount || 0); }, 0);
+        exp += projExp;
         var bIncome = bgs.filter(function (b) { return b.division_id === dv.id; }).reduce(function (a, b) { return a + Number(b.budget_income || 0); }, 0);
         var bExpense = bgs.filter(function (b) { return b.division_id === dv.id; }).reduce(function (a, b) { return a + Number(b.budget_expense || 0); }, 0);
         var pCount = prj.filter(function (p) { return p.division_id === dv.id; }).length;
-        return Object.assign({}, dv, { income: inc, expense: exp, net: inc - exp, budget_income: bIncome, budget_expense: bExpense, projects_count: pCount });
+        var openDv = prj.filter(function (p) { return p.division_id === dv.id && p.status !== 'completed'; });
+        var pBudget = openDv.reduce(function (a, p) { return a + Number(p.budget || 0); }, 0);
+        var pPaid = openDv.reduce(function (a, p) { return a + Number(p.actual_spend || 0); }, 0);
+        return Object.assign({}, dv, { income: inc, expense: exp, net: inc - exp, budget_income: bIncome, budget_expense: bExpense, projects_count: pCount, project_budget: pBudget, project_paid: pPaid });
       });
 
       var totalRev = divPerf.reduce(function (a, d) { return a + d.income; }, 0);
@@ -109,7 +118,7 @@
       ];
       var divRows = d.divPerf.map(function (dv) {
         var href = dv.id === 'corporate' ? '#/finance' : '#/w/' + dv.id;
-        return ['<a href="' + href + '" style="font-weight:700;color:var(--plum)">' + esc(dv.name) + '</a>', esc(dv.manager_name || '—'), zmw(dv.budget_income), zmw(dv.income), zmw(dv.expense), '<strong>' + zmw(dv.net) + '</strong>', String(dv.projects_count)];
+        return ['<a href="' + href + '" style="font-weight:700;color:var(--plum)">' + esc(dv.name) + '</a>', esc(dv.manager_name || '—'), zmw(dv.budget_income), zmw(dv.income), zmw(dv.expense), '<strong>' + zmw(dv.net) + '</strong>', String(dv.projects_count), zmw(dv.project_budget), zmw(dv.project_paid)];
       });
       var shRows = d.sh.map(function (s) {
         return [esc(s.full_name), s.ownership_pct + '%', zmw(s.cap), s.funding_pct + '%', zmw(s.loan_bal)];
@@ -127,13 +136,13 @@
       m.innerHTML =
         '<div class="kpis">' + K.map(function (k, i) { return '<div class="kpi' + k[2] + '" style="animation-delay:' + (i * 60) + 'ms"><div class="l">' + k[0] + '</div><div class="v">' + k[1] + '</div></div>'; }).join('') + '</div>' +
         '<div class="dash"><section class="box"><div class="bh"><h2>Business Division Performance</h2><a href="#/reports">Company Reports</a></div>' +
-        table([['Division'], ['Manager'], ['Budget Inc.', 1], ['Actual Inc.', 1], ['Expenses', 1], ['Net P&amp;L', 1], ['Projects', 1]], divRows, 'No divisions configured.') +
+        table([['Division'], ['Manager'], ['Budget Inc.', 1], ['Actual Inc.', 1], ['Expenses', 1], ['Net P&amp;L', 1], ['Projects', 1], ['Project Budget', 1], ['Project Paid', 1]], divRows, 'No divisions configured.') +
         '<div class="ql"><h3>Shareholder Ownership vs Capital Contributed</h3>' +
         table([['Shareholder'], ['Ownership %', 1], ['Capital (ZMW)', 1], ['Funding %', 1], ['Sh. Loans', 1]], shRows, 'No shareholders.') +
         '<p style="margin:8px 0 0"><a href="#/shareholders" style="font-weight:700;color:var(--plum)">Manage Shareholders &amp; Statements →</a></p></div></section>' +
         '<aside class="box"><h2 style="margin-bottom:14px">Executive Snapshot</h2>' +
         '<p class="mut" style="margin-bottom:8px">Shareholder Loans: <strong>ZMW ' + zmw(d.totalShLoans) + '</strong></p>' +
-        '<p class="mut" style="margin-bottom:8px">Trimeldal Loans Cashbook Net: <strong>ZMW ' + zmw(d.loansCashNet) + '</strong></p>' +
+        '<p class="mut" style="margin-bottom:8px">Trimeldal Ventures Limited Cashbook Net: <strong>ZMW ' + zmw(d.loansCashNet) + '</strong></p>' +
         '<p class="mut" style="margin-bottom:8px">Projects: <strong>' + ongoing + ' ongoing</strong> · <strong>' + completed + ' completed</strong></p>' +
         '<div class="dsec">Planned Project Funding</div>' +
         '<p class="mut" style="margin-bottom:6px">Budget for ' + d.plan.count + ' open project(s): <strong>ZMW ' + zmw(d.plan.budget) + '</strong></p>' +
@@ -243,7 +252,7 @@
               ['Total Active Assets', zmw(totalAssets)],
               ['Total Liabilities (incl. Shareholder Loans)', zmw(totalLiab)],
               ['Mobile Money Wallets Balance', zmw(mmTotal)],
-              ['Trimeldal Loans Cashbook Balance', zmw(d.loansCashNet)]
+              ['Trimeldal Ventures Limited Cashbook Balance', zmw(d.loansCashNet)]
             ], 'No financial data.');
         } else if (sub === 'tx') {
           body = '<div class="fbar"><strong>Company Income, Expenses &amp; Commitments</strong><div class="sp"></div>' + (canEdit ? '<button class="btn p sm" id="ctxadd">+ Record Entry</button>' : '') + '</div>' +
