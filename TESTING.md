@@ -45,6 +45,8 @@ Each step should succeed and leave an audit entry.
 | 2026-12-11 | Castrol (submit), Fridah (approve, pay) | B.1-B.2 | Pass (request REQ-2026-002 linked) | |
 | 2026-12-11 | Fridah | B.7 | Pass: self-approval blocked; approval by a different user worked | |
 | 2026-12-11 | Fridah | B.8 | Partial: EXP-2026-005 paid as PAY-2026-003. No receipt path was recorded because "Mark paid" shows no receipt field. | Gap: receipt path not captured. Fixed in code (optional receipt upload on Mark paid, View receipt link); re-test B.8 with a receipt. |
+| 2026-12-11 | Fridah | B.8 re-test | Pending: skipped after the production reset, which removed all projects and expenses. Re-test once a project has an approved expense. | Open |
+| 2026-12-11 | Eng | 0.2 TRI-PROJ-001 task count | Not verifiable: the project was removed by the production reset. Verify by building a fresh project from the template. | Open |
 | 2026-12-11 | Pass (guard) | B.9 closure: Castrol clicked Submit for closure on TRI-PROJ-003. The app blocked it: "8 required document(s) are still missing." No closure request was created (Required documents 1 of 9). | Partly done |
 | 2026-12-11 | Pass | B.5 upload | Documents uploaded to the project folder and opened (user-reported). | |
 | 2026-12-11 | Pass | B.9 closure | Closure request for TRI-PROJ-003 submitted after the required documents were uploaded. | |
