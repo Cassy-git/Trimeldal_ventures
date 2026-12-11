@@ -332,7 +332,20 @@
           if (comment === null) return;
         }
         rpc('decide_project_expense', { p_id: +b.dataset.id, p_decision: b.dataset.d, p_comment: comment || null })
-          .then(function () { projectDetailPage(id); }).catch(fail);
+          .then(function () { projectDetailPage(id); })
+          .catch(function (e) {
+            if (!/would exceed the project budget/.test(e.message)) return fail(e);
+            if (!hasRole(['admin'])) {
+              return alert('This expenditure would exceed the project budget. Raise the budget first, or ask an admin to approve it with a budget override.');
+            }
+            var reason = prompt('This expenditure exceeds the project budget. Enter the written reason for the override (at least 10 characters):', '');
+            if (reason === null) return;
+            reason = reason.trim();
+            if (reason.length < 10) return alert('A budget override needs a reason of at least 10 characters.');
+            return rpc('admin_override_expense', { p_id: +b.dataset.id, p_reason: reason })
+              .then(function () { projectDetailPage(id); });
+          })
+          .catch(fail);
       };
     });
     m.querySelectorAll('.prcp').forEach(function (b) {
