@@ -14,11 +14,13 @@
       safeApi('mobile_money_reconciliations', '?select=*&order=rec_date.desc,id.desc'),
       safeApi('loans', '?select=*'),
       safeApi('repayments', '?select=*'),
-      safeApi('cashbook_entries', '?select=*')
+      safeApi('cashbook_entries', '?select=*'),
+      safeApi('project_expenses', '?select=*'),
+      safeApi('management_requests', '?select=*')
     ]).then(function (r) {
       var sh = r[0] || [], shtx = r[1] || [], divs = r[2] || [], bgs = r[3] || [], ctx = r[4] || [], al = r[5] || [],
           prj = r[6] || [], tsk = r[7] || [], mmw = r[8] || [], mmr = r[9] || [],
-          loans = r[10] || [], reps = r[11] || [], cb = r[12] || [];
+          loans = r[10] || [], reps = r[11] || [], cb = r[12] || [], pexp = r[13] || [], reqs = r[14] || [];
 
       var today = isod(new Date());
       var loansCalc = calc({ clients: [], loans: loans, repayments: reps, collateral: [], targets: [] });
@@ -57,9 +59,25 @@
       var totalExp = divPerf.reduce(function (a, d) { return a + d.expense; }, 0);
       var delayedPrj = prj.filter(function (p) { return p.status !== 'completed' && p.due_date && p.due_date < today; });
 
+      var sum = function (list, key) { return list.reduce(function (a, x) { return a + Number(x[key] || 0); }, 0); };
+      var openPrj = prj.filter(function (p) { return p.status !== 'completed'; });
+      var pendingExp = pexp.filter(function (e) { return e.status === 'pending'; });
+      var plan = {
+        count: openPrj.length,
+        budget: sum(openPrj, 'budget'),
+        paid: sum(openPrj, 'actual_spend'),
+        noBudget: openPrj.filter(function (p) { return Number(p.budget || 0) <= 0; }).length,
+        committed: sum(pexp.filter(function (e) { return e.status === 'approved'; }), 'amount'),
+        pendingExpCount: pendingExp.length,
+        pendingExpTotal: sum(pendingExp, 'amount')
+      };
+      plan.remaining = Math.max(plan.budget - plan.paid, 0);
+      var reqCount = function (s) { return reqs.filter(function (q) { return q.status === s; }).length; };
+      var requests = { approved: reqCount('approved'), rejected: reqCount('rejected'), pending: reqCount('submitted') };
+
       return {
         sh: shSummary, shtx: shtx, divs: divs, divPerf: divPerf, bgs: bgs, ctx: ctx, al: al,
-        prj: prj, tsk: tsk, mmw: mmw, mmr: mmr, loans: loans, reps: reps, cb: cb,
+        prj: prj, tsk: tsk, mmw: mmw, mmr: mmr, loans: loans, reps: reps, cb: cb, plan: plan, requests: requests,
         loansRev: loansRev, loansCollected: loansCollected, loansCashNet: loansCashNet, pendingLoans: pendingLoans,
         totalCap: totalCap, totalShLoans: totalShLoans, totalRev: totalRev, totalExp: totalExp, netProfit: totalRev - totalExp,
         delayedPrj: delayedPrj, today: today
@@ -103,6 +121,8 @@
       if (bud.warn.length) alertItems.push('<span class="pillst c">' + bud.warn.length + ' project(s) at 80%+ of budget</span>');
       if (d.pendingLoans) alertItems.push('<span class="pillst">' + d.pendingLoans + ' loan approval(s) pending</span>');
       if (pendingComms) alertItems.push('<span class="pillst c">' + pendingComms + ' financial commitment(s) pending</span>');
+      if (d.plan.pendingExpCount) alertItems.push('<span class="pillst c">' + d.plan.pendingExpCount + ' project expense(s) pending approval (ZMW ' + zmw(d.plan.pendingExpTotal) + ')</span>');
+      if (d.plan.noBudget) alertItems.push('<span class="pillst">' + d.plan.noBudget + ' open project(s) with no budget set</span>');
 
       m.innerHTML =
         '<div class="kpis">' + K.map(function (k, i) { return '<div class="kpi' + k[2] + '" style="animation-delay:' + (i * 60) + 'ms"><div class="l">' + k[0] + '</div><div class="v">' + k[1] + '</div></div>'; }).join('') + '</div>' +
@@ -114,7 +134,14 @@
         '<aside class="box"><h2 style="margin-bottom:14px">Executive Snapshot</h2>' +
         '<p class="mut" style="margin-bottom:8px">Shareholder Loans: <strong>ZMW ' + zmw(d.totalShLoans) + '</strong></p>' +
         '<p class="mut" style="margin-bottom:8px">Trimeldal Loans Cashbook Net: <strong>ZMW ' + zmw(d.loansCashNet) + '</strong></p>' +
-        '<p class="mut" style="margin-bottom:14px">Projects: <strong>' + ongoing + ' ongoing</strong> · <strong>' + completed + ' completed</strong></p>' +
+        '<p class="mut" style="margin-bottom:8px">Projects: <strong>' + ongoing + ' ongoing</strong> · <strong>' + completed + ' completed</strong></p>' +
+        '<div class="dsec">Planned Project Funding</div>' +
+        '<p class="mut" style="margin-bottom:6px">Budget for ' + d.plan.count + ' open project(s): <strong>ZMW ' + zmw(d.plan.budget) + '</strong></p>' +
+        '<p class="mut" style="margin-bottom:6px">Paid to date: <strong>ZMW ' + zmw(d.plan.paid) + '</strong></p>' +
+        '<p class="mut" style="margin-bottom:6px">Approved, not yet paid: <strong>ZMW ' + zmw(d.plan.committed) + '</strong></p>' +
+        '<p class="mut" style="margin-bottom:14px">Still needed (budget less paid): <strong>ZMW ' + zmw(d.plan.remaining) + '</strong></p>' +
+        '<div class="dsec">Requests</div>' +
+        '<p class="mut" style="margin-bottom:14px">Approved: <strong>' + d.requests.approved + '</strong> · Rejected: <strong>' + d.requests.rejected + '</strong> · Awaiting decision: <strong>' + d.requests.pending + '</strong></p>' +
         '<div class="dsec">Attention &amp; Approvals</div>' +
         (alertItems.length ? '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px">' + alertItems.join('') + '</div>' : '<p class="mut">All projects and approvals on track.</p>') +
         '<div class="ql"><h3>Quick Links</h3>' +
