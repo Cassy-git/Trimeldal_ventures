@@ -47,3 +47,14 @@
 **Mitigation until resolved:** Document rows (`project_documents`) are audited via `log_audit_event`. Deleting the evidence reverts the closure checklist item (Phase 2.2), so the gap is visible in the closure record.
 
 **Revisit:** When Phase 1.4 (upload hardening) lands, add an audit row on upload and delete, or a storage trigger if supported.
+
+## Default-ACL EXECUTE grants on pre-011 functions: deferred
+
+**Decision:** Migration 011 revokes EXECUTE from anon, authenticated, service_role and public on `write_audit_decision`, and from anon on `admin_override_expense`. Functions created before 011 are not changed.
+
+**Why:** The default ACL grants EXECUTE to anon, authenticated and service_role on new functions. Older functions may carry the same grants. Auditing them is outside the scope of 011.
+
+**Risk while deferred:** A pre-011 function may be callable by anon unless it checks the caller's role internally.
+
+**Revisit:** Query `information_schema.routine_privileges` on the live schema and revoke anon where not needed, in a later migration.
+
