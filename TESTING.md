@@ -46,7 +46,9 @@ Each step should succeed and leave an audit entry.
 | 2026-12-11 | Fridah | B.7 | Pass: self-approval blocked; approval by a different user worked | |
 | 2026-12-11 | Fridah | B.8 | Partial: EXP-2026-005 paid as PAY-2026-003. No receipt path was recorded because "Mark paid" shows no receipt field. | Gap: receipt path not captured |
 | 2026-12-11 | Pass (guard) | B.9 closure: Castrol clicked Submit for closure on TRI-PROJ-003. The app blocked it: "8 required document(s) are still missing." No closure request was created (Required documents 1 of 9). | Partly done |
-| 2026-12-11 | Not run | B.10 verify | Needs a closure request from B.9. Blocked until the documents are uploaded. | Pending |
+| 2026-12-11 | Pass | B.5 upload | Documents uploaded to the project folder and opened (user-reported). | |
+| 2026-12-11 | Pass | B.9 closure | Closure request for TRI-PROJ-003 submitted after the required documents were uploaded. | |
+| 2026-12-11 | Pass | B.10 verify | Closure verified by management; project status is completed (user-reported). | |
 | 2026-12-11 | Pass (partial) | Bell approve: REQ-2026-003 approved from the bell as Fridah (user-reported). Reject from bell, read marking and Overdue still open. Badge reappeared on reload, so read state may not persist. | Re-check the badge after reload. | Partly done |
 | 2026-12-11 | Skipped | Bell reject: REQ-2026-004 "TEST - smoke test - bell reject" (300 ZMW) was submitted by Castrol and left at status submitted. Skipped at the user's request. Fridah's tab was signed out by a reload. | Leave REQ-2026-004 as a TEST record, or cancel it if it's not needed. |
 | 2026-12-11 | Unknown | Unexplained records | 150 ZMW expense (EXP-2026-001) was marked paid with no visible approval. Also EXP-2026-003 "transportation" 2,000 and EXP-2026-004 "logding" 5,000 on TRI-PROJ-003, origin unknown. | Control failure: investigate |
