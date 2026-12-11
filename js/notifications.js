@@ -189,11 +189,34 @@
     return rpc(fn, { p_id: id, p_decision: decision, p_comment: comment || null });
   }
 
+  function overrideExpense(it, row) {
+    if (session().role !== 'admin') {
+      setBusy(row, false);
+      return setErr(row, 'This expenditure would exceed the project budget. Raise the budget first, or ask an admin to approve it with a budget override.');
+    }
+    var reason = prompt('This expenditure exceeds the project budget. Enter the written reason for the override (at least 10 characters):', '');
+    if (reason === null) return setBusy(row, false);
+    reason = reason.trim();
+    if (reason.length < 10) {
+      setBusy(row, false);
+      return setErr(row, 'A budget override needs a reason of at least 10 characters.');
+    }
+    return rpc('admin_override_expense', { p_id: Number(it.ref), p_reason: reason }).then(function () {
+      return loadAll();
+    }).catch(function (err) {
+      setBusy(row, false);
+      setErr(row, err.message || 'Could not save the override.');
+    });
+  }
+
   function decideItem(it, row, decision, comment) {
     setBusy(row, true);
     decide(it, decision, comment).then(function () {
       return loadAll();
     }).catch(function (err) {
+      if (it.kind === 'expense' && decision === 'approved' && /would exceed the project budget/.test(err.message || '')) {
+        return overrideExpense(it, row);
+      }
       setBusy(row, false);
       setErr(row, err.message || 'Could not save the decision.');
     });

@@ -55,3 +55,16 @@ Each step should succeed and leave an audit entry.
 | 2026-12-11 | Skipped | Bell reject: REQ-2026-004 "TEST - smoke test - bell reject" (300 ZMW) was submitted by Castrol and left at status submitted. Skipped at the user's request. Fridah's tab was signed out by a reload. | Leave REQ-2026-004 as a TEST record, or cancel it if it's not needed. |
 | 2026-12-11 | Unknown | Unexplained records | 150 ZMW expense (EXP-2026-001) was marked paid with no visible approval. Also EXP-2026-003 "transportation" 2,000 and EXP-2026-004 "logding" 5,000 on TRI-PROJ-003, origin unknown. | Control failure: investigate. These rows were deleted in the production reset below, with no backup, so the evidence is lost. |
 | 2026-12-11 | Admin | Production data reset | Transactional tables truncated in one transaction (17 tables present; people_processes and notification_reads not in the live DB). Wallet and budget balances set to zero, rows kept. Post-reset counts: expenses, projects, closure requests, management requests, cashbook, shareholder transactions, shareholders and company transactions all 0. No backup taken (user decision). Storage files cleared separately. | Done |
+
+## E. Migration 010 and 011 tests (local Postgres)
+
+Blocked until the live schema-only dump is in the session folder (see DEC-001).
+
+| ID | Migration | Test | Status | Result / notes |
+|---|---|---|---|---|
+| T1 | 010 | Flag `app.spend_writer` is transaction-local (does not leak past commit) | PENDING | |
+| T2 | 010 | Flag survives `SECURITY DEFINER` call to `mark_project_expense_paid` | PENDING | |
+| T3 | 010 | Direct UPDATE of `projects.actual_spend` rejected for `authenticated` and `service_role` | PENDING | |
+| T4 | 011 | APPROVE/REJECT/PAY/VERIFY write audit rows with `reason` | PENDING | |
+| T5 | 011 | `admin_override_expense`: admin only, reason ≥10 chars, over-budget only | PENDING | |
+| T6 | 011 | Over-budget `decide_project_expense` refused for all roles | PENDING | |
