@@ -352,13 +352,14 @@
   /* ---------- 4. Project & Task Tracking (#/projects) ---------- */
   window.projectsPage = function () {
     var canEdit = hasRole(['admin', 'manager', 'loan_officer']);
+    var canManage = hasRole(['admin', 'manager']);
     shell('prj', '<div class="empty" style="padding-top:60px">Loading projects...</div>',
       '<section class="hero">' + mark(300, '#52396F', '#43386B', 'class="bg"') + '<div class="eyebrow">OPERATIONS</div><h1>Projects &amp; Tasks.</h1><p>Track budgets, actual expenditure, deadlines, completion percentages and tasks across all divisions.</p></section>');
     fetchEnterpriseData().then(function (d) {
       var m = $('#main');
       var rows = d.prj.map(function (p) {
-        var delayed = p.status !== 'completed' && p.due_date < d.today;
-        return [esc(p.id), esc(p.name), esc(p.division_id), esc(p.owner_name), zmw(p.budget), zmw(p.actual_spend), fd(p.due_date), p.completion_pct + '%', statusBadge(delayed ? 'delayed' : p.status), '<button class="btn o sm" data-pm="' + esc(p.id) + '">Tasks</button>'];
+        var delayed = p.status !== 'completed' && !!p.due_date && p.due_date < d.today;
+        return [esc(p.id), esc(p.name), esc(p.division_id), esc(p.owner_name), zmw(p.budget), zmw(p.actual_spend), fd(p.due_date), p.completion_pct + '%', statusBadge(delayed ? 'delayed' : p.status), '<a class="btn o sm" href="#/project/' + encodeURIComponent(p.id) + '">Open</a> <button class="btn o sm" data-pm="' + esc(p.id) + '">Tasks</button>'];
       });
       m.innerHTML = '<div class="box" style="margin-top:-28px;position:relative">' +
         (d.delayedPrj.length ? '<div class="err" style="margin:0 0 16px">' + d.delayedPrj.length + ' delayed project(s) past deadline: ' + d.delayedPrj.map(function (p) { return esc(p.name); }).join(', ') + '</div>' : '') +
@@ -369,10 +370,11 @@
             (b.over.length ? b.over.length + ' project(s) over budget (100%+): ' + b.over.map(function (p) { return esc(p.name); }).join(', ') + '. ' : '') +
             (b.warn.length ? b.warn.length + ' project(s) at 80%+ of budget: ' + b.warn.map(function (p) { return esc(p.name); }).join(', ') : '') + '</div>';
         })() +
-        '<div class="fbar"><strong>' + d.prj.length + ' project(s)</strong><div class="sp"></div>' + (canEdit ? '<button class="btn p sm" id="padd">+ New Project</button>' : '') + '</div>' +
+        '<div class="fbar"><strong>' + d.prj.length + ' project(s)</strong><div class="sp"></div>' + (canManage ? '<button class="btn o sm" id="ptpl">+ New from Template</button> ' : '') + (canEdit ? '<button class="btn p sm" id="padd">+ New Project</button>' : '') + '</div>' +
         table([['ID'], ['Project'], ['Division'], ['Owner'], ['Budget', 1], ['Actual', 1], ['Due Date'], ['Done %', 1], ['Status'], ['Actions']], rows, 'No projects registered yet.') +
         '</div><dialog id="pdg"></dialog><dialog id="ptd" style="width:min(680px,95vw)"></dialog>';
 
+      if ($('#ptpl')) $('#ptpl').onclick = function () { newProjectFromTemplate(); };
       if ($('#padd')) $('#padd').onclick = function () {
         var dl = $('#pdg');
         dl.innerHTML = '<form method="dialog" id="pf2"><h2>New Project</h2>' +
@@ -414,7 +416,7 @@
           });
           if ($('#psv')) $('#psv').onclick = function () {
             var pct = parseInt($('#pup').value, 10) || 0, sp = +$('#psp').value || 0;
-            api('projects', '?id=eq.' + encodeURIComponent(p.id), { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'Prefer': 'return=minimal' }, body: JSON.stringify({ completion_pct: pct, actual_spend: sp, status: pct >= 100 ? 'completed' : 'in_progress' }) })
+            api('projects', '?id=eq.' + encodeURIComponent(p.id), { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'Prefer': 'return=minimal' }, body: JSON.stringify({ completion_pct: pct, actual_spend: sp }) })
               .then(function () { dl.close(); projectsPage(); }).catch(function (e) { alert(e.message); });
           };
           dl.showModal();

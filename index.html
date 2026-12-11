@@ -1372,13 +1372,14 @@ function route(){
  else if(h==='finance'&&typeof companyFinancePage==='function')companyFinancePage();
  else if(h==='projects'&&typeof projectsPage==='function')projectsPage();
  else if(h==='requests'&&typeof requestsPage==='function')requestsPage();
+ else if(parts[0]==='project'&&parts[1]&&typeof projectDetailPage==='function')projectDetailPage(parts.slice(1).join('/'));
  else if(h==='reports'&&typeof companyReportsPage==='function')companyReportsPage();
  else if(h==='people')people();
  else if(parts[0]==='people')profile(parts.slice(1).join('/'));
  else if(parts[0]==='w'&&parts[1]==='financial')finance(parts[2]||'dashboard');
  else if(parts[0]==='w')workplace(parts[1]);
  else location.hash='#/workplaces';
- document.title=(h==='login'?'Sign in':h==='forgot'?'Forgot password':h==='reset'?'Reset password':h==='company'?'Company Overview':h==='shareholders'?'Shareholders':h==='finance'?'Company Finance':h==='projects'?'Projects':h==='requests'?'Requests & Approvals':h==='reports'?'Company Reports':h==='people'?'People Management':parts[1]==='financial'?'Trimeldal Loans':'Workplaces')+' | Trimeldal Ventures Limited';
+ document.title=(h==='login'?'Sign in':h==='forgot'?'Forgot password':h==='reset'?'Reset password':h==='company'?'Company Overview':h==='shareholders'?'Shareholders':h==='finance'?'Company Finance':h==='projects'?'Projects':h==='requests'?'Requests & Approvals':h==='reports'?'Company Reports':h==='people'?'People Management':parts[0]==='project'?'Project':parts[1]==='financial'?'Trimeldal Loans':'Workplaces')+' | Trimeldal Ventures Limited';
 }
 window.addEventListener('hashchange',route);
 document.addEventListener('keydown',function(e){
@@ -1393,6 +1394,7 @@ if('serviceWorker' in navigator&&location.protocol.indexOf('http')===0){
 }
 </script>
 <script src="js/enterprise.js"></script>
+<script src="js/project-management.js"></script>
 <script>route();</script>
 <script defer src="/_vercel/speed-insights/script.js"></script>
 </body>

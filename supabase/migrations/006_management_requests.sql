@@ -23,7 +23,7 @@ alter table public.request_approval_rules enable row level security;
 
 drop policy if exists "approval_rules_read_staff" on public.request_approval_rules;
 create policy "approval_rules_read_staff" on public.request_approval_rules
-for select to authenticated using (public.current_staff_role() is not null);
+for select to authenticated using (public.current_staff_role() in ('admin','manager','loan_officer','cashier'));
 
 drop policy if exists "approval_rules_write_admin" on public.request_approval_rules;
 create policy "approval_rules_write_admin" on public.request_approval_rules
@@ -102,7 +102,7 @@ alter table public.management_requests enable row level security;
 
 drop policy if exists "mgmt_req_read_staff" on public.management_requests;
 create policy "mgmt_req_read_staff" on public.management_requests
-for select to authenticated using (public.current_staff_role() is not null);
+for select to authenticated using (public.current_staff_role() in ('admin','manager','loan_officer','cashier'));
 
 drop policy if exists "mgmt_req_insert_staff" on public.management_requests;
 create policy "mgmt_req_insert_staff" on public.management_requests
