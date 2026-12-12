@@ -94,3 +94,17 @@ From the request-to-project blueprint. `016_return_for_rework_and_expense_revers
 ## DEC-005: New request form fields (2026-12-12)
 
 Requests now carry category, priority, needed-by date, justification and up to 10 attachments. Migration 017 enforces server-side that any type other than 'other' has amount > 0 and a justification of 20+ characters, so the rule cannot be bypassed by calling the API directly. Attachments go to the private collateral-docs bucket under requests/<year>.
+
+## DEC-006: Organisational structure, approval tiers and acting authority (2026-12-12)
+
+Source: `docs/org-architecture-design.md` section 10 (management decisions).
+
+- **Approval tiers (standard rules):** 0–5,000 ZMW: Divisional Manager. 5,001–25,000 ZMW: Divisional Manager, then CEO (two different people). Over 25,000 ZMW: CEO. Stored in `approval_rules` (`rule_type = 'standard'`), not in code. Migrations 022 and 023.
+- **Same person, two steps:** the second step is skipped only when one person holds both roles, and the audit comment says so. The same person can never approve both steps. A requester cannot approve their own request.
+- **Acting authority:** an approver acting through an acting seat is capped at 25,000 ZMW per approval (`acting_cap` rule). Admin and CEO are exempt.
+- **Alternate CEO authority:** when the CEO is the requester, the designated alternate may approve up to 50,000 ZMW (`alternate_ceo_authority` rule), bypassing the acting cap. Above 50,000 ZMW, or with no eligible approver, the request is blocked. It is never skipped or sent to Admin. Audited as `OVERRIDE`.
+- **Acting seats:** fixed terms with hard end dates, at most 90 days, granted by the CEO. Castrol holds acting Head of Technologies, Properties and Agro from 2026-12-12 to 2027-03-12, authorised by Fridah. Migrations 019 and 020 (per-seat overlap check).
+- **Admin Override (DEC-002):** unchanged. Over-budget expenditure only. It cannot approve or bypass a management request.
+- **Staff and seeding:** Fridah (TRI-EMP-001) is `ceo`. Castrol (TRI-EMP-002) is `admin` and holds Business Development Manager. Seven positions are seeded; Finance Manager is vacant. Migrations 018–023 and the org seed are applied to live.
+
+**Still open:** the designated alternate for `alternate_ceo_authority` is not named, so that path is inactive. Fridah's acting CEO appointment has not been raised through the app. The 10-year retention period needs legal confirmation. The `index.html` org chart still uses hardcoded constants.
