@@ -107,4 +107,6 @@ Source: `docs/org-architecture-design.md` section 10 (management decisions).
 - **Admin Override (DEC-002):** unchanged. Over-budget expenditure only. It cannot approve or bypass a management request.
 - **Staff and seeding:** Fridah (TRI-EMP-001) is `ceo`. Castrol (TRI-EMP-002) is `admin` and holds Business Development Manager. Seven positions are seeded; Finance Manager is vacant. Migrations 018–023 and the org seed are applied to live.
 
-**Still open:** the designated alternate for `alternate_ceo_authority` is not named, so that path is inactive. Fridah's acting CEO appointment has not been raised through the app. The 10-year retention period needs legal confirmation. The `index.html` org chart still uses hardcoded constants.
+**Alternate seeded 2026-12-12:** Castrol is the designated alternate on the live `alternate_ceo_authority` rule (50,000 ZMW, active). Overlap rule confirmed: one open acting assignment per seat. The 10-year retention period was confirmed by management on 2026-12-12; the legal review itself is not recorded here.
+
+**Still open:** Fridah's acting CEO appointment has not been raised through the app. The `index.html` org chart still uses hardcoded constants.
