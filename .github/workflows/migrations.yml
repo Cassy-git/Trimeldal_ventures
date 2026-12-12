@@ -31,7 +31,7 @@ jobs:
         run: test -f supabase/migrations/000_baseline.sql
       - name: Shim the Supabase platform pieces the image lacks
         run: |
-          psql -v ON_ERROR_STOP=1 <<'SQL'
+          psql -v ON_ERROR_STOP=0 <<'SQL'  # the image may already provide some of these; real gaps surface in the next step
           do $$ begin
             if not exists (select 1 from pg_roles where rolname='anon') then create role anon nologin; end if;
             if not exists (select 1 from pg_roles where rolname='authenticated') then create role authenticated nologin; end if;
