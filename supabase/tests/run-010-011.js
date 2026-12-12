@@ -266,6 +266,15 @@ async function as(c, uid, role, fn) {
     rec('T18', ceoRole === 'ceo' && vacant.length === 1 && vacant[0].is_vacant === true && !anonChart.ok,
       `ceoRole=${ceoRole} vacantRows=${vacant.length} anonChart=${!anonChart.ok}`);
 
+    // T20 (022): acting cap and alternate CEO authority rules are seeded; unknown rule types refused
+    const rules = (await c.query(`select rule_type, limit_amount from public.request_approval_rules where rule_type <> 'standard' order by rule_type`)).rows;
+    const ruleSeeded = rules.length === 2 && rules.some(r => r.rule_type === 'acting_cap' && Number(r.limit_amount) === 25000) && rules.some(r => r.rule_type === 'alternate_ceo_authority' && Number(r.limit_amount) === 50000);
+    await c.query('begin');
+    const badType = await c.query(`insert into public.request_approval_rules (min_amount, approver_role, rule_type, limit_amount) values (0,'manager','bogus',1)`).then(() => 'ALLOWED', () => 'refused');
+    await c.query('rollback');
+    const auditActions = (await c.query(`select pg_get_constraintdef(oid) as d from pg_constraint where conname='audit_log_action_check'`)).rows[0].d;
+    rec('T20', ruleSeeded && badType === 'refused' && auditActions.includes("'APPOINT'"), `seeded=${ruleSeeded} badType=${badType} appointAudited=${auditActions.includes("'APPOINT'")}`);
+
     // T19 (021): signed-in users can only read the org chart view
     const vg = (await c.query(`select privilege_type from information_schema.role_table_grants where table_name='v_org_chart' and grantee='authenticated'`)).rows.map(r => r.privilege_type);
     rec('T19', vg.length === 1 && vg[0] === 'SELECT', `authenticatedGrants=${vg.join(',')}`);
