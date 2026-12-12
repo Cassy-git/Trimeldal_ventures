@@ -1,4 +1,4 @@
-﻿const fs = require('fs');
+const fs = require('fs');
 const path = require('path');
 const EmbeddedPostgres = require('embedded-postgres').default;
 const { Client } = require('pg');
@@ -161,6 +161,15 @@ async function as(c, uid, role, fn) {
         and coalesce((select option_value from pg_options_to_table(c.reloptions) where option_name = 'security_invoker'), 'false') <> 'true'`)).rows;
     rec('T8', anonPriv.length === 0 && badViews.length === 0,
       `anon-privileged=${anonPriv.map(r => r.relname).join(',') || 'none'} views-without-security_invoker=${badViews.map(r => r.relname).join(',') || 'none'}`);
+
+    // T9 (014): deactivated staff fail private.is_staff()/is_admin(); active staff still pass
+    const chk = async (u) => (await as(c, u, 'authenticated', () => c.query('select private.is_staff() s, private.is_admin() a'))).r.rows[0];
+    const t9b = [await chk(A), await chk(C)];
+    await c.query(`update public.staff set is_active=false where user_id in ('${A}','${C}')`);
+    const t9a = [await chk(A), await chk(C)];
+    await c.query(`update public.staff set is_active=true where user_id in ('${A}','${C}')`);
+    rec('T9', t9b[0].s && t9b[0].a && t9b[1].s && !t9b[1].a && !t9a[0].s && !t9a[0].a && !t9a[1].s,
+      `active admin s/a=${t9b[0].s}/${t9b[0].a} active cashier s/a=${t9b[1].s}/${t9b[1].a}; deactivated admin=${t9a[0].s}/${t9a[0].a} cashier=${t9a[1].s}`);
 
     const wsa = await c.query(`select grantee from information_schema.routine_privileges where routine_name='write_audit_decision' and grantee in ('anon','authenticated','service_role','PUBLIC')`);
     console.log('write_audit_decision grants:', wsa.rows.length);
