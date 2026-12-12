@@ -58,3 +58,13 @@
 
 **Revisit:** Query `information_schema.routine_privileges` on the live schema and revoke anon where not needed, in a later migration.
 
+
+## Findings from the live schema supplement (2026-12-12)
+
+Source: `docs/live-schema-supplement-2026-12-12.sql`. Nothing here has been applied to live. `000_baseline.sql` is unchanged: its sequence start values match live, and no migration 001-011 uses the `private` functions or the identity columns it did not need.
+
+1. **Views may expose data to anon (verify first).** `v_loan_summary`, `v_interest_income` and `v_shareholder_summary` are owned by postgres, have no `security_invoker` option, and anon holds full privileges. Anyone with the public anon key may be able to read loan, client and shareholder data through them. Proposed fix: `ALTER VIEW ... SET (security_invoker = true)` on all three and revoke anon, in a new migration after testing the live API as anon.
+2. **ID formats.** `clients.id` and `loans.id` defaults use `client_seq` and `loan_seq` (`CL-0001`). The triggers use `client_id_seq` and `loan_id_seq` (`CL-2026-1001`) but only when the id is null or blank, so the defaults normally win. Confirm which format is intended.
+3. **`audit_log` TRUNCATE.** anon and authenticated keep TRUNCATE. Not reachable through the REST API; revoke in a later migration.
+4. **`private.is_staff()` ignores `staff.is_active`.** Deactivated staff still pass the policies on `repayments` and `policy`.
+
