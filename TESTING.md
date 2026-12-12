@@ -71,3 +71,5 @@ Applied from empty (`000_baseline.sql`, then `001`-`011`) on an embedded Postgre
 | T7 | 013 | anon cannot read the three reporting views or truncate `audit_log`; authenticated still reads the views | PASS | Verified locally; 013 applied to live 2026-12-12 |
 | T8 | 013 | Regression guard: anon holds no privilege on any public table, view or sequence; every view has `security_invoker` | PASS | Verified locally; fails the run if a later migration re-opens anon access |
 | T9 | 014 | Deactivated staff fail `private.is_staff()` and `private.is_admin()`; active staff still pass | PASS | Verified locally; 014 applied to live 2026-12-12 |
+
+Live deployment 2026-12-12: 010, 011, 013 and 014 are applied to trimeldal-loans. After 011 the anon probe still returned 401 on the views, loans and audit_log. Run the 011 smoke checks (TESTING.md section D, if present) with a signed-in user.

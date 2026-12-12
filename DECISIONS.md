@@ -13,7 +13,7 @@
 - Admins are prompted for a reason in the expenditure approval UI (`js/project-management.js`).
 - `js/notifications.js` still calls `decide_project_expense` for expenditure, so an over-budget approval from the notifications panel fails with no override path. Tracked as a follow-up before merge.
 
-**Status:** Applies with migration 011. Not yet applied to live.
+**Status:** Applied to live 2026-12-12 (010 as remote version `20261212081000`, 011 as `20261212081100`), each pushed alone. The remote history still has no 000-009; the repair step was skipped as unnecessary because single-migration pushes work.
 
 ## DEC-001 — Migrations are not self-contained
 
