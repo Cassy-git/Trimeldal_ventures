@@ -45,6 +45,8 @@ Each step should succeed and leave an audit entry.
 | 2026-12-11 | Castrol (submit), Fridah (approve, pay) | B.1-B.2 | Pass (request REQ-2026-002 linked) | |
 | 2026-12-11 | Fridah | B.7 | Pass: self-approval blocked; approval by a different user worked | |
 | 2026-12-11 | Fridah | B.8 | Partial: EXP-2026-005 paid as PAY-2026-003. No receipt path was recorded because "Mark paid" shows no receipt field. | Gap: receipt path not captured. Fixed in code (optional receipt upload on Mark paid, View receipt link); re-test B.8 with a receipt. |
+| 2026-12-11 | Fridah | B.8 re-test | Pending: skipped after the production reset, which removed all projects and expenses. Re-test once a project has an approved expense. | Open |
+| 2026-12-11 | Eng | 0.2 TRI-PROJ-001 task count | Not verifiable: the project was removed by the production reset. Verify by building a fresh project from the template. | Open |
 | 2026-12-11 | Pass (guard) | B.9 closure: Castrol clicked Submit for closure on TRI-PROJ-003. The app blocked it: "8 required document(s) are still missing." No closure request was created (Required documents 1 of 9). | Partly done |
 | 2026-12-11 | Pass | B.5 upload | Documents uploaded to the project folder and opened (user-reported). | |
 | 2026-12-11 | Pass | B.9 closure | Closure request for TRI-PROJ-003 submitted after the required documents were uploaded. | |
@@ -53,3 +55,22 @@ Each step should succeed and leave an audit entry.
 | 2026-12-11 | Skipped | Bell reject: REQ-2026-004 "TEST - smoke test - bell reject" (300 ZMW) was submitted by Castrol and left at status submitted. Skipped at the user's request. Fridah's tab was signed out by a reload. | Leave REQ-2026-004 as a TEST record, or cancel it if it's not needed. |
 | 2026-12-11 | Unknown | Unexplained records | 150 ZMW expense (EXP-2026-001) was marked paid with no visible approval. Also EXP-2026-003 "transportation" 2,000 and EXP-2026-004 "logding" 5,000 on TRI-PROJ-003, origin unknown. | Control failure: investigate. These rows were deleted in the production reset below, with no backup, so the evidence is lost. |
 | 2026-12-11 | Admin | Production data reset | Transactional tables truncated in one transaction (17 tables present; people_processes and notification_reads not in the live DB). Wallet and budget balances set to zero, rows kept. Post-reset counts: expenses, projects, closure requests, management requests, cashbook, shareholder transactions, shareholders and company transactions all 0. No backup taken (user decision). Storage files cleared separately. | Done |
+
+## E. Migration 010 and 011 tests (local Postgres)
+
+Applied from empty (`000_baseline.sql`, then `001`-`011`) on an embedded PostgreSQL with a small shim for `auth`, `storage` and the Supabase roles. Runner: `supabase/tests/run-010-011.js`. Last run 2026-12-12: all pass.
+
+| ID | Migration | Test | Status | Result / notes |
+|---|---|---|---|---|
+| T1 | 010 | Flag `app.spend_writer` is transaction-local (does not leak past commit) | PASS | Empty after commit |
+| T2 | 010 | Flag survives `SECURITY DEFINER` call to `mark_project_expense_paid` | PASS | actual_spend became 100 after paying a 100 expense |
+| T3 | 010 | Direct UPDATE of `projects.actual_spend` rejected for `authenticated` and `service_role` | PASS | Also rejected for postgres |
+| T4 | 011 | APPROVE/REJECT/PAY/VERIFY write audit rows with `reason` | PASS | Rows written for each action, with the reason |
+| T5 | 011 | `admin_override_expense`: admin only, reason ≥10 chars, | PASS | Non-admin, short reason, within-budget and anon were refused; the admin override wrote one OVERRIDE row |
+| T6 | 011 | Over-budget `decide_project_expense` refused for all roles | PASS | Refused for admin and manager; the expense stayed pending |
+| T7 | 013 | anon cannot read the three reporting views or truncate `audit_log`; authenticated still reads the views | PASS | Verified locally; 013 applied to live 2026-12-12 |
+| T8 | 013 | Regression guard: anon holds no privilege on any public table, view or sequence; every view has `security_invoker` | PASS | Verified locally; fails the run if a later migration re-opens anon access |
+| T9 | 014 | Deactivated staff fail `private.is_staff()` and `private.is_admin()`; active staff still pass | PASS | Verified locally; 014 applied to live 2026-12-12 |
+| T10 | 015 | anon cannot execute any non-trigger function in public | PASS | Verified locally; 015 not applied to live |
+
+Live deployment 2026-12-12: 010, 011, 013 and 014 are applied to trimeldal-loans. After 011 the anon probe still returned 401 on the views, loans and audit_log. Run the 011 smoke checks (TESTING.md section D, if present) with a signed-in user.

@@ -1,0 +1,88 @@
+# Decisions
+
+## DEC-002 — Over-budget expenditure requires an admin override with a reason
+
+**Date:** 2026-12-11
+
+**Decision:** `decide_project_expense` no longer approves an expenditure that would exceed the project budget, for any role, including admin. Over-budget approval goes only through `admin_override_expense(p_id, p_reason)`, which is admin-only and requires a reason of at least 10 characters. The override writes an `OVERRIDE` audit row with the reason.
+
+**Why:** Previously, admins were exempt from the budget check and approved over-budget spend silently. The decision and its justification were not recorded.
+
+**Consequences:**
+- Non-admins see "raise the budget or ask an admin" when an approval would exceed the budget.
+- Admins are prompted for a reason in the expenditure approval UI (`js/project-management.js`).
+- `js/notifications.js` still calls `decide_project_expense` for expenditure, so an over-budget approval from the notifications panel fails with no override path. Tracked as a follow-up before merge.
+
+**Status:** Applied to live 2026-12-12 (010 as remote version `20261212081000`, 011 as `20261212081100`), each pushed alone. The remote history still has no 000-009; the repair step was skipped as unnecessary because single-migration pushes work.
+
+## DEC-001 — Migrations are not self-contained
+
+**Date:** 2026-12-11
+
+**Finding:** Migrations 001–011 cannot rebuild the database from empty. They depend on base tables (`public.staff`, `public.clients`, `public.loans`, and others) that were created before the migrations existed and are not in the repo.
+
+**Evidence:** A local rebuild on Postgres 17 with a Supabase shim fails at 001 (`staff`), then at 002 (`clients`/`loans`/`repayments`). Skipping 002 fails at 003, which needs `clients` columns that 002 adds.
+
+**Impact:**
+- A new developer cannot set up a working database from the repo.
+- CI cannot run migrations from scratch.
+- Disaster recovery has no documented path.
+- Audit-log before/after values for base tables cannot be verified, because those tables are not defined in version control.
+
+**Proposed fix (in order):**
+1. Immediate: export a schema-only dump of the live `public` schema to `docs/live-schema-YYYY-MM-DD.sql`, to unblock local tests.
+2. Phase 2: extract `000_baseline.sql` from that dump (`CREATE ... IF NOT EXISTS`, constraints, indexes, RLS), so that 000 → 011 rebuilds from empty. Header records project ref and extraction date.
+3. Add a CI job that runs 000 → 011 against an empty database and fails on any error.
+
+**Status:** Baseline step done 2026-12-12 (reference-grade). `supabase/migrations/000_baseline.sql` covers only the seven base tables that 001-011 assume (`staff`, `clients`, `loans`, `collateral`, `repayments`, `policy`, `targets`), taken from `docs/live-schema-2026-12-11.sql`, a catalog export rather than a `pg_dump`. 000 to 011 apply cleanly to an empty database and T1-T6 pass (TESTING.md section E). The live schema was obtained by an export outside the CLI, because the Docker `pg_dump` route cannot start containers on the dev machine. The CI job `.github/workflows/migrations.yml` now has a baseline to apply; it has not run yet. Known limits: sequence start values and identity settings are not captured, and `private.is_staff()` and `private.is_admin()` are not in the repo, so the baseline cannot be compared byte for byte with live.
+
+## Storage object audit: deferred (Phase 1.2)
+
+**Decision:** Uploads and deletes in the `collateral-docs` storage bucket are not written to `audit_log` in migration 011. The audit log covers table rows and decision RPCs only.
+
+**Why deferred:** `storage.objects` is managed by Supabase. Row triggers on it need platform-level setup, and the bucket is not yet on the enforced upload path (magic-byte and size checks are Phase 1.4).
+
+**Risk while deferred:** A document can be uploaded or removed without an audit row. Document-level history is partial: `project_documents` rows are audited, but the file bytes are not. An actor who deletes a storage object directly could hide evidence.
+
+**Mitigation until resolved:** Document rows (`project_documents`) are audited via `log_audit_event`. Deleting the evidence reverts the closure checklist item (Phase 2.2), so the gap is visible in the closure record.
+
+**Revisit:** When Phase 1.4 (upload hardening) lands, add an audit row on upload and delete, or a storage trigger if supported.
+
+## Default-ACL EXECUTE grants on pre-011 functions: deferred
+
+**Decision:** Migration 011 revokes EXECUTE from anon, authenticated, service_role and public on `write_audit_decision`, and from anon on `admin_override_expense`. Functions created before 011 are not changed.
+
+**Why:** The default ACL grants EXECUTE to anon, authenticated and service_role on new functions. Older functions may carry the same grants. Auditing them is outside the scope of 011.
+
+**Risk while deferred:** A pre-011 function may be callable by anon unless it checks the caller's role internally.
+
+**Revisit:** Query `information_schema.routine_privileges` on the live schema and revoke anon where not needed, in a later migration.
+
+
+## Findings from the live schema supplement (2026-12-12)
+
+Source: `docs/live-schema-supplement-2026-12-12.sql`. Nothing here has been applied to live. `000_baseline.sql` is unchanged: its sequence start values match live, and no migration 001-011 uses the `private` functions or the identity columns it did not need.
+
+1. **Views exposed data to anon (confirmed; see the incident entry below).** Fixed by migration `013_lock_down_anon.sql`, tested locally (T7, T8) and applied to live on 2026-12-12.
+2. **ID formats.** `clients.id` and `loans.id` defaults use `client_seq` and `loan_seq` (`CL-0001`). The triggers use `client_id_seq` and `loan_id_seq` (`CL-2026-1001`) but only when the id is null or blank, so the defaults normally win. Confirm which format is intended.
+3. **`audit_log` TRUNCATE.** anon and authenticated kept TRUNCATE. Not reachable through the REST API. Revoked in migration 013 (applied to live 2026-12-12).
+4. **`private.is_staff()` ignores `staff.is_active`.** Deactivated staff still pass the policies on `repayments` and `policy`. Fixed in migration `014_private_helpers_honour_is_active.sql` (also covers `is_admin()`), tested locally (T9), applied to live 2026-12-12 (remote version `20261212080400`).
+
+
+## INC-001 - Reporting views readable with the anon key (2026-12-12)
+
+**What:** `v_loan_summary`, `v_interest_income` and `v_shareholder_summary` run with their owner's rights and anon held full privileges on them, so the public anon key could read them. Probe on 2026-12-12: HTTP 200 on the loan and interest views (rows present) and the shareholder view (empty after the production reset); `public.loans` returned 401. Row counts only were read, no data.
+
+**Fix:** `013_lock_down_anon.sql` sets `security_invoker` on the views, revokes all anon access to public tables, views and sequences, stops default grants to anon, and revokes TRUNCATE on `audit_log`. No app code reads the views. Tested locally (T7, T8). **Applied to live on 2026-12-12** with a `supabase db push` limited to this one file (remote version `20261212075000`); the same probe then returned 401 on all three views, `loans`, `clients` and `audit_log`.
+
+**Open:**
+- ~~Apply 013~~ Done; see above.
+- Find out how long it was open and who used it: API gateway logs for anon requests to the three views. Not checked yet; needs dashboard or Management API access.
+- If anyone other than the team's own tests read them, treat it as a disclosure of client personal data and get legal advice on notification duties under Zambia's Data Protection Act 2021 before deciding.
+- Run Supabase security advisors on a schedule; route migrations through a reviewed PR and test on a branch database first.
+
+## DEC-003: anon can execute functions in public (2026-12-12)
+
+**Finding:** live default privileges grant EXECUTE on every public function to anon. Static review of the 19 non-trigger functions: all are role-guarded except `project_build_from_template(text, text)` (SECURITY DEFINER, writes `project_stages`, `project_tasks` and `project_documents`, no guard) and `audit_request_ip()` (invoker, reads request headers, PUBLIC execute). A safe anon probe with a non-existent project and template returned 204 for `project_build_from_template` (executable). `write_audit_decision` already refuses anon (401). The impact is limited: it only fills template rows for a project that has no stages. The app never calls it directly; only the `create_project_*` functions do.
+
+**Fix:** `supabase/migrations/015_revoke_anon_execute.sql` revokes EXECUTE on all public functions from anon, removes the default, and removes `project_build_from_template` from PUBLIC and authenticated. Tested locally (T10). **Not applied to live.**
