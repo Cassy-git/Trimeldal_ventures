@@ -250,6 +250,22 @@ async function as(c, uid, role, fn) {
     rec('T16', readPos.ok && readPos.r.rows[0].n > 0 && !writePos.ok && !anonPos.ok && !anonView.ok,
       `staffRead=${readPos.ok ? readPos.r.rows[0].n : 'denied'} requesterWrite=${!writePos.ok} anonPositions=${!anonPos.ok} anonView=${!anonView.ok}`);
 
+    // T17 (020): acting windows on one seat cannot overlap; back-to-back windows are fine
+    const bomId = (await c.query(`select id from public.positions where title='Business Operations Manager'`)).rows[0].id;
+    const actOverlap = await ins2(`insert into public.position_assignments(position_id,staff_id,kind,effective_start,effective_end,authorised_by) values ($1,$2,'acting',current_date+10,current_date+20,$3)`, [bomId, sM, sA]);
+    const actAfter = await ins2(`insert into public.position_assignments(position_id,staff_id,kind,effective_start,effective_end,authorised_by) values ($1,$2,'acting',current_date+91,current_date+100,$3)`, [bomId, sM, sA]);
+    rec('T17', actOverlap === 'refused' && actAfter === 'ALLOWED', `overlap=${actOverlap} afterWindow=${actAfter}`);
+
+    // T18 (020): CEO role is accepted; the org chart shows vacant seats; anon cannot read it
+    const headTech = (await c.query(`insert into public.positions(title,supervisory_org_id,is_approver) values ('Head of Technologies',$1,true) returning id`, [ops])).rows[0].id;
+    await c.query('begin');
+    const ceoRole = await c.query(`update public.staff set role='ceo' where user_id=$1 returning role`, [A]).then(r => r.rows[0].role, () => 'refused');
+    await c.query('rollback');
+    const vacant = (await c.query(`select is_vacant from public.v_org_chart where position_id=$1`, [headTech])).rows;
+    const anonChart = await as(c, A, 'anon', () => c.query(`select count(*) from public.v_org_chart`));
+    rec('T18', ceoRole === 'ceo' && vacant.length === 1 && vacant[0].is_vacant === true && !anonChart.ok,
+      `ceoRole=${ceoRole} vacantRows=${vacant.length} anonChart=${!anonChart.ok}`);
+
     const wsa = await c.query(`select grantee from information_schema.routine_privileges where routine_name='write_audit_decision' and grantee in ('anon','authenticated','service_role','PUBLIC')`);
     console.log('write_audit_decision grants:', wsa.rows.length);
   } catch (e) {
