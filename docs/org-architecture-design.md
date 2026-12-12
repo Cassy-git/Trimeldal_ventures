@@ -105,3 +105,21 @@ Each step is tested on a branch database first, then applied to live one migrati
 3. Confirm the retention period with a lawyer before it becomes a rule.
 4. The seed list of positions and their holders, including Head of Tech and Head of Agro, which are not yet appointed.
 5. Whether divisions link to departments at all.
+
+## 9. Round 2 answers (2026-12-12): status
+
+**Accepted**
+- Fixed-term acting appointments with an effective start and end date, and automatic reversion at expiry. The acting holder's approvals must stay within the substantive position's authority.
+- Seat and holder are separate. Positions are permanent containers, and holders are assignments.
+- Seed list: CEO and Business Operations Manager (Fridah), Business Development Manager (Castrol), and vacant Head of Technologies, Head of Properties, Head of Agro and Finance Manager. Vacant seats need no holder row.
+
+**Not accepted as written. Needs management decision**
+1. **"Skip the step if the same person already approved."** Skipping a required sign-off silently removes the second control that the 5,001–25,000 ZMW band exists to provide. The design instead requires a *different* person for each step. If the only eligible person already approved, the request waits and goes to a named alternate that management configures. It is never skipped. A requester can never approve their own request.
+2. **"Admin Override as the backstop" for approvals.** The existing Admin Override (migration 011, DEC-002) covers only over-budget expenditure with a written reason. It is not a general approval bypass. Using it for a missing approver would need a separate rule and an audit reason, and management should decide whether to allow that.
+3. **Castrol as acting for three heads of department at once.** Castrol would hold three acting assignments in addition to his substantive Business Development Manager post. Each needs its own start and end date and a stated authority, and the authority must not exceed what his substantive position allows. The seed table gave no dates, so it is incomplete.
+4. **Seed table not verified against source.** The Stage 2 design was written from the text answers. I have not seen the screenshots the table refers to. Please confirm the titles, supervisory orgs and holders against them before seeding.
+
+**Open decisions blocking Stage 3**
+- Who is the named alternate approver for the 5,001–25,000 ZMW and over-25,000 ZMW bands when Fridah is both approver and requester?
+- Dates and authority for Castrol's three acting heads.
+- Whether the Admin Override may be used for approvals at all.
