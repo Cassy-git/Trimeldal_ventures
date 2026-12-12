@@ -58,13 +58,13 @@ Each step should succeed and leave an audit entry.
 
 ## E. Migration 010 and 011 tests (local Postgres)
 
-Blocked until the live schema-only dump is in the session folder (see DEC-001).
+Applied from empty (`000_baseline.sql`, then `001`-`011`) on an embedded PostgreSQL with a small shim for `auth`, `storage` and the Supabase roles. Runner: `supabase/tests/run-010-011.js`. Last run 2026-12-12: all pass.
 
 | ID | Migration | Test | Status | Result / notes |
 |---|---|---|---|---|
-| T1 | 010 | Flag `app.spend_writer` is transaction-local (does not leak past commit) | PENDING | |
-| T2 | 010 | Flag survives `SECURITY DEFINER` call to `mark_project_expense_paid` | PENDING | |
-| T3 | 010 | Direct UPDATE of `projects.actual_spend` rejected for `authenticated` and `service_role` | PENDING | |
-| T4 | 011 | APPROVE/REJECT/PAY/VERIFY write audit rows with `reason` | PENDING | |
-| T5 | 011 | `admin_override_expense`: admin only, reason ≥10 chars, over-budget only | PENDING | |
-| T6 | 011 | Over-budget `decide_project_expense` refused for all roles | PENDING | |
+| T1 | 010 | Flag `app.spend_writer` is transaction-local (does not leak past commit) | PASS | Empty after commit |
+| T2 | 010 | Flag survives `SECURITY DEFINER` call to `mark_project_expense_paid` | PASS | actual_spend became 100 after paying a 100 expense |
+| T3 | 010 | Direct UPDATE of `projects.actual_spend` rejected for `authenticated` and `service_role` | PASS | Also rejected for postgres |
+| T4 | 011 | APPROVE/REJECT/PAY/VERIFY write audit rows with `reason` | PASS | Rows written for each action, with the reason |
+| T5 | 011 | `admin_override_expense`: admin only, reason ≥10 chars, | PASS | Non-admin, short reason, within-budget and anon were refused; the admin override wrote one OVERRIDE row |
+| T6 | 011 | Over-budget `decide_project_expense` refused for all roles | PASS | Refused for admin and manager; the expense stayed pending |

@@ -1,0 +1,150 @@
+﻿const fs = require('fs');
+const path = require('path');
+const EmbeddedPostgres = require('embedded-postgres').default;
+const { Client } = require('pg');
+
+// Applies migrations 000-011 to an empty embedded Postgres and runs tests T1-T6 (TESTING.md section E).
+// Setup (outside the repo): npm i embedded-postgres pg   in a temp folder, then
+// set NODE_PATH to that folder's node_modules and run: node supabase/tests/run-010-011.js
+const os = require('os');
+const repo = path.resolve(__dirname, '..', '..');
+const dataDir = path.join(os.tmpdir(), 'tvl-pg-data');
+fs.rmSync(dataDir, { recursive: true, force: true });
+
+const A = '00000000-0000-0000-0000-00000000000a'; // admin
+const M = '00000000-0000-0000-0000-00000000000b'; // manager
+const C = '00000000-0000-0000-0000-00000000000c'; // cashier
+const R = '00000000-0000-0000-0000-00000000000d'; // requester (loan_officer)
+
+const shim = `
+create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
+create schema auth;
+create table auth.users (id uuid primary key, email text);
+create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+create schema storage;
+create table storage.buckets (id text primary key, name text, public boolean default false);
+create table storage.objects (id uuid default gen_random_uuid(), bucket_id text, name text);
+alter table storage.objects enable row level security;
+alter default privileges in schema public grant all on tables to authenticated, service_role;
+alter default privileges in schema public grant all on sequences to authenticated, service_role;
+alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
+grant usage on schema public, auth to anon, authenticated, service_role;
+grant execute on function auth.uid() to anon, authenticated, service_role;
+`;
+
+const results = [];
+const rec = (id, ok, note) => { results.push({ id, ok, note }); console.log(`${ok ? 'PASS' : 'FAIL'} ${id} ${note || ''}`); };
+
+async function as(c, uid, role, fn) {
+  await c.query('begin');
+  try {
+    await c.query(`select set_config('request.jwt.claim.sub', $1, true), set_config('request.jwt.claims', $2, true)`,
+      [uid, JSON.stringify({ sub: uid, email: uid.slice(-1) + '@test' })]);
+    await c.query(`set local role ${role}`);
+    const r = await fn();
+    await c.query('commit');
+    return { ok: true, r };
+  } catch (e) {
+    await c.query('rollback');
+    return { ok: false, e: e.message };
+  }
+}
+
+(async () => {
+  const pg = new EmbeddedPostgres({ databaseDir: dataDir, user: 'postgres', password: 'postgres', port: 54330, persistent: false });
+  await pg.initialise();
+  await pg.start();
+  const c = new Client({ host: 'localhost', port: 54330, user: 'postgres', password: 'postgres', database: 'postgres' });
+  await c.connect();
+  try {
+    await c.query(shim); await c.query("select set_config('request.jwt.claims','{}',false)");
+    const files = fs.readdirSync(path.join(repo, 'supabase', 'migrations')).filter(f => f.endsWith('.sql')).sort();
+    for (const f of files) {
+      try {
+        await c.query(fs.readFileSync(path.join(repo, 'supabase', 'migrations', f), 'utf8'));
+        console.log('applied', f);
+      } catch (e) {
+        console.log('MIGRATION FAIL', f, e.message, e.position || '');
+        throw e;
+      }
+    }
+
+    await c.query(`insert into auth.users(id,email) values ('${A}','a@t'),('${M}','b@t'),('${C}','c@t'),('${R}','d@t')`);
+    await c.query(`insert into public.staff(user_id,full_name,role) values ('${A}','Admin','admin'),('${M}','Manager','manager'),('${C}','Cashier','cashier'),('${R}','Requester','loan_officer')`);
+    await c.query(`insert into public.divisions(id,name) values ('DIV1','Div 1') on conflict do nothing`);
+    const pid = (await c.query(`insert into public.projects(id,name,division_id,owner_name,budget) values ('P1','Proj','DIV1','Owner',1000) returning id`)).rows[0].id;
+    let pidGlobal; const exp = async (amount) => (await c.query(
+      `insert into public.project_expenses(project_id,description,amount,requested_by_user_id) values ($2,'e',$1,'${R}') returning id`, [amount, pidGlobal])).rows[0].id;
+    const proj = async () => (await c.query(`select id, actual_spend from public.projects where id = $1`, [pid])).rows[0];
+    pidGlobal = pid;
+    await c.query(`update public.projects set id=id`); // sanity
+
+    // T1 / T2 / T4(PAY)
+    const e1 = await exp(100);
+    await as(c, M, 'authenticated', () => c.query('select public.decide_project_expense($1,$2,$3)', [e1, 'approved', 'ok to spend']));
+    const pay = await as(c, C, 'authenticated', async () => {
+      await c.query('select public.mark_project_expense_paid($1,$2)', [e1, 'rcpt.pdf']);
+      const inTx = (await c.query(`select current_setting('app.spend_writer', true) v`)).rows[0].v;
+      return inTx;
+    });
+    const after = (await c.query(`select current_setting('app.spend_writer', true) v`)).rows[0].v;
+    rec('T1', pay.ok && pay.r === 'mark_project_expense_paid' && !after, `in-tx=${pay.r} after-commit=${JSON.stringify(after)}${pay.e ? ' err=' + pay.e : ''}`);
+    const spend = Number((await proj()).actual_spend);
+    rec('T2', pay.ok && spend === 100, `actual_spend=${spend}`);
+
+    // T3
+    const t3 = [];
+    for (const role of ['authenticated', 'service_role']) {
+      const r = await as(c, A, role, () => c.query(`update public.projects set actual_spend = 999 where id = $1`, [pid]));
+      t3.push(`${role}:${r.ok ? 'ALLOWED' : 'rejected(' + r.e.slice(0, 40) + ')'}`);
+    }
+    const r3p = await c.query(`update public.projects set actual_spend = 999 where id = $1`, [pid]).then(() => 'ALLOWED', e => 'rejected');
+    t3.push('postgres:' + r3p);
+    rec('T3', t3.every(x => x.includes('rejected')), t3.join(' '));
+
+    // T4: APPROVE / REJECT / PAY / VERIFY write audit rows with reason
+    const e2 = await exp(50);
+    await as(c, M, 'authenticated', () => c.query('select public.decide_project_expense($1,$2,$3)', [e2, 'rejected', 'not needed now']));
+    const e3 = await exp(10);
+    await as(c, M, 'authenticated', () => c.query('select public.decide_project_expense($1,$2,$3)', [e3, 'approved', 'small ok']));
+    const cr = (await c.query(`insert into public.project_closure_requests(project_id,submitted_by,submitted_by_user_id) values ($1,'Requester','${R}') returning id`, [pid])).rows[0].id;
+    const ver = await as(c, M, 'authenticated', () => c.query('select public.decide_project_closure($1,$2,$3)', [cr, 'approved', 'verified closure']));
+    const rows = (await c.query(`select action, reason, entity_type, business_process_type from public.audit_log where action in ('APPROVE','REJECT','PAY','VERIFY')`)).rows;
+    const by = a => rows.filter(r => r.action === a);
+    const ok4 = ver.ok && by('APPROVE').some(r => r.reason) && by('REJECT').some(r => r.reason === 'not needed now') &&
+      by('PAY').some(r => r.reason === 'rcpt.pdf') && by('VERIFY').some(r => r.reason === 'verified closure');
+    rec('T4', ok4, `APPROVE=${by('APPROVE').length} REJECT=${by('REJECT').length} PAY=${by('PAY').length} VERIFY=${by('VERIFY').length}${ver.e ? ' err=' + ver.e : ''}`);
+
+    // T5: admin_override_expense
+    const eo = await exp(5000); // committed 110 + 5000 > 1000
+    const nonAdmin = await as(c, M, 'authenticated', () => c.query('select public.admin_override_expense($1,$2)', [eo, 'long enough reason here']));
+    const shortReason = await as(c, A, 'authenticated', () => c.query('select public.admin_override_expense($1,$2)', [eo, 'short']));
+    const within = await exp(1);
+    const notNeeded = await as(c, A, 'authenticated', () => c.query('select public.admin_override_expense($1,$2)', [within, 'long enough reason here']));
+    const anon = await as(c, A, 'anon', () => c.query('select public.admin_override_expense($1,$2)', [eo, 'long enough reason here']));
+    const good = await as(c, A, 'authenticated', () => c.query('select public.admin_override_expense($1,$2)', [eo, 'board approved overspend']));
+    const ov = (await c.query(`select reason from public.audit_log where action='OVERRIDE'`)).rows;
+    rec('T5', !nonAdmin.ok && !shortReason.ok && !notNeeded.ok && !anon.ok && good.ok && ov.length === 1 && ov[0].reason === 'board approved overspend',
+      `nonAdmin=${!nonAdmin.ok} short=${!shortReason.ok} withinBudget=${!notNeeded.ok} anon=${!anon.ok} adminOk=${good.ok}${good.e ? ' err=' + good.e : ''} overrideRows=${ov.length}`);
+
+    // T6: over-budget decide_project_expense refused for all roles
+    const eb = await exp(5000);
+    const t6 = [];
+    for (const [u, n] of [[A, 'admin'], [M, 'manager']]) {
+      const r = await as(c, u, 'authenticated', () => c.query('select public.decide_project_expense($1,$2,$3)', [eb, 'approved', 'try']));
+      t6.push(`${n}:${r.ok ? 'ALLOWED' : 'refused'}`);
+    }
+    const st = (await c.query('select status from public.project_expenses where id=$1', [eb])).rows[0].status;
+    rec('T6', t6.every(x => x.endsWith('refused')) && st === 'pending', t6.join(' ') + ` status=${st}`);
+
+    const wsa = await c.query(`select grantee from information_schema.routine_privileges where routine_name='write_audit_decision' and grantee in ('anon','authenticated','service_role','PUBLIC')`);
+    console.log('write_audit_decision grants:', wsa.rows.length);
+  } catch (e) {
+    console.log('ABORT', e.message);
+  } finally {
+    await c.end();
+    await pg.stop();
+  }
+  console.log(JSON.stringify(results));
+})();
+

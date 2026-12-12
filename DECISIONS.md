@@ -34,7 +34,7 @@
 2. Phase 2: extract `000_baseline.sql` from that dump (`CREATE ... IF NOT EXISTS`, constraints, indexes, RLS), so that 000 → 011 rebuilds from empty. Header records project ref and extraction date.
 3. Add a CI job that runs 000 → 011 against an empty database and fails on any error.
 
-**Status:** Blocks local 010/011 tests. Baseline deferred until after 010/011 are applied.
+**Status:** Baseline step done 2026-12-12 (reference-grade). `supabase/migrations/000_baseline.sql` covers only the seven base tables that 001-011 assume (`staff`, `clients`, `loans`, `collateral`, `repayments`, `policy`, `targets`), taken from `docs/live-schema-2026-12-11.sql`, a catalog export rather than a `pg_dump`. 000 to 011 apply cleanly to an empty database and T1-T6 pass (TESTING.md section E). The live schema was obtained by an export outside the CLI, because the Docker `pg_dump` route cannot start containers on the dev machine. The CI job `.github/workflows/migrations.yml` now has a baseline to apply; it has not run yet. Known limits: sequence start values and identity settings are not captured, and `private.is_staff()` and `private.is_admin()` are not in the repo, so the baseline cannot be compared byte for byte with live.
 
 ## Storage object audit: deferred (Phase 1.2)
 
@@ -57,7 +57,4 @@
 **Risk while deferred:** A pre-011 function may be callable by anon unless it checks the caller's role internally.
 
 **Revisit:** Query `information_schema.routine_privileges` on the live schema and revoke anon where not needed, in a later migration.
-
-
-**Status update (2026-12-11):** CI job added in `.github/workflows/migrations.yml`. It fails until `000_baseline.sql` exists. Extraction is blocked: `supabase db dump --linked` hangs because the Docker `pg_dump` container cannot reach the database, and no `SUPABASE_DB_PASSWORD` is set for the pooler. Unblock by exporting the schema or setting the password, then extract 000 and run T1-T6 in TESTING.md section E.
 
