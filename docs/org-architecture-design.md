@@ -123,3 +123,9 @@ Each step is tested on a branch database first, then applied to live one migrati
 - Who is the named alternate approver for the 5,001–25,000 ZMW and over-25,000 ZMW bands when Fridah is both approver and requester?
 - Dates and authority for Castrol's three acting heads.
 - Whether the Admin Override may be used for approvals at all.
+
+## 10. Management decisions (2026-12-12)
+
+1. **Alternate approver.** Castrol Chilambe is the named alternate for the 5,001–25,000 ZMW and over-25,000 ZMW bands when Fridah is the approver and the requester. The rule lives as a row in `approval_rules`, not in code. Open point: for over 25,000 ZMW, Castrol alone would approve the CEO's spend until a Board exists. Management should accept that risk explicitly or set a Board/external approver before go-live. If Castrol is also unavailable, the request is blocked with "No eligible approver", and it is never skipped or sent to the Admin.
+2. **Acting roles.** Castrol holds acting Head of Technologies, Head of Properties and Head of Agro. Each is a fixed 90-day term, proposed as 2026-12-12 to 2027-03-12, with the start date to be confirmed. Only the CEO grants them. Renewal is an explicit CEO action, not automatic. The authority is capped at 25,000 ZMW per approval, which is still below the CEO band. Open point: the acting cap is a new per-assignment limit, so the approval logic must check it against the amount.
+3. **Admin Override.** DEC-002 stays as it is. The override is for over-budget expenditure only. It cannot approve or bypass a management request or project closure. It requires a written reason of at least 10 characters and is audited. The UI button shows only for over-budget expenses.
