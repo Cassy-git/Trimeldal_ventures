@@ -103,10 +103,16 @@ Source: `docs/org-architecture-design.md` section 10 (management decisions).
 - **Same person, two steps:** the second step is skipped only when one person holds both roles, and the audit comment says so. The same person can never approve both steps. A requester cannot approve their own request.
 - **Acting authority:** an approver acting through an acting seat is capped at 25,000 ZMW per approval (`acting_cap` rule). Admin and CEO are exempt.
 - **Alternate CEO authority:** when the CEO is the requester, the designated alternate may approve up to 50,000 ZMW (`alternate_ceo_authority` rule), bypassing the acting cap. Above 50,000 ZMW, or with no eligible approver, the request is blocked. It is never skipped or sent to Admin. Audited as `OVERRIDE`.
-- **Acting seats:** fixed terms with hard end dates, at most 90 days, granted by the CEO. Castrol holds acting Head of Technologies, Properties and Agro from 2026-12-12 to 2027-03-12, authorised by Fridah. Migrations 019 and 020 (per-seat overlap check).
+- **Acting seats:** fixed terms with hard end dates, at most 90 days, granted by the CEO (the Acting CEO seat is authorised by Castrol as Admin, see below). Castrol holds acting Head of Technologies, Properties and Agro from 2026-12-12 to 2027-03-12, authorised by Fridah. Migrations 019 and 020 (per-seat overlap check).
 - **Admin Override (DEC-002):** unchanged. Over-budget expenditure only. It cannot approve or bypass a management request.
 - **Staff and seeding:** Fridah (TRI-EMP-001) is `ceo`. Castrol (TRI-EMP-002) is `admin` and holds Business Development Manager. Seven positions are seeded; Finance Manager is vacant. Migrations 018–023 and the org seed are applied to live.
 
-**Alternate seeded 2026-12-12:** Castrol is the designated alternate on the live `alternate_ceo_authority` rule (50,000 ZMW, active). Overlap rule confirmed: one open acting assignment per seat. The 10-year retention period was confirmed by management on 2026-12-12; the legal review itself is not recorded here.
+**Alternate seeded 2026-12-12:** Castrol is the designated alternate on the live `alternate_ceo_authority` rule (50,000 ZMW, active). Overlap rule confirmed: one open acting assignment per seat.
 
-**Still open:** Fridah's acting CEO appointment has not been raised through the app. The `index.html` org chart still uses hardcoded constants.
+**Acting CEO (plan 2.1, seed `supabase/seeds/024_org_seed_phase2_3.sql`):** Fridah is substantive Business Operations Manager and Acting CEO from 2026-12-12 to 2027-03-12, authorised by Castrol (Admin). The CEO seat has no substantive holder. The earlier substantive CEO row is end-dated, not deleted. The CEO role is exempt from the acting cap.
+
+**Departments (plan 3.1):** eight departments in `departments`. Supervisory orgs renamed to match (Operations to Business Operations, Properties to Estate Management, Agro to Agriculture, Finance to Financial Services). Positions linked to their department.
+
+**Data retention:** management approved 10 years. Legal review is pending. This is not legal confirmation.
+
+**Still open:** the `index.html` org chart still uses hardcoded constants. Phase 3 positions, cashiers and Myziel Chilambe are not yet seeded. Acting appointments are not yet raised through the app's request flow.
