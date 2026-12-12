@@ -25,7 +25,7 @@ create schema storage;
 create table storage.buckets (id text primary key, name text, public boolean default false);
 create table storage.objects (id uuid default gen_random_uuid(), bucket_id text, name text);
 alter table storage.objects enable row level security;
-alter default privileges in schema public grant all on tables to authenticated, service_role;
+alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
 alter default privileges in schema public grant all on sequences to authenticated, service_role;
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
 grant usage on schema public, auth to anon, authenticated, service_role;
@@ -136,6 +136,17 @@ async function as(c, uid, role, fn) {
     }
     const st = (await c.query('select status from public.project_expenses where id=$1', [eb])).rows[0].status;
     rec('T6', t6.every(x => x.endsWith('refused')) && st === 'pending', t6.join(' ') + ` status=${st}`);
+
+    // T7 (012): anon cannot read the reporting views or truncate audit_log; signed-in roles keep view access
+    const t7 = [];
+    for (const v of ['v_loan_summary', 'v_interest_income', 'v_shareholder_summary']) {
+      const an = await as(c, A, 'anon', () => c.query(`select 1 from public.${v} limit 1`));
+      const au = await as(c, A, 'authenticated', () => c.query(`select 1 from public.${v} limit 1`));
+      t7.push(`${v}: anon=${an.ok ? 'ALLOWED' : 'denied'} authenticated=${au.ok ? 'ok' : 'DENIED'}`);
+    }
+    const tr = await as(c, A, 'authenticated', () => c.query('truncate public.audit_log'));
+    t7.push(`truncate=${tr.ok ? 'ALLOWED' : 'denied'}`);
+    rec('T7', t7.every(x => !x.includes('ALLOWED') && !x.includes('DENIED')), t7.join('; '));
 
     const wsa = await c.query(`select grantee from information_schema.routine_privileges where routine_name='write_audit_decision' and grantee in ('anon','authenticated','service_role','PUBLIC')`);
     console.log('write_audit_decision grants:', wsa.rows.length);

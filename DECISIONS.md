@@ -63,8 +63,8 @@
 
 Source: `docs/live-schema-supplement-2026-12-12.sql`. Nothing here has been applied to live. `000_baseline.sql` is unchanged: its sequence start values match live, and no migration 001-011 uses the `private` functions or the identity columns it did not need.
 
-1. **Views may expose data to anon (verify first).** `v_loan_summary`, `v_interest_income` and `v_shareholder_summary` are owned by postgres, have no `security_invoker` option, and anon holds full privileges. Anyone with the public anon key may be able to read loan, client and shareholder data through them. Proposed fix: `ALTER VIEW ... SET (security_invoker = true)` on all three and revoke anon, in a new migration after testing the live API as anon.
+1. **Views exposed data to anon (confirmed).** On 2026-12-12 the public anon key got HTTP 200 from `v_loan_summary` and `v_interest_income` (rows present) and `v_shareholder_summary` (empty after the reset), while `public.loans` returned 401. Migration `012_close_anon_views.sql` revokes anon and PUBLIC from the three views and keeps SELECT for authenticated and service_role. Tested locally (T7); **not yet applied to live**. Setting `security_invoker = true` is left open: it would apply table RLS to signed-in roles and change what loan officers see.
 2. **ID formats.** `clients.id` and `loans.id` defaults use `client_seq` and `loan_seq` (`CL-0001`). The triggers use `client_id_seq` and `loan_id_seq` (`CL-2026-1001`) but only when the id is null or blank, so the defaults normally win. Confirm which format is intended.
-3. **`audit_log` TRUNCATE.** anon and authenticated keep TRUNCATE. Not reachable through the REST API; revoke in a later migration.
+3. **`audit_log` TRUNCATE.** anon and authenticated kept TRUNCATE. Not reachable through the REST API. Revoked in migration 012 (tested locally, not yet applied to live).
 4. **`private.is_staff()` ignores `staff.is_active`.** Deactivated staff still pass the policies on `repayments` and `policy`.
 
