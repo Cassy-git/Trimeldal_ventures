@@ -76,3 +76,5 @@ Applied from empty (`000_baseline.sql`, then `001`-`011`) on an embedded Postgre
 | T12 | 016 | Paid expenses cannot be edited or deleted; only an admin reverses with a reason (10+ chars); spend recalculated; REVERSE audited | PASS | Verified locally; 016 applied to live 2026-12-12 |
 
 Live deployment 2026-12-12: 010, 011, 013 and 014 are applied to trimeldal-loans. After 011 the anon probe still returned 401 on the views, loans and audit_log. Run the 011 smoke checks (TESTING.md section D, if present) with a signed-in user.
+
+Live test of 016 (2026-12-12): `supabase/tests/live-rollback-test-016.sql` ran against production inside one transaction that always ends in an exception, so nothing is kept (migration history unchanged, sequences restored). It created temporary staff, a project, a request and an expense, then exercised return/resubmit, approve/pay, immutability and reversal as each role. Result: ALL PASS (L1-L17). Do not run it as a normal migration.
