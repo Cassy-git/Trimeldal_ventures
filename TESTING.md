@@ -72,7 +72,7 @@ Applied from empty (`000_baseline.sql`, then `001`-`011`) on an embedded Postgre
 | T8 | 013 | Regression guard: anon holds no privilege on any public table, view or sequence; every view has `security_invoker` | PASS | Verified locally; fails the run if a later migration re-opens anon access |
 | T9 | 014 | Deactivated staff fail `private.is_staff()` and `private.is_admin()`; active staff still pass | PASS | Verified locally; 014 applied to live 2026-12-12 |
 | T10 | 015 | anon cannot execute any non-trigger function in public | PASS | Verified locally; 015 not applied to live |
-| T11 | 016 | Return for rework needs a comment; only the requester resubmits; approver role recomputed; RETURN and RESUBMIT audited | PASS | Verified locally; 016 not applied to live |
-| T12 | 016 | Paid expenses cannot be edited or deleted; only an admin reverses with a reason (10+ chars); spend recalculated; REVERSE audited | PASS | Verified locally; 016 not applied to live |
+| T11 | 016 | Return for rework needs a comment; only the requester resubmits; approver role recomputed; RETURN and RESUBMIT audited | PASS | Verified locally; 016 applied to live 2026-12-12 |
+| T12 | 016 | Paid expenses cannot be edited or deleted; only an admin reverses with a reason (10+ chars); spend recalculated; REVERSE audited | PASS | Verified locally; 016 applied to live 2026-12-12 |
 
 Live deployment 2026-12-12: 010, 011, 013 and 014 are applied to trimeldal-loans. After 011 the anon probe still returned 401 on the views, loans and audit_log. Run the 011 smoke checks (TESTING.md section D, if present) with a signed-in user.
