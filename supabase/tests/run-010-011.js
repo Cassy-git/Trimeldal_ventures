@@ -266,6 +266,10 @@ async function as(c, uid, role, fn) {
     rec('T18', ceoRole === 'ceo' && vacant.length === 1 && vacant[0].is_vacant === true && !anonChart.ok,
       `ceoRole=${ceoRole} vacantRows=${vacant.length} anonChart=${!anonChart.ok}`);
 
+    // T19 (021): signed-in users can only read the org chart view
+    const vg = (await c.query(`select privilege_type from information_schema.role_table_grants where table_name='v_org_chart' and grantee='authenticated'`)).rows.map(r => r.privilege_type);
+    rec('T19', vg.length === 1 && vg[0] === 'SELECT', `authenticatedGrants=${vg.join(',')}`);
+
     const wsa = await c.query(`select grantee from information_schema.routine_privileges where routine_name='write_audit_decision' and grantee in ('anon','authenticated','service_role','PUBLIC')`);
     console.log('write_audit_decision grants:', wsa.rows.length);
   } catch (e) {
