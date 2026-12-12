@@ -33,5 +33,9 @@ jobs:
         run: |
           for f in $(ls supabase/migrations/*.sql | sort); do
             echo "== $f"
-            psql -v ON_ERROR_STOP=1 -f "$f"
+            if ! out=$(psql -v ON_ERROR_STOP=1 -f "$f" 2>&1); then
+              echo "$out"
+              echo "::error title=Migration failed ($f)::$(echo "$out" | tail -n 6 | tr '\n' ' ' | cut -c1-900)"
+              exit 1
+            fi
           done
