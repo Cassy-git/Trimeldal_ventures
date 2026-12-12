@@ -90,3 +90,7 @@ Source: `docs/live-schema-supplement-2026-12-12.sql`. Nothing here has been appl
 ## DEC-004: Return for rework and expense reversal (2026-12-12)
 
 From the request-to-project blueprint. `016_return_for_rework_and_expense_reversal.sql` adds a `returned` request status (comment required; the requester resubmits, which recomputes the approver role), and makes paid expenses immutable (trigger). The only way back is `reverse_project_expense` (admin, written reason of 10+ characters), which sets status `reversed`, recalculates `actual_spend` and writes a REVERSE audit row. UI: Return for rework and Resubmit on Requests; Reverse on paid expenses. Not done yet: division-level visibility, `email_outbox`, evidence-required closure. **Applied to live and deployed 2026-12-12** (remote version `20261212104600`, commit `ae2ede4`); CI and Vercel green.
+
+## DEC-005: New request form fields (2026-12-12)
+
+Requests now carry category, priority, needed-by date, justification and up to 10 attachments. Migration 017 enforces server-side that any type other than 'other' has amount > 0 and a justification of 20+ characters, so the rule cannot be bypassed by calling the API directly. Attachments go to the private collateral-docs bucket under requests/<year>.

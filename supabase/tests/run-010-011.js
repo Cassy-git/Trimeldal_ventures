@@ -203,6 +203,19 @@ async function as(c, uid, role, fn) {
     rec('T12', !editPaid.ok && !delPaid.ok && !revMgr.ok && !revShort.ok && revOk.ok && !revTwice.ok && sp0 - sp1 === 100 && rv.length === 1 && rv[0].reason === 'paid to wrong payee',
       `editPaid=${!editPaid.ok} deletePaid=${!delPaid.ok} manager=${!revMgr.ok} short=${!revShort.ok} admin=${revOk.ok} twice=${!revTwice.ok} spend ${sp0}->${sp1} audit=${rv.length}${revOk.e ? ' err=' + revOk.e : ''}`);
 
+    // T13 (017): request form fields are validated on the server
+    const ins = (cols, vals) => c.query(`insert into public.management_requests(${cols}) values (${vals}) returning id`);
+    const base = "title,request_type,amount,requested_by,requested_by_user_id";
+    const noJust = await ins(base, `'t','expenditure',500,'x','${R}'`).then(() => 'ALLOWED', () => 'refused');
+    const zeroAmt = await ins(base + ',justification', `'t','purchase',0,'x','${R}','a long enough justification here'`).then(() => 'ALLOWED', () => 'refused');
+    const badCat = await ins(base + ',category,justification', `'t','purchase',10,'x','${R}','bogus','a long enough justification here'`).then(() => 'ALLOWED', () => 'refused');
+    const badAtt = await ins(base + ',justification,attachments', `'t','purchase',10,'x','${R}','a long enough justification here','{"a":1}'::jsonb`).then(() => 'ALLOWED', () => 'refused');
+    const goodReq = await ins(base + ',category,priority,needed_by,justification,attachments',
+      `'t','purchase',10,'x','${R}','equipment','high','2027-01-31','a long enough justification here','[{"name":"q.pdf","path":"requests/2026/q.pdf"}]'::jsonb`).then(r => r.rows[0].id, e => 'ERR ' + e.message);
+    const other = await ins(base, `'t','other',0,'x','${R}'`).then(() => 'ok', () => 'REFUSED');
+    rec('T13', noJust === 'refused' && zeroAmt === 'refused' && badCat === 'refused' && badAtt === 'refused' && String(goodReq).startsWith('REQ-') && other === 'ok',
+      `noJustification=${noJust} zeroAmount=${zeroAmt} badCategory=${badCat} badAttachments=${badAtt} valid=${goodReq} otherType=${other}`);
+
     const wsa = await c.query(`select grantee from information_schema.routine_privileges where routine_name='write_audit_decision' and grantee in ('anon','authenticated','service_role','PUBLIC')`);
     console.log('write_audit_decision grants:', wsa.rows.length);
   } catch (e) {

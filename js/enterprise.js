@@ -487,7 +487,8 @@
         if (q.status === 'returned' && q.decision_comment) act += '<span class="mut">' + esc(q.decision_comment) + '</span>';
         if (q.status === 'approved' && !p && canLead) act += '<button class="btn o sm" data-rp="' + esc(q.id) + '">Create Project</button> ';
         if (p) act += '<span class="mut">Project ' + esc(p.id) + '</span>';
-        return [esc(q.id), esc(q.title), esc(q.request_type), esc(divName(q.division_id)), zmw(q.amount), esc(q.required_role), statusBadge(q.status), esc(q.requested_by || '—'), act || '—'];
+        var urgent = q.priority === 'urgent' || q.priority === 'high' ? ' <span class="mut">[' + esc(q.priority) + ']</span>' : '';
+        return [esc(q.id), esc(q.title) + urgent, esc(q.request_type), esc(divName(q.division_id)), zmw(q.amount), esc(q.required_role), statusBadge(q.status), esc(q.requested_by || '—'), act || '—'];
       });
 
       var m = $('#main');
@@ -512,21 +513,46 @@
       if ($('#rnew')) $('#rnew').onclick = function () {
         var dl = $('#rqd');
         dl.innerHTML = '<form method="dialog" id="rqf"><h2>New Management Request</h2>' +
-          '<label for="rqt">Title</label><input class="in" id="rqt" required>' +
-          '<label for="rqy">Request type</label><select class="in" id="rqy"><option value="project">Project</option><option value="purchase">Purchase</option><option value="expenditure">Expenditure</option><option value="investment">Investment</option><option value="other">Other</option></select>' +
-          '<label for="rqv">Division</label><select class="in" id="rqv"><option value="">— None —</option>' + divs.map(function (dv) { return '<option value="' + esc(dv.id) + '">' + esc(dv.name) + '</option>'; }).join('') + '</select>' +
-          '<label for="rqa">Amount (ZMW)</label><input class="in" id="rqa" type="number" min="0" step="0.01" value="0" required>' +
+          '<label for="rqt">Title</label><input class="in" id="rqt" required maxlength="140">' +
+          '<div class="fbar" style="flex-wrap:wrap;gap:10px"><div style="flex:1;min-width:180px"><label for="rqy">Request type</label><select class="in" id="rqy"><option value="project">Project</option><option value="purchase">Purchase</option><option value="expenditure">Expenditure</option><option value="investment">Investment</option><option value="other">Other (no amount needed)</option></select></div>' +
+          '<div style="flex:1;min-width:180px"><label for="rqk">Category</label><select class="in" id="rqk"><option value="">— Select —</option><option value="equipment">Equipment</option><option value="property">Property</option><option value="software">Software</option><option value="staffing">Staffing</option><option value="marketing">Marketing</option><option value="legal">Legal and compliance</option><option value="operations">Operations</option><option value="capital">Capital</option><option value="other">Other</option></select></div></div>' +
+          '<div class="fbar" style="flex-wrap:wrap;gap:10px"><div style="flex:1;min-width:180px"><label for="rqv">Division</label><select class="in" id="rqv"><option value="">— None —</option>' + divs.map(function (dv) { return '<option value="' + esc(dv.id) + '">' + esc(dv.name) + '</option>'; }).join('') + '</select></div>' +
+          '<div style="flex:1;min-width:180px"><label for="rqa">Amount (ZMW)</label><input class="in" id="rqa" type="number" min="0" step="0.01" value="0" required></div></div>' +
+          '<div class="fbar" style="flex-wrap:wrap;gap:10px"><div style="flex:1;min-width:180px"><label for="rqpr">Priority</label><select class="in" id="rqpr"><option value="normal">Normal</option><option value="low">Low</option><option value="high">High</option><option value="urgent">Urgent</option></select></div>' +
+          '<div style="flex:1;min-width:180px"><label for="rqn">Needed by</label><input class="in" id="rqn" type="date"></div></div>' +
           '<p class="mut" id="rqp" style="margin:8px 0" role="status"></p>' +
-          '<label for="rqde">Description</label><textarea class="in" id="rqde" rows="3"></textarea>' +
-          '<div class="dacts"><button class="btn o" type="button" id="rqx">Cancel</button><button class="btn p" type="submit">Submit</button></div></form>';
-        var preview = function () { $('#rqp').textContent = 'Approver required: ' + approverFor($('#rqy').value, $('#rqv').value, +$('#rqa').value || 0); };
+          '<label for="rqde">Description</label><textarea class="in" id="rqde" rows="2"></textarea>' +
+          '<label for="rqj">Justification <span class="mut" id="rqjn"></span></label><textarea class="in" id="rqj" rows="3" placeholder="Why is this needed, and what happens if it is not approved?"></textarea>' +
+          '<label for="rqf2">Attachments (quotes, invoices, plans; up to 5 files, PDF or images)</label><input class="in" id="rqf2" type="file" multiple accept="image/*,application/pdf">' +
+          '<p class="err" id="rqerr" role="alert"></p>' +
+          '<div class="dacts"><button class="btn o" type="button" id="rqx">Cancel</button><button class="btn p" type="submit" id="rqsub">Submit</button></div></form>';
+        var preview = function () {
+          var spend = $('#rqy').value !== 'other';
+          $('#rqp').textContent = 'Approver required: ' + approverFor($('#rqy').value, $('#rqv').value, +$('#rqa').value || 0);
+          $('#rqjn').textContent = spend ? '(required, at least 20 characters)' : '(optional)';
+          $('#rqa').min = spend ? '0.01' : '0';
+        };
         ['rqy', 'rqv', 'rqa'].forEach(function (id) { $('#' + id).onchange = preview; $('#' + id).oninput = preview; });
         preview();
         $('#rqx').onclick = function () { dl.close(); };
         $('#rqf').addEventListener('submit', function (ev) {
           ev.preventDefault();
-          api('management_requests', '', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Prefer': 'return=minimal' }, body: JSON.stringify({ title: $('#rqt').value.trim(), request_type: $('#rqy').value, division_id: $('#rqv').value || null, amount: +$('#rqa').value || 0, description: $('#rqde').value.trim() || null, requested_by: USER, status: 'submitted' }) })
-            .then(function () { dl.close(); requestsPage(); }).catch(function (e) { alert(e.message); });
+          var err = function (msg) { $('#rqerr').textContent = msg; $('#rqsub').disabled = false; };
+          var type = $('#rqy').value, just = $('#rqj').value.trim(), files = Array.prototype.slice.call($('#rqf2').files || []);
+          $('#rqerr').textContent = '';
+          if (type !== 'other' && !(+$('#rqa').value > 0)) return err('Enter an amount above zero.');
+          if (type !== 'other' && just.length < 20) return err('Write a justification of at least 20 characters.');
+          if (files.length > 5) return err('Attach at most 5 files.');
+          if (files.some(function (f) { return f.size > 10 * 1024 * 1024; })) return err('Each file must be 10 MB or smaller.');
+          $('#rqsub').disabled = true;
+          Promise.all(files.map(function (f) {
+            return uploadDoc('requests/' + new Date().getFullYear(), f).then(function (p) { return { name: f.name, path: p }; });
+          })).then(function (atts) {
+            return api('management_requests', '', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Prefer': 'return=minimal' }, body: JSON.stringify({
+              title: $('#rqt').value.trim(), request_type: type, category: $('#rqk').value || null, division_id: $('#rqv').value || null,
+              amount: +$('#rqa').value || 0, priority: $('#rqpr').value, needed_by: $('#rqn').value || null,
+              description: $('#rqde').value.trim() || null, justification: just || null, attachments: atts, requested_by: USER, status: 'submitted' }) });
+          }).then(function () { dl.close(); requestsPage(); }).catch(function (e) { err(e.message); });
         });
         dl.showModal();
       };
@@ -538,10 +564,16 @@
           var dl = $('#rqd');
           dl.innerHTML = '<button class="dclose" id="rqcl">×</button><h2>' + esc(q.id) + ' · ' + esc(q.title) + '</h2>' +
             '<p class="mut">Amount: ZMW ' + zmw(q.amount) + ' · Requested by ' + esc(q.requested_by || '—') + '</p>' +
+            '<p class="mut">' + [q.category ? 'Category: ' + esc(q.category) : '', 'Priority: ' + esc(q.priority || 'normal'), q.needed_by ? 'Needed by ' + esc(q.needed_by) : ''].filter(Boolean).join(' · ') + '</p>' +
             (q.description ? '<p>' + esc(q.description) + '</p>' : '') +
+            (q.justification ? '<p><strong>Justification:</strong> ' + esc(q.justification) + '</p>' : '') +
+            ((q.attachments || []).length ? '<p>' + q.attachments.map(function (a, i) { return '<button class="btn o sm rqatt" data-i="' + i + '">' + esc(a.name) + '</button>'; }).join(' ') + '</p>' : '') +
             '<label for="rqc">Decision comment (required to reject or return)</label><input class="in" id="rqc">' +
             '<div class="dacts"><button class="btn o" id="rqrej">Reject</button><button class="btn o" id="rqret">Return for rework</button><button class="btn p" id="rqok">Approve</button></div>';
           $('#rqcl').onclick = function () { dl.close(); };
+          dl.querySelectorAll('.rqatt').forEach(function (ab) {
+            ab.onclick = function () { signedUrl(q.attachments[+ab.dataset.i].path).then(function (u) { window.open(u, '_blank'); }).catch(function (e) { alert(e.message); }); };
+          });
           var decide = function (dec) {
             if (dec !== 'approved' && !$('#rqc').value.trim()) return alert('Enter a comment first.');
             rpc('decide_management_request', { p_id: q.id, p_decision: dec, p_comment: $('#rqc').value || null })
