@@ -216,6 +216,40 @@ async function as(c, uid, role, fn) {
     rec('T13', noJust === 'refused' && zeroAmt === 'refused' && badCat === 'refused' && badAtt === 'refused' && String(goodReq).startsWith('REQ-') && other === 'ok',
       `noJustification=${noJust} zeroAmount=${zeroAmt} badCategory=${badCat} badAttachments=${badAtt} valid=${goodReq} otherType=${other}`);
 
+    // T14 (018): employee numbers are generated in order and cannot be changed
+    const nos = (await c.query(`select employee_no from public.staff order by employee_no`)).rows.map(r => r.employee_no);
+    const editNo = await as(c, A, 'service_role', () => c.query(`update public.staff set employee_no='TRI-EMP-999' where user_id=$1`, [A]));
+    const editSid = await as(c, A, 'service_role', () => c.query(`update public.staff set staff_id=gen_random_uuid() where user_id=$1`, [A]));
+    rec('T14', JSON.stringify(nos) === JSON.stringify(['TRI-EMP-001', 'TRI-EMP-002', 'TRI-EMP-003', 'TRI-EMP-004']) && !editNo.ok && !editSid.ok,
+      `numbers=${nos.join(',')} editEmployeeNo=${!editNo.ok} editStaffId=${!editSid.ok}`);
+
+    // T15 (019): org hierarchy and assignment rules
+    const exec = (await c.query(`insert into public.supervisory_orgs(name) values ('Executive Office') returning id`)).rows[0].id;
+    const ops = (await c.query(`insert into public.supervisory_orgs(name,parent_org_id) values ('Operations',$1) returning id`, [exec])).rows[0].id;
+    const ceo = (await c.query(`insert into public.positions(title,supervisory_org_id,is_approver) values ('CEO',$1,true) returning id`, [exec])).rows[0].id;
+    const bom = (await c.query(`insert into public.positions(title,supervisory_org_id,is_approver) values ('Business Operations Manager',$1,true) returning id`, [ops])).rows[0].id;
+    const sid = async (u) => (await c.query(`select staff_id from public.staff where user_id=$1`, [u])).rows[0].staff_id;
+    const sA = await sid(A), sM = await sid(M);
+    await c.query(`insert into public.position_assignments(position_id,staff_id,kind) values ($1,$2,'substantive')`, [ceo, sA]);
+    const cycle = await as(c, A, 'service_role', () => c.query(`update public.supervisory_orgs set parent_org_id=$1 where id=$2`, [ops, exec]));
+    const ins2 = (sql, params) => c.query(sql, params).then(() => 'ALLOWED', () => 'refused');
+    const dupHolder = await ins2(`insert into public.position_assignments(position_id,staff_id,kind) values ($1,$2,'substantive')`, [ceo, sM]);
+    const actNoEnd = await ins2(`insert into public.position_assignments(position_id,staff_id,kind,authorised_by) values ($1,$2,'acting',$3)`, [bom, sM, sA]);
+    const actLong = await ins2(`insert into public.position_assignments(position_id,staff_id,kind,effective_end,authorised_by) values ($1,$2,'acting',current_date+91,$3)`, [bom, sM, sA]);
+    const actSelf = await ins2(`insert into public.position_assignments(position_id,staff_id,kind,effective_end,authorised_by) values ($1,$2,'acting',current_date+30,$2)`, [bom, sM]);
+    const actOk = await ins2(`insert into public.position_assignments(position_id,staff_id,kind,effective_end,authorised_by) values ($1,$2,'acting',current_date+90,$3)`, [bom, sM, sA]);
+    const viewRows = (await c.query(`select count(*)::int n from public.v_current_staff_org where staff_id=$1`, [sM])).rows[0].n;
+    rec('T15', cycle.ok === false && dupHolder === 'refused' && actNoEnd === 'refused' && actLong === 'refused' && actSelf === 'refused' && actOk === 'ALLOWED' && viewRows === 1,
+      `cycle=${!cycle.ok} secondHolder=${dupHolder} actingNoEnd=${actNoEnd} acting91d=${actLong} selfAuthorised=${actSelf} acting90d=${actOk} viewRows=${viewRows}`);
+
+    // T16 (019): staff can read the chart, requesters cannot write it, anon cannot read it
+    const readPos = await as(c, R, 'authenticated', () => c.query(`select count(*)::int n from public.positions`));
+    const writePos = await as(c, R, 'authenticated', () => c.query(`insert into public.positions(title,supervisory_org_id) values ('Rogue',$1)`, [ops]));
+    const anonPos = await as(c, A, 'anon', () => c.query(`select count(*) from public.positions`));
+    const anonView = await as(c, A, 'anon', () => c.query(`select count(*) from public.v_current_staff_org`));
+    rec('T16', readPos.ok && readPos.r.rows[0].n > 0 && !writePos.ok && !anonPos.ok && !anonView.ok,
+      `staffRead=${readPos.ok ? readPos.r.rows[0].n : 'denied'} requesterWrite=${!writePos.ok} anonPositions=${!anonPos.ok} anonView=${!anonView.ok}`);
+
     const wsa = await c.query(`select grantee from information_schema.routine_privileges where routine_name='write_audit_decision' and grantee in ('anon','authenticated','service_role','PUBLIC')`);
     console.log('write_audit_decision grants:', wsa.rows.length);
   } catch (e) {
