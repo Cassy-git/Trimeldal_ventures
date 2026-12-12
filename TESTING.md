@@ -68,5 +68,5 @@ Applied from empty (`000_baseline.sql`, then `001`-`011`) on an embedded Postgre
 | T4 | 011 | APPROVE/REJECT/PAY/VERIFY write audit rows with `reason` | PASS | Rows written for each action, with the reason |
 | T5 | 011 | `admin_override_expense`: admin only, reason ≥10 chars, | PASS | Non-admin, short reason, within-budget and anon were refused; the admin override wrote one OVERRIDE row |
 | T6 | 011 | Over-budget `decide_project_expense` refused for all roles | PASS | Refused for admin and manager; the expense stayed pending |
-| T7 | 013 | anon cannot read the three reporting views or truncate `audit_log`; authenticated still reads the views | PASS | Verified locally; not yet applied to live |
+| T7 | 013 | anon cannot read the three reporting views or truncate `audit_log`; authenticated still reads the views | PASS | Verified locally; 013 applied to live 2026-12-12 |
 | T8 | 013 | Regression guard: anon holds no privilege on any public table, view or sequence; every view has `security_invoker` | PASS | Verified locally; fails the run if a later migration re-opens anon access |
