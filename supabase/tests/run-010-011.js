@@ -178,6 +178,31 @@ async function as(c, uid, role, fn) {
         and has_function_privilege('anon', p.oid, 'EXECUTE')`)).rows;
     rec('T10', anonFn.length === 0, `anon-executable=${anonFn.map(r => r.proname).join(',') || 'none'}`);
 
+    // T11 (016): return for rework, requester resubmits, comment required, only requester resubmits
+    const rq = (await c.query(`insert into public.management_requests(title,request_type,amount,requested_by,requested_by_user_id) values ('Rework test','other',100,'Requester','${R}') returning id`)).rows[0].id;
+    const noComment = await as(c, A, 'authenticated', () => c.query('select public.decide_management_request($1,$2,$3)', [rq, 'returned', '']));
+    const ret = await as(c, A, 'authenticated', () => c.query('select public.decide_management_request($1,$2,$3)', [rq, 'returned', 'add a quote']));
+    const wrongUser = await as(c, C, 'authenticated', () => c.query('select public.resubmit_management_request($1,$2,$3)', [rq, 'x', 100]));
+    const resub = await as(c, R, 'authenticated', () => c.query('select public.resubmit_management_request($1,$2,$3)', [rq, 'quote attached', 150]));
+    const again = await as(c, R, 'authenticated', () => c.query('select public.resubmit_management_request($1,$2,$3)', [rq, 'x', 150]));
+    const st11 = (await c.query('select status, amount, decided_at from public.management_requests where id=$1', [rq])).rows[0];
+    const act11 = (await c.query(`select action from public.audit_log where record_id=$1 and action in ('RETURN','RESUBMIT')`, [rq])).rows.map(r => r.action).sort().join(',');
+    rec('T11', !noComment.ok && ret.ok && !wrongUser.ok && resub.ok && !again.ok && st11.status === 'submitted' && Number(st11.amount) === 150 && st11.decided_at === null && act11 === 'RESUBMIT,RETURN',
+      `noComment=${!noComment.ok} returned=${ret.ok} wrongUser=${!wrongUser.ok} resubmitted=${resub.ok} again=${!again.ok} status=${st11.status} audit=${act11}${resub.e ? ' err=' + resub.e : ''}${ret.e ? ' err=' + ret.e : ''}`);
+
+    // T12 (016): paid expense is immutable; admin reversal with reason fixes spend and is audited
+    const sp0 = Number((await proj()).actual_spend);
+    const editPaid = await as(c, A, 'service_role', () => c.query(`update public.project_expenses set amount = 1 where id = $1`, [e1]));
+    const delPaid = await as(c, A, 'service_role', () => c.query(`delete from public.project_expenses where id = $1`, [e1]));
+    const revMgr = await as(c, M, 'authenticated', () => c.query('select public.reverse_project_expense($1,$2)', [e1, 'long enough reason here']));
+    const revShort = await as(c, A, 'authenticated', () => c.query('select public.reverse_project_expense($1,$2)', [e1, 'short']));
+    const revOk = await as(c, A, 'authenticated', () => c.query('select public.reverse_project_expense($1,$2)', [e1, 'paid to wrong payee']));
+    const revTwice = await as(c, A, 'authenticated', () => c.query('select public.reverse_project_expense($1,$2)', [e1, 'paid to wrong payee']));
+    const sp1 = Number((await proj()).actual_spend);
+    const rv = (await c.query(`select reason from public.audit_log where action='REVERSE'`)).rows;
+    rec('T12', !editPaid.ok && !delPaid.ok && !revMgr.ok && !revShort.ok && revOk.ok && !revTwice.ok && sp0 - sp1 === 100 && rv.length === 1 && rv[0].reason === 'paid to wrong payee',
+      `editPaid=${!editPaid.ok} deletePaid=${!delPaid.ok} manager=${!revMgr.ok} short=${!revShort.ok} admin=${revOk.ok} twice=${!revTwice.ok} spend ${sp0}->${sp1} audit=${rv.length}${revOk.e ? ' err=' + revOk.e : ''}`);
+
     const wsa = await c.query(`select grantee from information_schema.routine_privileges where routine_name='write_audit_decision' and grantee in ('anon','authenticated','service_role','PUBLIC')`);
     console.log('write_audit_decision grants:', wsa.rows.length);
   } catch (e) {

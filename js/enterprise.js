@@ -483,6 +483,8 @@
       var rows = reqs.map(function (q) {
         var p = projFor(q.id), act = '';
         if (q.status === 'submitted' && canDecide(q)) act += '<button class="btn p sm" data-rd="' + esc(q.id) + '">Decide</button> ';
+        if (q.status === 'returned' && q.requested_by === USER) act += '<button class="btn p sm" data-rs="' + esc(q.id) + '">Resubmit</button> ';
+        if (q.status === 'returned' && q.decision_comment) act += '<span class="mut">' + esc(q.decision_comment) + '</span>';
         if (q.status === 'approved' && !p && canLead) act += '<button class="btn o sm" data-rp="' + esc(q.id) + '">Create Project</button> ';
         if (p) act += '<span class="mut">Project ' + esc(p.id) + '</span>';
         return [esc(q.id), esc(q.title), esc(q.request_type), esc(divName(q.division_id)), zmw(q.amount), esc(q.required_role), statusBadge(q.status), esc(q.requested_by || '—'), act || '—'];
@@ -537,16 +539,31 @@
           dl.innerHTML = '<button class="dclose" id="rqcl">×</button><h2>' + esc(q.id) + ' · ' + esc(q.title) + '</h2>' +
             '<p class="mut">Amount: ZMW ' + zmw(q.amount) + ' · Requested by ' + esc(q.requested_by || '—') + '</p>' +
             (q.description ? '<p>' + esc(q.description) + '</p>' : '') +
-            '<label for="rqc">Decision comment (optional)</label><input class="in" id="rqc">' +
-            '<div class="dacts"><button class="btn o" id="rqrej">Reject</button><button class="btn p" id="rqok">Approve</button></div>';
+            '<label for="rqc">Decision comment (required to reject or return)</label><input class="in" id="rqc">' +
+            '<div class="dacts"><button class="btn o" id="rqrej">Reject</button><button class="btn o" id="rqret">Return for rework</button><button class="btn p" id="rqok">Approve</button></div>';
           $('#rqcl').onclick = function () { dl.close(); };
           var decide = function (dec) {
+            if (dec !== 'approved' && !$('#rqc').value.trim()) return alert('Enter a comment first.');
             rpc('decide_management_request', { p_id: q.id, p_decision: dec, p_comment: $('#rqc').value || null })
               .then(function () { dl.close(); requestsPage(); }).catch(function (e) { alert(e.message); });
           };
           $('#rqok').onclick = function () { decide('approved'); };
           $('#rqrej').onclick = function () { decide('rejected'); };
+          $('#rqret').onclick = function () { decide('returned'); };
           dl.showModal();
+        };
+      });
+
+      m.querySelectorAll('[data-rs]').forEach(function (b) {
+        b.onclick = function () {
+          var q = reqs.filter(function (x) { return x.id === b.dataset.rs; })[0];
+          if (!q) return;
+          var amt = prompt('Amount (ZMW) for the resubmitted request:', q.amount);
+          if (amt === null) return;
+          var desc = prompt('Updated description (leave empty to keep the current one):', q.description || '');
+          if (desc === null) return;
+          rpc('resubmit_management_request', { p_id: q.id, p_description: desc || null, p_amount: +amt })
+            .then(function () { requestsPage(); }).catch(function (e) { alert(e.message); });
         };
       });
 

@@ -152,6 +152,7 @@
       var act = '';
       if (e.status === 'pending' && canManage) act += '<button class="btn p sm pexp" data-id="' + e.id + '" data-d="approved">Approve</button> <button class="btn o sm pexp" data-id="' + e.id + '" data-d="rejected">Reject</button>';
       if (e.status === 'approved' && canPay) act += '<button class="btn p sm ppaid" data-id="' + e.id + '">Mark paid</button>';
+      if (e.status === 'paid' && hasRole(['admin'])) act += '<button class="btn o sm prev" data-id="' + e.id + '">Reverse</button>';
       var refs = esc(e.expense_ref || '—') + (e.payment_ref ? '<br><span class="mut">' + esc(e.payment_ref) + '</span>' : '') +
         (e.request_id ? '<br><span class="mut">Request ' + esc(e.request_id) + '</span>' : '') +
         (e.receipt_path ? '<br><button class="btn o sm prcp" data-path="' + esc(e.receipt_path) + '">View receipt</button>' : '');
@@ -350,6 +351,16 @@
     });
     m.querySelectorAll('.prcp').forEach(function (b) {
       b.onclick = function () { signedUrl(b.dataset.path).then(function (u) { window.open(u, '_blank'); }).catch(fail); };
+    });
+    m.querySelectorAll('.prev').forEach(function (b) {
+      b.onclick = function () {
+        var reason = prompt('Reverse this paid expenditure. Enter the written reason (at least 10 characters):', '');
+        if (reason === null) return;
+        reason = reason.trim();
+        if (reason.length < 10) return alert('A reversal needs a reason of at least 10 characters.');
+        rpc('reverse_project_expense', { p_id: +b.dataset.id, p_reason: reason })
+          .then(function () { projectDetailPage(id); }).catch(fail);
+      };
     });
     m.querySelectorAll('.ppaid').forEach(function (b) {
       b.onclick = function () {
