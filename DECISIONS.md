@@ -63,8 +63,21 @@
 
 Source: `docs/live-schema-supplement-2026-12-12.sql`. Nothing here has been applied to live. `000_baseline.sql` is unchanged: its sequence start values match live, and no migration 001-011 uses the `private` functions or the identity columns it did not need.
 
-1. **Views exposed data to anon (confirmed).** On 2026-12-12 the public anon key got HTTP 200 from `v_loan_summary` and `v_interest_income` (rows present) and `v_shareholder_summary` (empty after the reset), while `public.loans` returned 401. Migration `012_close_anon_views.sql` revokes anon and PUBLIC from the three views and keeps SELECT for authenticated and service_role. Tested locally (T7); **not yet applied to live**. Setting `security_invoker = true` is left open: it would apply table RLS to signed-in roles and change what loan officers see.
+1. **Views exposed data to anon (confirmed; see the incident entry below).** Fixed by migration `013_lock_down_anon.sql`, tested locally (T7, T8), **not yet applied to live**.
 2. **ID formats.** `clients.id` and `loans.id` defaults use `client_seq` and `loan_seq` (`CL-0001`). The triggers use `client_id_seq` and `loan_id_seq` (`CL-2026-1001`) but only when the id is null or blank, so the defaults normally win. Confirm which format is intended.
-3. **`audit_log` TRUNCATE.** anon and authenticated kept TRUNCATE. Not reachable through the REST API. Revoked in migration 012 (tested locally, not yet applied to live).
+3. **`audit_log` TRUNCATE.** anon and authenticated kept TRUNCATE. Not reachable through the REST API. Revoked in migration 013 (tested locally, not yet applied to live).
 4. **`private.is_staff()` ignores `staff.is_active`.** Deactivated staff still pass the policies on `repayments` and `policy`.
+
+
+## INC-001 - Reporting views readable with the anon key (2026-12-12)
+
+**What:** `v_loan_summary`, `v_interest_income` and `v_shareholder_summary` run with their owner's rights and anon held full privileges on them, so the public anon key could read them. Probe on 2026-12-12: HTTP 200 on the loan and interest views (rows present) and the shareholder view (empty after the production reset); `public.loans` returned 401. Row counts only were read, no data.
+
+**Fix:** `013_lock_down_anon.sql` sets `security_invoker` on the views, revokes all anon access to public tables, views and sequences, stops default grants to anon, and revokes TRUNCATE on `audit_log`. No app code reads the views. Tested locally (T7, T8). **Not yet applied to live.**
+
+**Open:**
+- Apply 013 to `trimeldal-loans` as a tracked migration, then re-run the anon probe (expect 401 or no rows).
+- Find out how long it was open and who used it: API gateway logs for anon requests to the three views. Not checked yet; needs dashboard or Management API access.
+- If anyone other than the team's own tests read them, treat it as a disclosure of client personal data and get legal advice on notification duties under Zambia's Data Protection Act 2021 before deciding.
+- Run Supabase security advisors on a schedule; route migrations through a reviewed PR and test on a branch database first.
 

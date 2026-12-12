@@ -148,6 +148,20 @@ async function as(c, uid, role, fn) {
     t7.push(`truncate=${tr.ok ? 'ALLOWED' : 'denied'}`);
     rec('T7', t7.every(x => !x.includes('ALLOWED') && !x.includes('DENIED')), t7.join('; '));
 
+    // T8 (013, regression guard): anon holds no privilege on any public table, view or sequence,
+    // and every view runs with the caller's rights
+    const anonPriv = (await c.query(`
+      select c.relname, c.relkind from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public' and c.relkind in ('r','v','m','p','S')
+        and (has_table_privilege('anon', c.oid, 'select,insert,update,delete,truncate,references,trigger')
+             or (c.relkind = 'S' and has_sequence_privilege('anon', c.oid, 'usage,select,update')))`)).rows;
+    const badViews = (await c.query(`
+      select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public' and c.relkind = 'v'
+        and coalesce((select option_value from pg_options_to_table(c.reloptions) where option_name = 'security_invoker'), 'false') <> 'true'`)).rows;
+    rec('T8', anonPriv.length === 0 && badViews.length === 0,
+      `anon-privileged=${anonPriv.map(r => r.relname).join(',') || 'none'} views-without-security_invoker=${badViews.map(r => r.relname).join(',') || 'none'}`);
+
     const wsa = await c.query(`select grantee from information_schema.routine_privileges where routine_name='write_audit_decision' and grantee in ('anon','authenticated','service_role','PUBLIC')`);
     console.log('write_audit_decision grants:', wsa.rows.length);
   } catch (e) {
