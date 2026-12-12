@@ -81,3 +81,8 @@ Source: `docs/live-schema-supplement-2026-12-12.sql`. Nothing here has been appl
 - If anyone other than the team's own tests read them, treat it as a disclosure of client personal data and get legal advice on notification duties under Zambia's Data Protection Act 2021 before deciding.
 - Run Supabase security advisors on a schedule; route migrations through a reviewed PR and test on a branch database first.
 
+## DEC-003: anon can execute functions in public (2026-12-12)
+
+**Finding:** live default privileges grant EXECUTE on every public function to anon. Static review of the 19 non-trigger functions: all are role-guarded except `project_build_from_template(text, text)` (SECURITY DEFINER, writes `project_stages`, `project_tasks` and `project_documents`, no guard) and `audit_request_ip()` (invoker, reads request headers, PUBLIC execute). A safe anon probe with a non-existent project and template returned 204 for `project_build_from_template` (executable). `write_audit_decision` already refuses anon (401). The impact is limited: it only fills template rows for a project that has no stages. The app never calls it directly; only the `create_project_*` functions do.
+
+**Fix:** `supabase/migrations/015_revoke_anon_execute.sql` revokes EXECUTE on all public functions from anon, removes the default, and removes `project_build_from_template` from PUBLIC and authenticated. Tested locally (T10). **Not applied to live.**

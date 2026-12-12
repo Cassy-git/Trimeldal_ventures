@@ -171,6 +171,13 @@ async function as(c, uid, role, fn) {
     rec('T9', t9b[0].s && t9b[0].a && t9b[1].s && !t9b[1].a && !t9a[0].s && !t9a[0].a && !t9a[1].s,
       `active admin s/a=${t9b[0].s}/${t9b[0].a} active cashier s/a=${t9b[1].s}/${t9b[1].a}; deactivated admin=${t9a[0].s}/${t9a[0].a} cashier=${t9a[1].s}`);
 
+    // T10 (015): anon cannot execute any non-trigger function in public
+    const anonFn = (await c.query(`
+      select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'public' and p.prorettype <> 'trigger'::regtype
+        and has_function_privilege('anon', p.oid, 'EXECUTE')`)).rows;
+    rec('T10', anonFn.length === 0, `anon-executable=${anonFn.map(r => r.proname).join(',') || 'none'}`);
+
     const wsa = await c.query(`select grantee from information_schema.routine_privileges where routine_name='write_audit_decision' and grantee in ('anon','authenticated','service_role','PUBLIC')`);
     console.log('write_audit_decision grants:', wsa.rows.length);
   } catch (e) {
