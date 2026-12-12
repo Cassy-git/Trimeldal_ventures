@@ -29,6 +29,26 @@ jobs:
       - uses: actions/checkout@v4
       - name: Require baseline (DEC-001)
         run: test -f supabase/migrations/000_baseline.sql
+      - name: Shim the Supabase platform pieces the image lacks
+        run: |
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          do $$ begin
+            if not exists (select 1 from pg_roles where rolname='anon') then create role anon nologin; end if;
+            if not exists (select 1 from pg_roles where rolname='authenticated') then create role authenticated nologin; end if;
+            if not exists (select 1 from pg_roles where rolname='service_role') then create role service_role nologin bypassrls; end if;
+          end $$;
+          create schema if not exists auth;
+          create table if not exists auth.users (id uuid primary key, email text);
+          create or replace function auth.uid() returns uuid language sql stable as $f$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $f$;
+          create schema if not exists storage;
+          create table if not exists storage.buckets (id text primary key, name text, public boolean default false);
+          create table if not exists storage.objects (id uuid default gen_random_uuid(), bucket_id text, name text);
+          alter table storage.objects enable row level security;
+          alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+          alter default privileges in schema public grant all on sequences to authenticated, service_role;
+          alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
+          grant usage on schema public, auth to anon, authenticated, service_role;
+          SQL
       - name: Apply 000 to latest on an empty database
         run: |
           for f in $(ls supabase/migrations/*.sql | sort); do
