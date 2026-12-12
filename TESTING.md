@@ -70,4 +70,4 @@ Applied from empty (`000_baseline.sql`, then `001`-`011`) on an embedded Postgre
 | T6 | 011 | Over-budget `decide_project_expense` refused for all roles | PASS | Refused for admin and manager; the expense stayed pending |
 | T7 | 013 | anon cannot read the three reporting views or truncate `audit_log`; authenticated still reads the views | PASS | Verified locally; 013 applied to live 2026-12-12 |
 | T8 | 013 | Regression guard: anon holds no privilege on any public table, view or sequence; every view has `security_invoker` | PASS | Verified locally; fails the run if a later migration re-opens anon access |
-| T9 | 014 | Deactivated staff fail `private.is_staff()` and `private.is_admin()`; active staff still pass | PASS | Verified locally; not yet applied to live |
+| T9 | 014 | Deactivated staff fail `private.is_staff()` and `private.is_admin()`; active staff still pass | PASS | Verified locally; 014 applied to live 2026-12-12 |

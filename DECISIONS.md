@@ -66,7 +66,7 @@ Source: `docs/live-schema-supplement-2026-12-12.sql`. Nothing here has been appl
 1. **Views exposed data to anon (confirmed; see the incident entry below).** Fixed by migration `013_lock_down_anon.sql`, tested locally (T7, T8) and applied to live on 2026-12-12.
 2. **ID formats.** `clients.id` and `loans.id` defaults use `client_seq` and `loan_seq` (`CL-0001`). The triggers use `client_id_seq` and `loan_id_seq` (`CL-2026-1001`) but only when the id is null or blank, so the defaults normally win. Confirm which format is intended.
 3. **`audit_log` TRUNCATE.** anon and authenticated kept TRUNCATE. Not reachable through the REST API. Revoked in migration 013 (applied to live 2026-12-12).
-4. **`private.is_staff()` ignores `staff.is_active`.** Deactivated staff still pass the policies on `repayments` and `policy`. Fixed in migration `014_private_helpers_honour_is_active.sql` (also covers `is_admin()`), tested locally (T9), not yet applied to live.
+4. **`private.is_staff()` ignores `staff.is_active`.** Deactivated staff still pass the policies on `repayments` and `policy`. Fixed in migration `014_private_helpers_honour_is_active.sql` (also covers `is_admin()`), tested locally (T9), applied to live 2026-12-12 (remote version `20261212080400`).
 
 
 ## INC-001 - Reporting views readable with the anon key (2026-12-12)
