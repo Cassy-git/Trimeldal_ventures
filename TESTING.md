@@ -75,9 +75,9 @@ Applied from empty (`000_baseline.sql`, then `001`-`011`) on an embedded Postgre
 | T11 | 016 | Return for rework needs a comment; only the requester resubmits; approver role recomputed; RETURN and RESUBMIT audited | PASS | Verified locally; 016 applied to live 2026-12-12 |
 | T12 | 016 | Paid expenses cannot be edited or deleted; only an admin reverses with a reason (10+ chars); spend recalculated; REVERSE audited | PASS | Verified locally; 016 applied to live 2026-12-12 |
 | T13 | 017 | New request form: non-'other' requests need amount > 0 and a justification (20+ chars); category/priority/attachments constrained | PASS | Verified locally |
-| T14 | 018 | Staff get permanent `staff_id` and sequential `TRI-EMP-NNN` numbers; both are immutable | PASS | Verified locally |
-| T15 | 019 | Supervisory org cycles blocked; one open substantive holder per seat; acting needs end date, max 90 days, not self-authorised | PASS | Verified locally |
-| T16 | 019 | Staff read the org chart; requesters cannot write it; anon cannot read it | PASS | Verified locally |
+| T14 | 018 | Staff get permanent `staff_id` and sequential `TRI-EMP-NNN` numbers; both are immutable | PASS | Verified locally; 018 applied to live 2026-12-12 |
+| T15 | 019 | Supervisory org cycles blocked; one open substantive holder per seat; acting needs end date, max 90 days, not self-authorised | PASS | Verified locally; 019 applied to live 2026-12-12 |
+| T16 | 019 | Staff read the org chart; requesters cannot write it; anon cannot read it | PASS | Verified locally; 019 applied to live 2026-12-12 |
 
 Live deployment 2026-12-12: 010, 011, 013 and 014 are applied to trimeldal-loans. After 011 the anon probe still returned 401 on the views, loans and audit_log. Run the 011 smoke checks (TESTING.md section D, if present) with a signed-in user.
 
