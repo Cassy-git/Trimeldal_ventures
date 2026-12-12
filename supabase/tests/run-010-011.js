@@ -275,6 +275,60 @@ async function as(c, uid, role, fn) {
     const auditActions = (await c.query(`select pg_get_constraintdef(oid) as d from pg_constraint where conname='audit_log_action_check'`)).rows[0].d;
     rec('T20', ruleSeeded && badType === 'refused' && auditActions.includes("'APPOINT'"), `seeded=${ruleSeeded} badType=${badType} appointAudited=${auditActions.includes("'APPOINT'")}`);
 
+    // T21 (023): tier bands, two-step approval, single-person skip and block, acting cap, alternate CEO authority
+    const E = '00000000-0000-0000-0000-00000000000e'; // CEO
+    await c.query(`insert into auth.users(id,email) values ('${E}','e@t')`);
+    await c.query(`insert into public.staff(user_id,full_name,role) values ('${E}','CEO','ceo')`);
+    const band = async (amt) => (await c.query(`select first_role, second_role from public.approval_route('purchase', null, $1)`, [amt])).rows[0];
+    const bands = [await band(5000), await band(5001), await band(25000), await band(25001)];
+    const routeOk = bands[0].first_role === 'manager' && bands[0].second_role === null
+      && bands[1].first_role === 'manager' && bands[1].second_role === 'ceo'
+      && bands[2].first_role === 'manager' && bands[2].second_role === 'ceo'
+      && bands[3].first_role === 'ceo' && bands[3].second_role === null;
+    const mk = async (amount, by) => (await c.query(
+      `insert into public.management_requests(title,request_type,amount,requested_by,requested_by_user_id,justification) values ('T21','purchase',$1,'x',$2,'a long enough justification here') returning id`,
+      [amount, by])).rows[0].id;
+    const reqRow = async (id) => (await c.query('select status, current_step from public.management_requests where id=$1', [id])).rows[0];
+    const acts = async (id) => (await c.query(`select action from public.audit_log where record_id=$1 and action in ('APPROVE','REJECT','RETURN','OVERRIDE')`, [id])).rows.map(r => r.action).sort().join(',');
+    const decide = (u, id) => as(c, u, 'authenticated', () => c.query('select public.decide_management_request($1,$2,$3)', [id, 'approved', 'checked']));
+
+    const r1 = await mk(10000, R);
+    await decide(M, r1);
+    const r1mid = await reqRow(r1);
+    await decide(E, r1);
+    const r1end = await reqRow(r1);
+    const r1acts = await acts(r1);
+
+    const r2 = await mk(10000, R);
+    const r2one = await decide(E, r2);
+    const r2st = await reqRow(r2);
+
+    const r3 = await mk(10000, R);
+    const r3a = await decide(A, r3);
+    const r3b = await decide(A, r3);
+    const r3st = await reqRow(r3);
+
+    const r4 = await mk(30000, R);
+    await c.query(`update public.management_requests set required_role='manager', second_required_role=null where id=$1`, [r4]);
+    const capRes = await decide(M, r4);
+
+    await c.query(`update public.request_approval_rules set designated_user_id=$1 where rule_type='alternate_ceo_authority'`, [M]);
+    const r5 = await mk(30000, E);
+    const r5res = await decide(M, r5);
+    const r5st = await reqRow(r5);
+    const r5acts = await acts(r5);
+    const r6 = await mk(60000, E);
+    const r6res = await decide(M, r6);
+
+    const flowOk = r1mid.status === 'submitted' && r1mid.current_step === 2 && r1end.status === 'approved' && r1acts === 'APPROVE,APPROVE';
+    const singleOk = r2one.ok && r2st.status === 'approved' && r2st.current_step === 1;
+    const twiceOk = r3a.ok && !r3b.ok && /both steps/.test(r3b.e) && r3st.status === 'submitted' && r3st.current_step === 2;
+    const capOk = !capRes.ok && /acting approver/.test(capRes.e);
+    const altOk = r5res.ok && r5st.status === 'approved' && r5acts.includes('OVERRIDE');
+    const altLimitOk = !r6res.ok;
+    rec('T21', routeOk && flowOk && singleOk && twiceOk && capOk && altOk && altLimitOk,
+      `bands=${bands.map(b => `${b.first_role}/${b.second_role}`).join(' ')} flow=${flowOk} singlePerson=${singleOk} sameTwice=${twiceOk} acting30k=${capOk} alternate30k=${altOk} alternate60k=${altLimitOk}`);
+
     // T19 (021): signed-in users can only read the org chart view
     const vg = (await c.query(`select privilege_type from information_schema.role_table_grants where table_name='v_org_chart' and grantee='authenticated'`)).rows.map(r => r.privilege_type);
     rec('T19', vg.length === 1 && vg[0] === 'SELECT', `authenticatedGrants=${vg.join(',')}`);
