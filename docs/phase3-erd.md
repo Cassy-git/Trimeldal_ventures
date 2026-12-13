@@ -1,6 +1,6 @@
 # Enterprise database ERD (Phase 3)
 
-Generated from the catalog after applying all 34 migrations in `supabase/migrations` (000–037) on an empty embedded PostgreSQL.
+Generated from the catalog after applying all 35 migrations in `supabase/migrations` (000–037) on an empty embedded PostgreSQL.
 Regenerate with `node supabase/tests/generate-erd.js`. Do not edit by hand.
 
 Tables: 46. Foreign keys: 48.
@@ -345,6 +345,12 @@ erDiagram
     timestamp_with_time_zone reversed_at
     text reversed_by
     text reversal_reason
+    uuid reversal_requested_by_user_id
+    text reversal_requested_by
+    timestamp_with_time_zone reversal_requested_at
+    text reversal_request_reason
+    uuid reversal_approved_by_user_id
+    timestamp_with_time_zone reversal_approved_at
   }
   project_notifications {
     bigint id PK

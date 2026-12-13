@@ -72,6 +72,14 @@ Proposed behaviour (for approval):
 
 Open decision for management: confirm that no current workflow relies on disbursing `submitted`, `assessed` or `draft` loans. This has not been checked against the application screens. Until it is, narrowing the list is a behaviour change.
 
+### Phase 4 financial authority corrections (migration 039)
+
+- **FA1 Loan approval requires an approval position.** `approve_loan` checks `private.can_decide_step('manager')`. A direct `approved` update needs the `approve_loan` token. Admin status alone grants no approval authority.
+- **FA2 Execution is separated from approval.** `disburse_loan` and `mark_project_expense_paid` allow `manager` and `cashier` only. Admin is removed from both. The approver, originator and requester remain refused.
+- **FA3 Paid-expense reversal is two-step and independent.** `request_expense_reversal` is followed by `approve_expense_reversal`. The approver must differ from the reversal requester, the expense requester and the expense approver. `reverse_project_expense` refuses every caller.
+- Rollback of 039 restores the 036 bodies. It is guarded by `tvl.confirm_rollback_data_loss` when reversal records or `REVERSAL_REQUEST` audit rows exist.
+- Test result: `run-031-035-rollback-g03.js` 54 PASS, 0 FAIL, including refusal tests for admin approval, admin disbursement and direct approval. `run-010-011.js` 43 of 43 PASS (T12 covers the two-step reversal).
+
 ## 4. Schema limitation: approver-not-disburser
 
 The rule "the approver of a loan must not disburse it" could not be enforced with the original schema:
@@ -90,7 +98,7 @@ Unresolved blocker: the division mapping (D-11 / G-06) is pending, so division-s
 
 ## 5. Tests
 
-Harness: `supabase/tests/run-031-035-rollback-g03.js` (embedded PostgreSQL, not Supabase). Current result: 45 PASS, 0 FAIL. The four original failures are now PASS. The assertions were not changed to achieve this; the setup of L1/L2 changed (loans are created as draft and approved by an authorised user, because approval now records the approver from `auth.uid()`).
+Harness: `supabase/tests/run-031-035-rollback-g03.js` (embedded PostgreSQL, not Supabase). Current result: 54 PASS, 0 FAIL (includes migration 039 controls and rollback/reapply through 039). The four original failures are now PASS. The assertions were not changed to achieve this; the setup of L1/L2 changed (loans are created as submitted and approved by an authorised user, because approval now records the approver from `auth.uid()`).
 
 | Check | Status | Notes |
 |---|---|---|

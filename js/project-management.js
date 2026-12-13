@@ -82,7 +82,9 @@
     var isAdmin = hasRole(['admin']);
     var canEdit = hasRole(['admin', 'manager', 'loan_officer']);
     var canStaff = hasRole(STAFF);
-    var canPay = hasRole(['admin', 'manager', 'cashier']);
+    var canPay = hasRole(['manager', 'cashier']);
+    var canRequestReversal = hasRole(['manager', 'cashier']);
+    var canApproveReversal = hasRole(['manager']);
     var committed = sumOf(d.exp.filter(function (x) { return x.status === 'approved' || x.status === 'paid'; }));
     var paid = sumOf(d.exp.filter(function (x) { return x.status === 'paid'; }));
     var budget = Number(p.budget) || 0;
@@ -152,7 +154,8 @@
       var act = '';
       if (e.status === 'pending' && canManage) act += '<button class="btn p sm pexp" data-id="' + e.id + '" data-d="approved">Approve</button> <button class="btn o sm pexp" data-id="' + e.id + '" data-d="rejected">Reject</button>';
       if (e.status === 'approved' && canPay) act += '<button class="btn p sm ppaid" data-id="' + e.id + '">Mark paid</button>';
-      if (e.status === 'paid' && hasRole(['admin'])) act += '<button class="btn o sm prev" data-id="' + e.id + '">Reverse</button>';
+      if (e.status === 'paid' && !e.reversal_requested_at && canRequestReversal) act += '<button class="btn o sm prev" data-id="' + e.id + '">Request reversal</button>';
+      if (e.status === 'paid' && e.reversal_requested_at && canApproveReversal) act += '<button class="btn p sm prevok" data-id="' + e.id + '">Approve reversal</button>';
       var refs = esc(e.expense_ref || '—') + (e.payment_ref ? '<br><span class="mut">' + esc(e.payment_ref) + '</span>' : '') +
         (e.request_id ? '<br><span class="mut">Request ' + esc(e.request_id) + '</span>' : '') +
         (e.receipt_path ? '<br><button class="btn o sm prcp" data-path="' + esc(e.receipt_path) + '">View receipt</button>' : '');
@@ -358,7 +361,14 @@
         if (reason === null) return;
         reason = reason.trim();
         if (reason.length < 10) return alert('A reversal needs a reason of at least 10 characters.');
-        rpc('reverse_project_expense', { p_id: +b.dataset.id, p_reason: reason })
+        rpc('request_expense_reversal', { p_id: +b.dataset.id, p_reason: reason })
+          .then(function () { projectDetailPage(id); }).catch(fail);
+      };
+    });
+    m.querySelectorAll('.prevok').forEach(function (b) {
+      b.onclick = function () {
+        if (!confirm('Approve the reversal of this paid expenditure? It will stop counting towards project spend.')) return;
+        rpc('approve_expense_reversal', { p_id: +b.dataset.id })
           .then(function () { projectDetailPage(id); }).catch(fail);
       };
     });

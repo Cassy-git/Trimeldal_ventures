@@ -3,7 +3,7 @@
 Date: 2026-12-13
 Status: **DEVELOPMENT STAGE – PHASE 2 CLOSED, PHASE 3 CLOSED (VERIFIED ITEMS; DEFERRED ITEMS RECORDED), PHASE 4 IN PROGRESS – NOT FOR PRODUCTION**
 
-Migrations 031–037 are implemented on the `org-stage-3` development branch and tested in the embedded PostgreSQL suite (local PostgreSQL 19 only; no hosted Supabase). Current results: `run-031-035-rollback-g03.js` 46 PASS, 0 FAIL; `run-010-011.js` 43 PASS, exit 0; `run-037-delegations.js` 30 PASS, 0 FAIL; `run-integrity.js` 19 PASS, 0 FAIL.
+Migrations 031–039 are implemented on the `org-stage-3` development branch and tested in the embedded PostgreSQL suite (local PostgreSQL 19 only; no hosted Supabase). Current results: `run-031-035-rollback-g03.js` 54 PASS, 0 FAIL; `run-010-011.js` 43 PASS, exit 0; `run-038-identity.js` 13 PASS, 0 FAIL; `run-037-delegations.js` 30 PASS, 0 FAIL; `run-integrity.js` 19 PASS, 0 FAIL.
 
 Phase 3 deferred (not completed): division-scoped RLS isolation (requires a management decision on the no-seat policy and D-11 position-to-division mapping); staging deployment (blocked by D-12); hosted Supabase verification of RLS, grants and default privileges. Verified in Phase 3: loans without a recorded approver are refused by `disburse_loan` (tests L1-null and RB36-6); missing position division grants no access because no division-based grant exists yet. The earlier "43 PASS at `48597d3`" figure was verified against Git history in a temporary worktree (43 PASS, 0 FAIL) and is superseded by the current run. Migration 030 is in `supabase/migrations/superseded/` and is not applied.
 
@@ -564,21 +564,22 @@ Implemented:
 - Rollback round trip: a terminated leaver stays `terminated` after reapply. The 038 backfill maps inactive staff to `terminated` when a `TERMINATE` audit row exists, otherwise `suspended`.
 - Sign-in shows distinct suspended and terminated messages (`index.html`).
 
-Financial authority review (Phase 4 Step 1 finalisation):
-- `disburse_loan`, `mark_project_expense_paid` and `reverse_project_expense` keep Admin in their role lists. Admin cannot approve its own requests, and requester, approver and originator separation is enforced in each function. Admin therefore cannot bypass business approval. Whether Admin keeps payment, disbursement and reversal roles is a management decision.
-- Loan approval (status `approved`) is still open through RLS to Admin, Manager and Loan Officer roles. The G-03 fixtures depend on this. Gating it on approver positions is a management decision.
+Financial authority (migration `039_financial_authority.sql`, rollback `supabase/rollback/039_rollback_financial_authority.sql`):
+- FA1 Loan approval: `approve_loan(p_loan_id)` requires an active holder of the `manager` approval position. The originator is refused. A direct update to `approved` is refused unless the server-issued `approve_loan` write token is valid. Admin status alone grants no approval authority.
+- FA2 Execution separated from approval: `disburse_loan` and `mark_project_expense_paid` allow roles `manager` and `cashier` only. Admin is removed. The approver, the originator and the expense requester are refused. A null approver or requester is refused (fail closed).
+- FA3 Two-step paid-expense reversal: `request_expense_reversal` (manager or cashier, reason of at least 10 characters) and `approve_expense_reversal` (manager seat holder). The approver must differ from the requester of the reversal, the requester of the expense and the approver of the expense. `reverse_project_expense` now refuses every caller. Audit action `REVERSAL_REQUEST` is added to the `audit_log` action check.
+- Open for management: whether `manager` should keep execution rights, or a dedicated cashier role should be enforced; whether the Disburse button should remain hidden from Admin (the UI now does this).
 
 Phase 5 requirement (documented, not yet implemented):
 - Delegated approval (037 `approvals.delegate`) is not wired into `private.can_decide_step`. Until Phase 5 implements it, unsupported delegated approvals fail closed.
 
 Evidence:
-- `run-038-identity.js`: I1–I14 (I12 admin delegation refusal, I13 acting cap on expense approval and override, I14 rollback and reapply with terminated leaver preserved).
+- `run-038-identity.js`: 13 PASS, 0 FAIL (I1–I10, I12–I14; there is no test I11 in the file, so the numbering has a gap). I12 admin delegation refusal, I13 acting cap on expense approval and override, I14 rollback and reapply with terminated leaver preserved.
 - `run-010-011.js`: 43 of 43 PASS (T1–T21 updated for position-based approval).
 - `run-031-035-rollback-g03.js`, `run-037-delegations.js`, `run-integrity.js`: exit 0.
 
 Known limitations and open items:
-- Admin roles on payment, disbursement and reversal are unchanged pending management confirmation.
-- Loan-approval gating on positions is pending management confirmation.
+- Execution roles (manager, cashier) for payment and disbursement, and the two-step reversal, are implemented in 039 and await management confirmation.
 - Delegated approval (037) is not yet wired into `can_decide_step`; Phase 5.
 - MFA and server-side session expiry depend on Supabase configuration and are not testable locally.
 - Hosted Supabase unverified; staging blocked by D-12. Division scoping awaits D-11.

@@ -738,7 +738,7 @@ function renderLoansTab(m,d,c,s){
   if(hasRole(['admin','manager','loan_officer'])&&(l.status==='submitted'||l.status==='draft'))acts.push('<button class="btn o sm" id="ba">Assess</button>');
   var canApprove=hasRole(['admin'])||(hasRole(['manager'])&&Number(l.principal)<=Number(d.cfg.manager_approval_limit))||(hasRole(['loan_officer'])&&Number(l.principal)<=Number(d.cfg.officer_approval_limit));
   if(canApprove&&(l.status==='submitted'||l.status==='assessed'))acts.push('<button class="btn p sm" id="bap">Approve</button><button class="btn o sm" id="brj">Reject</button>');
-  if(hasRole(['admin','manager','cashier'])&&['approved','submitted','assessed'].indexOf(l.status)>-1)acts.push('<button class="btn p sm" id="bdb">Disburse</button>');
+  if(hasRole(['manager','cashier'])&&l.status==='approved')acts.push('<button class="btn p sm" id="bdb">Disburse</button>');
   if(hasRole(['admin','manager'])&&x.over)acts.push('<button class="btn o sm" id="bpn">Apply penalty ('+d.cfg.penalty_rate+'%)</button>');
   if(hasRole(['admin','manager','loan_officer'])&&x.active)acts.push('<button class="btn o sm" id="brs">Restructure</button>');
   acts.push('<button class="btn o sm" id="bpr">Print contract</button>');
@@ -750,7 +750,7 @@ function renderLoansTab(m,d,c,s){
    .then(function(){dl.close();finance('loans')}).catch(function(e){$('#lmmsg').textContent=e.message});
   };
   if($('#bap'))$('#bap').onclick=function(){
-   api('loans','?id=eq.'+encodeURIComponent(id),{method:'PATCH',headers:{'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify({status:'approved',approved_by:USER,approved_at:new Date().toISOString()})})
+   rpc('approve_loan',{p_loan_id:id})
    .then(function(){dl.close();finance('loans')}).catch(function(e){$('#lmmsg').textContent=e.message});
   };
   if($('#brj'))$('#brj').onclick=function(){

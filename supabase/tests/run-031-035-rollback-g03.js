@@ -20,6 +20,7 @@ const A = '00000000-0000-0000-0000-00000000000a'; // admin
 const M = '00000000-0000-0000-0000-00000000000b'; // manager
 const C = '00000000-0000-0000-0000-00000000000c'; // cashier
 const R = '00000000-0000-0000-0000-00000000000d'; // loan officer (requester / originator)
+const F = '00000000-0000-0000-0000-00000000000f'; // second approver (manager with an approval seat)
 
 const shim = `
 create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
@@ -76,8 +77,15 @@ async function applyMigrations(c, files) {
 }
 
 async function seed(c) {
-  await c.query(`insert into auth.users(id,email) values ('${A}','a@t'),('${M}','b@t'),('${C}','c@t'),('${R}','d@t')`);
-  await c.query(`insert into public.staff(user_id,full_name,role) values ('${A}','Admin','admin'),('${M}','Manager','manager'),('${C}','Cashier','cashier'),('${R}','Requester','loan_officer')`);
+  await c.query(`insert into auth.users(id,email) values ('${A}','a@t'),('${M}','b@t'),('${C}','c@t'),('${R}','d@t'),('${F}','f@t')`);
+  await c.query(`insert into public.staff(user_id,full_name,role) values ('${A}','Admin','admin'),('${M}','Manager','manager'),('${C}','Cashier','cashier'),('${R}','Requester','loan_officer'),('${F}','Second Manager','manager')`);
+  // Approval authority comes from positions (028/038): M and F hold approver seats; Admin holds none.
+  const org = (await c.query(`insert into public.supervisory_orgs(name) values ('Executive Office') returning id`)).rows[0].id;
+  for (const [title, uid] of [['Approver One', M], ['Approver Two', F]]) {
+    const pid = (await c.query(`insert into public.positions(title,supervisory_org_id,is_approver) values ($1,$2,true) returning id`, [title, org])).rows[0].id;
+    const sid = (await c.query('select staff_id from public.staff where user_id=$1', [uid])).rows[0].staff_id;
+    await c.query(`insert into public.position_assignments(position_id,staff_id,kind) values ($1,$2,'substantive')`, [pid, sid]);
+  }
   await c.query(`insert into public.divisions(id,name) values ('DIV1','Div 1') on conflict do nothing`);
   await c.query(`insert into public.projects(id,name,division_id,owner_name,budget) values ('P1','Proj','DIV1','Owner',1000)`);
 }
@@ -127,19 +135,19 @@ async function phaseA() {
     const loan = async (id, createdBy, status) => c.query(
       `insert into public.loans(id,client_id,principal,weeks,status,created_by) values ($1,'CL-G1',1000,4,$2,$3)`, [id, status, createdBy]);
 
-    // Setup change (migration 036): loans are created as draft and approved through an authorised
-    // user, because the approver is now recorded from auth.uid() and cannot be set on insert.
+    // Approval goes through approve_loan (039): only an approval-seat holder who is not the originator.
+    // Admin holds no seat, so admin approval is refused. Loans start as 'submitted' (the only states approve_loan accepts).
     const approve = async (uid, id) => {
-      const s = await as(c, uid, 'authenticated', () => c.query(`update public.loans set status='approved' where id=$1`, [id]));
+      const s = await as(c, uid, 'authenticated', () => c.query(`select public.approve_loan($1)`, [id]));
       if (!s.ok) throw new Error(`setup: approval of ${id} failed: ${s.e}`);
     };
 
-    await loan('TL-L1', M, 'draft');
-    await approve(A, 'TL-L1');
+    await loan('TL-L1', M, 'submitted');
+    await approve(F, 'TL-L1');
     const l1 = await as(c, M, 'authenticated', () => c.query(`select public.disburse_loan('TL-L1')`));
     rec('L1', !l1.ok, `originator disburses own approved loan must be refused; result=${l1.ok ? 'allowed' : l1.e}${l1.ok ? ' GAP: no originator check' : ''}`);
 
-    await loan('TL-L2', R, 'draft');
+    await loan('TL-L2', R, 'submitted');
     await approve(M, 'TL-L2');
     const l2 = await as(c, C, 'authenticated', () => c.query(`select public.disburse_loan('TL-L2')`));
     rec('L2', l2.ok, `independent cashier disburses approved loan must be allowed; result=${l2.ok ? 'allowed' : l2.e}`);
@@ -149,24 +157,43 @@ async function phaseA() {
     rec('L3', !l3.ok, `disbursing a non-approved loan must be refused; result=${l3.ok ? 'allowed' : l3.e}${l3.ok ? ' GAP: disburse_loan accepts submitted/assessed/draft' : ''}`);
 
     // Remediation tests (migration 036). Each refusal is expected; each positive case must succeed.
-    await loan('TL-AP', R, 'draft');
-    await approve(A, 'TL-AP');
+    await loan('TL-AP', R, 'submitted');
+    await approve(M, 'TL-AP');
     const ap = await scalar(c, `select approved_by_user_id::text as v from public.loans where id='TL-AP'`);
-    rec('AP-1', ap.v === A, `approver recorded from auth.uid() (${ap.v === A ? 'admin id' : 'got ' + ap.v})`);
+    rec('AP-1', ap.v === M, `approver recorded from auth.uid() (${ap.v === M ? 'approver id' : 'got ' + ap.v})`);
 
-    const ad = await as(c, A, 'authenticated', () => c.query(`select public.disburse_loan('TL-AP')`));
+    const ad = await as(c, M, 'authenticated', () => c.query(`select public.disburse_loan('TL-AP')`));
     rec('AD-1', !ad.ok, `approver disburses own approved loan must be refused; result=${ad.ok ? 'allowed' : ad.e}`);
 
-    await loan('TL-SA', M, 'draft');
-    const sa = await as(c, M, 'authenticated', () => c.query(`update public.loans set status='approved' where id='TL-SA'`));
-    rec('SA-1', !sa.ok, `originator approves own loan must be refused; result=${sa.ok ? 'allowed' : sa.e}`);
+    await loan('TL-SA', M, 'submitted');
+    const sa = await as(c, M, 'authenticated', () => c.query(`select public.approve_loan('TL-SA')`));
+    rec('SA-1', !sa.ok, `originator approves own loan via approve_loan must be refused; result=${sa.ok ? 'allowed' : sa.e}`);
+    const sa2 = await as(c, M, 'authenticated', () => c.query(`update public.loans set status='approved' where id='TL-SA'`));
+    rec('SA-2', !sa2.ok, `originator direct UPDATE to approved must be refused; result=${sa2.ok ? 'allowed' : sa2.e}`);
 
-    await loan('TL-DA', R, 'draft');
-    await approve(M, 'TL-DA');
+    await loan('TL-AR', R, 'submitted');
+    const ar = await as(c, C, 'authenticated', () => c.query(`select public.approve_loan('TL-AR')`));
+    rec('AR-1', !ar.ok, `cashier with no approval seat cannot approve via approve_loan; result=${ar.ok ? 'allowed' : ar.e}`);
+
+    await loan('TL-AA', R, 'submitted');
+    const aa = await as(c, A, 'authenticated', () => c.query(`select public.approve_loan('TL-AA')`));
+    rec('AA-1', !aa.ok, `admin status alone cannot approve a loan; result=${aa.ok ? 'allowed' : aa.e}`);
+
+    await loan('TL-DP', R, 'submitted');
+    const dp = await as(c, M, 'authenticated', () => c.query(`update public.loans set status='approved' where id='TL-DP'`));
+    rec('DP-1', !dp.ok, `direct PATCH-style approval by a seat holder must be refused (approval only via RPC); result=${dp.ok ? 'allowed' : dp.e}`);
+
+    await loan('TL-ADM', R, 'submitted');
+    await approve(F, 'TL-ADM');
+    const adm = await as(c, A, 'authenticated', () => c.query(`select public.disburse_loan('TL-ADM')`));
+    rec('AD-DIS', !adm.ok, `admin cannot disburse an approved loan; result=${adm.ok ? 'allowed' : adm.e}`);
+
+    await loan('TL-DA', R, 'submitted');
+    await approve(F, 'TL-DA');
     const da = await as(c, C, 'authenticated', () => c.query(`update public.loans set status='active' where id='TL-DA'`));
     rec('DA-1', !da.ok, `direct UPDATE to active must be refused; result=${da.ok ? 'allowed' : da.e}`);
 
-    await loan('TL-LN', null, 'draft');
+    await loan('TL-LN', null, 'submitted');
     await approve(M, 'TL-LN');
     const ln = await as(c, C, 'authenticated', () => c.query(`select public.disburse_loan('TL-LN')`));
     rec('L1-null', !ln.ok, `loan with no originator id must be refused (fail closed); result=${ln.ok ? 'allowed' : ln.e}`);
@@ -197,7 +224,7 @@ async function phaseA() {
 
     // Forged-marker bypasses (036): a client-set app.* setting must not authorise a guarded write.
     // Each readback uses coalesce so a missing row cannot pass silently.
-    await loan('TL-P1', R, 'draft');
+    await loan('TL-P1', R, 'submitted');
     await approve(M, 'TL-P1');
     const p1 = await as(c, M, 'authenticated', async () => {
       await c.query(`select set_config('app.loan_writer','forged',true)`);
@@ -206,7 +233,7 @@ async function phaseA() {
     });
     rec('P1', !p1.ok || p1.r === 'approved', `forged app.loan_writer cannot activate a loan; ${p1.ok ? 'status=' + p1.r : p1.e}`);
 
-    await loan('TL-P7', R, 'draft');
+    await loan('TL-P7', R, 'submitted');
     await approve(M, 'TL-P7');
     const p7 = await as(c, C, 'authenticated', async () => {
       await c.query(`select set_config('app.loan_writer','forged',true)`);
@@ -223,7 +250,7 @@ async function phaseA() {
     rec('P6', !p6.ok || (p6.r !== '777' && p6.r !== 'none'), `forged app.spend_writer cannot overwrite actual_spend; ${p6.ok ? 'actual_spend=' + p6.r : p6.e}`);
 
     // created_by is immutable after insert (CB): an approved loan cannot be re-attributed.
-    await loan('TL-CB', R, 'draft');
+    await loan('TL-CB', R, 'submitted');
     await approve(M, 'TL-CB');
     const cb = await as(c, C, 'authenticated', async () => {
       await c.query(`update public.loans set created_by=$1 where id='TL-CB'`, [C]);
@@ -260,7 +287,8 @@ async function phaseB() {
 
     // 037 depends on 031 objects (permission_catalog, has_permission), so it must roll back first.
     // 035, 034, 033 have no data guard; 032 must refuse without confirmation.
-    for (const f of ['037_rollback_delegations_of_authority.sql', '036_rollback_g03_remediation.sql',  '035_rollback_permission_grant_hardening.sql', '034_rollback_project_write_guards.sql', '033_rollback_position_division.sql']) {
+    // 039 sits on 036 (approval RPC, reversal columns) and must roll back first.
+    for (const f of ['039_rollback_financial_authority.sql', '037_rollback_delegations_of_authority.sql', '036_rollback_g03_remediation.sql',  '035_rollback_permission_grant_hardening.sql', '034_rollback_project_write_guards.sql', '033_rollback_position_division.sql']) {
       const r = await runRollback(c, f, false);
       rec(`RB-${f.slice(0, 3)}`, r.ok, r.ok ? 'applied' : r.e);
     }
@@ -328,9 +356,13 @@ async function phaseC() {
     await applyMigrations(c, migrationFiles('000'));
     await seed(c);
     await c.query(`insert into public.clients(id,name,phone) values ('CL-RB','Client','0970000001')`);
-    await c.query(`insert into public.loans(id,client_id,principal,weeks,status,created_by) values ('TL-RB','CL-RB',1000,4,'draft',$1)`, [R]);
-    const ap = await as(c, A, 'authenticated', () => c.query(`update public.loans set status='approved' where id='TL-RB'`));
+    await c.query(`insert into public.loans(id,client_id,principal,weeks,status,created_by) values ('TL-RB','CL-RB',1000,4,'submitted',$1)`, [R]);
+    const ap = await as(c, M, 'authenticated', () => c.query(`select public.approve_loan('TL-RB')`));
     rec('RB36-0', ap.ok, `approval recorded before rollback ${ap.ok ? '' : ap.e}`);
+
+    // 039 sits on top of 036 (approval RPC, reversal columns), so it rolls back first.
+    const rb39 = await runRollback(c, '039_rollback_financial_authority.sql', false);
+    rec('RB36-039', rb39.ok, rb39.ok ? '039 rolled back before 036' : rb39.e);
 
     const refused = await runRollback(c, '036_rollback_g03_remediation.sql', false);
     rec('RB36-1', !refused.ok, `036 rollback refuses without confirmation when approvals exist; ${refused.ok ? 'WRONG: it ran' : refused.e}`);
@@ -345,6 +377,9 @@ async function phaseC() {
 
     const reapply = await c.query(fs.readFileSync(path.join(migDir, '036_g03_remediation.sql'), 'utf8')).then(() => null, e => e.message);
     rec('RB36-5', reapply === null, reapply === null ? 'reapply 036 succeeded' : `reapply failed: ${reapply}`);
+
+    const reapply39 = await c.query(fs.readFileSync(path.join(migDir, '039_financial_authority.sql'), 'utf8')).then(() => null, e => e.message);
+    rec('RB36-7', reapply39 === null, reapply39 === null ? 'reapply 039 succeeded' : `reapply 039 failed: ${reapply39}`);
 
     // The approval recorded before rollback was not preserved (column dropped), so the loan has no approver id.
     // After reapply it must stay fail-closed: disbursement refused, never silently allowed.

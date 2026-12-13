@@ -16,6 +16,8 @@ const M = '00000000-0000-0000-0000-00000000000b'; // manager
 const C = '00000000-0000-0000-0000-00000000000c'; // cashier
 const R = '00000000-0000-0000-0000-00000000000d'; // requester (loan_officer)
 const P = '00000000-0000-0000-0000-0000000000f0'; // approver-position holder (no admin/manager role)
+const RF = '00000000-0000-0000-0000-0000000000f1'; // manager with its own approval seat (reversal requester, 039)
+const RG = '00000000-0000-0000-0000-0000000000f2'; // manager with its own approval seat (independent reversal approver, 039)
 
 const shim = `
 create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
@@ -78,6 +80,13 @@ async function as(c, uid, role, fn) {
     const finOrg = (await c.query(`insert into public.supervisory_orgs(name) values ('Early Finance Org') returning id`)).rows[0].id;
     const finPos = (await c.query(`insert into public.positions(title,supervisory_org_id,is_approver) values ('Finance Approver',$1,true) returning id`, [finOrg])).rows[0].id;
     await c.query(`insert into public.position_assignments(position_id,staff_id,kind) values ($1,(select staff_id from public.staff where user_id=$2),'substantive')`, [finPos, P]);
+    // Two more seat holders for the reversal checks (039): each on its own position.
+    await c.query(`insert into auth.users(id,email) values ('${RF}','f1@t'),('${RG}','f2@t')`);
+    await c.query(`insert into public.staff(user_id,full_name,role) values ('${RF}','Reversal Requester','manager'),('${RG}','Reversal Approver','manager')`);
+    for (const [title, uid] of [['Reversal Requester Seat', RF], ['Reversal Approver Seat', RG]]) {
+      const rp = (await c.query(`insert into public.positions(title,supervisory_org_id,is_approver) values ($1,$2,true) returning id`, [title, finOrg])).rows[0].id;
+      await c.query(`insert into public.position_assignments(position_id,staff_id,kind) values ($1,(select staff_id from public.staff where user_id=$2),'substantive')`, [rp, uid]);
+    }
     await c.query(`insert into public.divisions(id,name) values ('DIV1','Div 1') on conflict do nothing`);
     const pid = (await c.query(`insert into public.projects(id,name,division_id,owner_name,budget) values ('P1','Proj','DIV1','Owner',1000) returning id`)).rows[0].id;
     let pidGlobal; const exp = async (amount) => (await c.query(
@@ -198,18 +207,29 @@ async function as(c, uid, role, fn) {
     rec('T11', !noComment.ok && ret.ok && !wrongUser.ok && resub.ok && !again.ok && st11.status === 'submitted' && Number(st11.amount) === 150 && st11.decided_at === null && act11 === 'RESUBMIT,RETURN',
       `noComment=${!noComment.ok} returned=${ret.ok} wrongUser=${!wrongUser.ok} resubmitted=${resub.ok} again=${!again.ok} status=${st11.status} audit=${act11}${resub.e ? ' err=' + resub.e : ''}${ret.e ? ' err=' + ret.e : ''}`);
 
-    // T12 (016): paid expense is immutable; admin reversal with reason fixes spend and is audited
+    // T12 (016, 039): paid expense is immutable. Reversal is two-step: a manager or cashier requests it, and a
+    // different manager-seat holder approves it. Direct reversal is refused for every caller, admin included.
     const sp0 = Number((await proj()).actual_spend);
     const editPaid = await as(c, A, 'service_role', () => c.query(`update public.project_expenses set amount = 1 where id = $1`, [e1]));
     const delPaid = await as(c, A, 'service_role', () => c.query(`delete from public.project_expenses where id = $1`, [e1]));
-    const revMgr = await as(c, M, 'authenticated', () => c.query('select public.reverse_project_expense($1,$2)', [e1, 'long enough reason here']));
-    const revShort = await as(c, A, 'authenticated', () => c.query('select public.reverse_project_expense($1,$2)', [e1, 'short']));
-    const revOk = await as(c, A, 'authenticated', () => c.query('select public.reverse_project_expense($1,$2)', [e1, 'paid to wrong payee']));
-    const revTwice = await as(c, A, 'authenticated', () => c.query('select public.reverse_project_expense($1,$2)', [e1, 'paid to wrong payee']));
+    const revDirectA = await as(c, A, 'authenticated', () => c.query('select public.reverse_project_expense($1,$2)', [e1, 'long enough reason here']));
+    const revDirectM = await as(c, M, 'authenticated', () => c.query('select public.reverse_project_expense($1,$2)', [e1, 'long enough reason here']));
+    const reqAdmin = await as(c, A, 'authenticated', () => c.query('select public.request_expense_reversal($1,$2)', [e1, 'paid to wrong payee']));
+    const reqShort = await as(c, C, 'authenticated', () => c.query('select public.request_expense_reversal($1,$2)', [e1, 'short']));
+    const reqOk = await as(c, RF, 'authenticated', () => c.query('select public.request_expense_reversal($1,$2)', [e1, 'paid to wrong payee']));
+    const selfApprove = await as(c, RF, 'authenticated', () => c.query('select public.approve_expense_reversal($1)', [e1]));
+    const expApprover = await as(c, P, 'authenticated', () => c.query('select public.approve_expense_reversal($1)', [e1]));
+    const noSeat = await as(c, C, 'authenticated', () => c.query('select public.approve_expense_reversal($1)', [e1]));
+    const reqTwice = await as(c, C, 'authenticated', () => c.query('select public.request_expense_reversal($1,$2)', [e1, 'paid to wrong payee']));
+    const revOk = await as(c, RG, 'authenticated', () => c.query('select public.approve_expense_reversal($1)', [e1]));
+    const revAgain = await as(c, RG, 'authenticated', () => c.query('select public.approve_expense_reversal($1)', [e1]));
     const sp1 = Number((await proj()).actual_spend);
     const rv = (await c.query(`select reason from public.audit_log where action='REVERSE'`)).rows;
-    rec('T12', !editPaid.ok && !delPaid.ok && !revMgr.ok && !revShort.ok && revOk.ok && !revTwice.ok && sp0 - sp1 === 100 && rv.length === 1 && rv[0].reason === 'paid to wrong payee',
-      `editPaid=${!editPaid.ok} deletePaid=${!delPaid.ok} manager=${!revMgr.ok} short=${!revShort.ok} admin=${revOk.ok} twice=${!revTwice.ok} spend ${sp0}->${sp1} audit=${rv.length}${revOk.e ? ' err=' + revOk.e : ''}`);
+    const rqAudit = (await c.query(`select count(*)::int as n from public.audit_log where action='REVERSAL_REQUEST'`)).rows[0].n;
+    rec('T12', !editPaid.ok && !delPaid.ok && !revDirectA.ok && !revDirectM.ok && !reqAdmin.ok && !reqShort.ok && reqOk.ok
+      && !selfApprove.ok && !expApprover.ok && !noSeat.ok && !reqTwice.ok && revOk.ok && !revAgain.ok
+      && sp0 - sp1 === 100 && rv.length === 1 && rv[0].reason === 'paid to wrong payee' && rqAudit === 1,
+      `editPaid=${!editPaid.ok} deletePaid=${!delPaid.ok} directAdmin=${!revDirectA.ok} directManager=${!revDirectM.ok} requestAdmin=${!reqAdmin.ok} requestShort=${!reqShort.ok} requestOk=${reqOk.ok} selfApprove=${!selfApprove.ok} expenseApprover=${!expApprover.ok} noSeat=${!noSeat.ok} requestTwice=${!reqTwice.ok} independentApprove=${revOk.ok} repeat=${!revAgain.ok} spend ${sp0}->${sp1} reversalAudit=${rv.length} requestAudit=${rqAudit}${revOk.e ? ' err=' + revOk.e : ''}${reqOk.e ? ' reqErr=' + reqOk.e : ''}`);
 
     // T13 (017): request form fields are validated on the server
     const ins = (cols, vals) => c.query(`insert into public.management_requests(${cols}) values (${vals}) returning id`);
@@ -225,10 +245,11 @@ async function as(c, uid, role, fn) {
       `noJustification=${noJust} zeroAmount=${zeroAmt} badCategory=${badCat} badAttachments=${badAtt} valid=${goodReq} otherType=${other}`);
 
     // T14 (018): employee numbers are generated in order and cannot be changed
+    // (seven staff: the original five plus the two reversal approvers RF and RG)
     const nos = (await c.query(`select employee_no from public.staff order by employee_no`)).rows.map(r => r.employee_no);
     const editNo = await as(c, A, 'service_role', () => c.query(`update public.staff set employee_no='TRI-EMP-999' where user_id=$1`, [A]));
     const editSid = await as(c, A, 'service_role', () => c.query(`update public.staff set staff_id=gen_random_uuid() where user_id=$1`, [A]));
-    rec('T14', JSON.stringify(nos) === JSON.stringify(['TRI-EMP-001', 'TRI-EMP-002', 'TRI-EMP-003', 'TRI-EMP-004', 'TRI-EMP-005']) && !editNo.ok && !editSid.ok,
+    rec('T14', JSON.stringify(nos) === JSON.stringify(['TRI-EMP-001', 'TRI-EMP-002', 'TRI-EMP-003', 'TRI-EMP-004', 'TRI-EMP-005', 'TRI-EMP-006', 'TRI-EMP-007']) && !editNo.ok && !editSid.ok,
       `numbers=${nos.join(',')} editEmployeeNo=${!editNo.ok} editStaffId=${!editSid.ok}`);
 
     // T15 (019): org hierarchy and assignment rules
