@@ -4,6 +4,8 @@ Branch: `org-stage-3` (development only)
 Status: **Implementation paused. Awaiting management decisions.**
 Production: **Not approved.** Nothing has been merged into `main`, applied to either Supabase project, or deployed.
 
+Final decision recommendations for D-11, D-13 and D-16, with the statutory and internal retention split, are in [phase2-management-decision-document.md](./phase2-management-decision-document.md).
+
 This pack contains no migration, application code, schema or production data changes. It indexes the documents and records the status and decisions needed before implementation resumes.
 
 ---

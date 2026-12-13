@@ -2,7 +2,7 @@
 
 **Company:** Trimeldal Ventures Limited
 **Project:** Enterprise Management System, Phase 2 (target architecture and management approval)
-**Branch:** `org-stage-3` (baseline commit `0dc6d32`)
+**Branch:** `org-stage-3` (baseline commit `4c86d7d`; consistency review applied in the commit that follows it)
 **Status:** FOR MANAGEMENT REVIEW. Nothing in this document is approved unless it appears as APPROVED in `DECISIONS.md`.
 
 **Status labels used:** APPROVED, COMPLETED, PENDING MANAGEMENT, PENDING OWNER ACTION, NOT VERIFIED, BLOCKED.
@@ -51,6 +51,52 @@
 | Corporate → Mobile Money Operations | Seed department "Mobile Money Operations" (024, 025). The register (A.3b) recommends a new `mobile_money` division. | **Conflict.** The register recommends a separate division. The proposal places it as a unit under Corporate. | Management must choose: (a) department under `corporate`, or (b) new `mobile_money` division (the register's recommendation). |
 | Prime Finance | Position "Prime Finance Manager" under Financial Services (025). No division mapping. | **Unmapped.** Prime Finance is not in the proposal at all. | Management must define Prime Finance as a division, department, or business unit, and assign it a division. |
 
+### A.3d Every proposed unit compared with the seeds and the register
+
+Seed sources: 024 (departments and renamed supervisory orgs), 025 (Insurance and Mobile Money orgs, proposed positions), 026 (reporting lines). Live application of 024–026 is recorded as done in `DEC-006` but was not verified in this review (NOT VERIFIED).
+
+| Proposed unit (as submitted) | Division in repo | Seed department / org | Seed positions | Register position | Result |
+|---|---|---|---|---|---|
+| Finance (under Loans) | `financial` | Financial Services (renamed from Finance, 024) | Financial Services Manager (existing; reports to Business Operations Manager); Finance Cashier and Prime Finance Manager (proposed, inactive) | `corporate` (A.3b). Name match to `financial` rejected | **CONFLICT.** Proposal puts it under Loans; register and seeds treat it as shared function. Management must decide (N-04) |
+| Investment Management | `investments` | None | None | Not addressed | **MISSING** from seeds. Needs a department and positions if approved |
+| Insurance Operations | `insurance` | Insurance (024; org in 025) | Insurance Manager, Insurance Officer (proposed, inactive) | `insurance` | Name differs. Align the unit name with the seed department |
+| Technology | `technologies` | Technology (024) | Head of Technologies (existing); Technology Officer (proposed) | `technologies` | Matches |
+| Property Management | `properties` | Estate Management (renamed from Properties, 024); Head of Properties (existing) | None additional | `properties` | Name differs. Choose one name (N-01 style decision) |
+| Agricultural Operations | `agro` | Agriculture (renamed from Agro, 024); Head of Agro (existing) | None additional | `agro` | Name differs. Choose one name |
+| Business Development | `corporate` | Business Development (024); Business Development Manager (existing) | BD Manager | `corporate` | Matches register. Consistent with proposal (under Corporate) |
+| Finance and Administration | `corporate` (proposed) | No seed. Closest is Financial Services | None | Not addressed | **NOT IN SEEDS.** Overlaps with Financial Services |
+| Human Resources | `corporate` (proposed) | None | None | Not addressed | **NOT IN SEEDS.** New department and positions needed |
+| Legal and Compliance | `corporate` (proposed) | None | None | Not addressed | **NOT IN SEEDS.** New department and positions needed |
+| Mobile Money Operations | Proposal: under `corporate`. Register: new `mobile_money` division | Mobile Money Operations (024, 025) | Manager, Branch Supervisor, Mobile Money Cashier (proposed, inactive) | New division (A.3b) | **CONFLICT on placement.** Represented under Corporate in the proposal, as requested. Management must choose (N-02) |
+
+**Seed units not in the proposal:** Business Operations (department, 024; Business Operations Manager, existing) and the Executive Office (CEO seat). Neither is in the proposed seven. Both must be placed (register A.4 recommends `corporate` for the Business Operations Manager). Management must confirm.
+
+**Proposed units with no seed:** Investment Management, Finance and Administration, Human Resources, and Legal and Compliance. Nothing is created until management approves the structure.
+
+### A.3e Prime Finance evaluated as a business unit under Loans
+
+- **Repository state:** Prime Finance is not defined. The only trace is the seat title "Prime Finance Manager" in department Financial Services (025, proposed, inactive, no reporting line, no division).
+- **Option: business unit under Loans (`financial`).** Division-level placement is possible: set `positions.division_id` to `financial`. The department stays Financial Services, because department and division are separate (migration 019).
+- **Benefits:** lending-related budgets stay in `division_budgets` for `financial`. No new division is needed.
+- **Risks:**
+  1. Prime Finance is undefined. If it is not a lending product, its budget would be mixed into Loans reporting.
+  2. The register recommends the Financial Services department under `corporate`. A Prime Finance seat under `financial` would then sit in a different division from its department default. This is allowed, but it must be explicit.
+  3. Two "Finance" units (A.3f) could be confused.
+- **Assessment:** feasible only if management defines Prime Finance as a Loans product and confirms its budget and seat ownership.
+- **Status:** PENDING MANAGEMENT (N-03). Not approved. No seat or division created.
+
+### A.3f Loans Finance versus Finance and Administration under Corporate
+
+| Aspect | Finance within Loans (`financial`) | Finance and Administration (`corporate`) |
+|---|---|---|
+| Purpose | Lending finance: loan ledgers, lending budgets, collections | Shared finance and administration: overhead budgets, payables, general administration |
+| Division | `financial` (Trimeldal Loans) | `corporate` (Corporate / Head Office) |
+| Seed | None specific. Financial Services department is a cost centre | None. Closest is the Financial Services department |
+| Budget | `division_budgets` for `financial` | `division_budgets` for `corporate` |
+| Approval authority | Seats in `financial` only | Seats in `corporate` only |
+
+**Recommendation (not approved):** keep two distinct units with distinct names. No seat should belong to both. Each finance position must have one explicit division. Management must confirm (N-04).
+
 ### A.4 Implications
 
 1. **Structure changes need seed changes.** Renaming supervisory orgs or adding units means new or amended seed data. Seeds 024–026 have not been applied live, so they are NOT VERIFIED on the live project.
@@ -64,9 +110,9 @@
 1. Keep the seven existing division codes. Do not rename codes. Use display names only.
 2. Use "Trimeldal Loans" or "Loans" as the display name for `financial`. Management to choose.
 3. Make "Estate Management" the unit name under `properties` and "Agriculture" or "Agricultural Operations" the unit name under `agro`. Management to choose one name for each and align seeds.
-4. Place Business Development, Finance and Administration, Human Resources, and Legal and Compliance as **departments under `corporate`**. Do not create them as divisions.
-5. Choose option (b) for Mobile Money (new `mobile_money` division), consistent with the register, unless management selects option (a). This is a structural change and needs explicit approval.
-6. Map Prime Finance to a single division and state its status (department or business unit). Management must decide. Do not guess.
+4. Place Business Development, Business Operations, Finance and Administration, Human Resources, and Legal and Compliance as **departments under `corporate`**. Finance and Administration is either a new department or an alias of the seeded Financial Services department. Management must choose. Human Resources and Legal and Compliance need new departments and positions. Do not create them as divisions.
+5. Mobile Money Operations is represented under Corporate in the submitted proposal. The register (A.3b) recommends a new `mobile_money` division instead. Option (b) remains the recommendation, for consistency with the register. If management chooses option (a), it stays a department under `corporate`, and no database change is needed. This is a structural change and needs explicit approval.
+6. Prime Finance: evaluated in A.3e as a business unit under Loans. Map it only after management defines it. Do not guess.
 7. Human Resources and Legal and Compliance need seed positions before they can hold authority. Management to confirm.
 
 **Status:** PENDING MANAGEMENT (D-11 principle APPROVED; the structure in this section is not approved).
@@ -89,7 +135,7 @@
 - `has_permission(p_code, p_division_id)` returns true only if an active seat or person grant matches the code, the date range, **and** the division (or is company-wide).
 
 **Cross-division authorisation (default: none)**
-- Per D-13 (APPROVED), default access is restricted to the holder's own division.
+- Per D-13 (APPROVED, recorded as "None until listed"), no cross-division access is granted unless it is listed in the exceptions register (register Part B). The enforcement choice (N-06) is PENDING MANAGEMENT. Until it is decided, the rule is a process rule only.
 - Exceptions are recorded as a row in a new `division_access_exceptions` table, with `granted_by`, `reason`, `division_id`, `permission_code`, `starts_at`, and `ends_at`. Only a CEO-level holder may grant one. This is a design choice, not approved.
 
 **Temporary access and expiry**
@@ -123,15 +169,23 @@
 
 **Important:** All periods below come from secondary sources, not from the primary legislation. Qualified Zambian counsel must confirm every period before adoption. Items marked NOT VERIFIED must not be relied on.
 
-### C.1 Proposed retention policies
+Two approved baselines already exist and are quoted here as recorded:
 
-| Record class | Examples in this system | Proposed retention | Legal basis (to be confirmed by counsel) | Status |
-|---|---|---|---|---|
-| Audit records | Audit log rows, grant change history (migration 032) | At least 10 years, append-only | Companies Act 2017 s.30 (secondary source) for accounting-related records; management preference for the audit trail | PENDING MANAGEMENT and counsel confirmation |
-| Financial records | Company transactions, budgets, asset and liability records, loan ledgers | At least 10 years from last entry | Companies Act 2017 s.30 (secondary source); ZRA guidance of 6 years for tax records (transfer pricing records 10 years) | PENDING MANAGEMENT and counsel confirmation |
-| Customer and AML records | Client identity, transaction records (if the company is a reporting entity) | At least 10 years | FIC Act 2010 as amended (secondary source). Applies only if the company is a reporting entity. | NOT VERIFIED (applicability) |
-| Employee records | Staff, positions, appointment and seat history | At least 6 years after employment ends (secondary source only) | Employment Code Act No. 3 of 2019 (secondary source). Not confirmed against the Act. | NOT VERIFIED; counsel to confirm |
-| Operational records | Projects, management requests, approval history | Same as audit for approval history; 6 to 10 years for project records | No specific statute identified. Management policy. | PENDING MANAGEMENT |
+- **D-16 (APPROVED):** "Keep audit indefinitely; remove demo before production."
+- **DEC-006 (approved, legal review pending):** "management approved 10 years. Legal review is pending. This is not legal confirmation." This is a general data-retention baseline. No class-specific period has been approved.
+
+The statutory references below are secondary-source only. They are NOT legal confirmation and are kept separate from the approved baselines and the proposed internal policies. An earlier draft proposed 10 years for audit records. That conflicted with D-16 and has been removed.
+
+### C.1 Retention by record class
+
+| Record class | Examples in this system | Approved baseline | Statutory reference (secondary source; counsel to confirm) | Proposed internal policy | Status |
+|---|---|---|---|---|---|
+| Audit records | Audit log rows, grant change history (migration 032) | D-16: keep indefinitely, append-only | None confirmed | Keep indefinitely. Archive, never delete (N-09) | APPROVED (D-16). Archive path PENDING |
+| Financial records | Company transactions, budgets, asset and liability records, loan ledgers | DEC-006: 10 years (general baseline) | Companies Act 2017 s.30: 10 years (secondary). ZRA: 6 years for tax records; transfer pricing records 10 years (secondary) | Confirm 10 years for financial records after legal review, or set a longer period for tax records | DEC-006 baseline APPROVED, legal review PENDING. Class period PENDING MANAGEMENT and counsel |
+| Customer and AML records | Client identity and transaction records | DEC-006: 10 years (general baseline) | FIC Act 2010 as amended: 10 years (secondary). Applies only if the company is a reporting entity | Confirm applicability first | NOT VERIFIED (applicability). Counsel to confirm |
+| Employee records | Staff, positions, appointment and seat history | DEC-006: 10 years (general baseline). No employee-specific period approved | Employment Code Act No. 3 of 2019: 6 years after employment ends (one secondary source; not confirmed against the Act) | Management to choose whether the employee period differs from 10 years | PENDING MANAGEMENT and counsel |
+| Operational records | Projects, management requests, approval history | DEC-006: 10 years (general baseline) | No specific statute identified | Confirm 10 years or set a class period | PENDING MANAGEMENT |
+| Demo data | Demo employees and records | D-16: remove before production | Not applicable | Owner action under D-18 | APPROVED (D-16). PENDING OWNER ACTION |
 
 ### C.2 Personal data and data protection
 
@@ -176,24 +230,29 @@ Rollback scripts for 031–035 must be written before any live deployment. Resto
 
 ### E.1 Existing approved decisions (preserved, from `DECISIONS.md`)
 
-| ID | Decision | Status |
+The wording below is copied from `DECISIONS.md`. Where that file records approved wording, it is quoted exactly.
+
+| ID | Approved wording (DECISIONS.md) | Status |
 |---|---|---|
-| D-01 | Project budget editing restrictions (recommended option) | APPROVED |
-| D-02 | K25,000 acting authority cap; K50,000 alternate CEO threshold | APPROVED |
-| D-03 | Generic staff platform role (recommended option) | APPROVED |
-| D-04 | Appointment authority (recommended option) | APPROVED |
-| D-05 | CEO authority granted per permission through the CEO position | APPROVED |
-| D-06 | No admin business-RLS bypass; break-glass needs reason and audit | APPROVED |
-| D-07 | Approval routes based on positions | APPROVED |
-| D-08 | Escalation when approval positions are vacant | APPROVED |
-| D-09 | No permission groups initially | APPROVED |
-| D-10 | Delegation limits and restrictions | APPROVED |
-| D-11 | Department and division mapping **principles** | APPROVED (principle only; mapping in Part A is not approved) |
-| D-12 | Local-only staging until management decides otherwise | APPROVED (interim) |
-| D-13 | Cross-division access restricted by default | APPROVED (default only; enforcement is not implemented) |
-| D-14 | K50,000 alternative approval rule | APPROVED |
-| D-15 | New approval instance for resubmitted requests | APPROVED |
-| D-16 | Audit retention recommendation | APPROVED (recommendation only; Part C periods are not approved) |
+| D-01 | "No. `projects.edit_budget` only." | APPROVED. Implemented locally. Live NOT VERIFIED |
+| D-02 | "acting cap K25,000, alternate CEO K50,000. Higher amounts escalate." | APPROVED |
+| D-03 | "Add generic `staff` role. Authority from seats." | APPROVED. Live `staff_role_check` NOT VERIFIED |
+| D-04 | "CEO and admin." | APPROVED |
+| D-05 | Granted per permission through the CEO seat, not by role | APPROVED |
+| D-06 | No admin bypass of business RLS. Break-glass only with a reason, recorded in the audit trail | APPROVED |
+| D-07 | "Seat." | APPROVED |
+| D-08 | "Escalate to parent seat." | APPROVED |
+| D-09 | "No, unless needed." | APPROVED |
+| D-10 | "30 days; executive tier excluded." | APPROVED |
+| D-11 | "Reviewed mapping file." (principle only) | APPROVED (principle). Mapping in Part A is PENDING MANAGEMENT |
+| D-12 | Staging project not created. Local embedded Postgres used | **OPEN.** Interim local-only per management instruction. Owner decision pending |
+| D-13 | "None until listed." | APPROVED (default). Enforcement PENDING MANAGEMENT (N-06) |
+| D-14 | Confirmed as recorded in DEC-006 | APPROVED |
+| D-15 | "New instance." | APPROVED |
+| D-16 | "Keep audit indefinitely; remove demo before production." | APPROVED. Non-audit periods: see Part C |
+| DEC-006 retention | "management approved 10 years. Legal review is pending." | APPROVED baseline. Legal review PENDING |
+| D-17 | Myziel Chilambe login | OPEN. PENDING OWNER ACTION |
+| D-18 | Phase 10 sign-off | OPEN. PENDING OWNER ACTION |
 
 Also recorded: loan officers cannot delete projects; the generic staff platform role does not automatically grant project access.
 
@@ -208,7 +267,7 @@ Also recorded: loan officers cannot delete projects; the generic staff platform 
 | N-05 | Human Resources and Legal and Compliance | Departments under `corporate`, with positions | PENDING MANAGEMENT |
 | N-06 | D-13 enforcement | Option (b): database enforcement | PENDING MANAGEMENT |
 | N-07 | Maximum duration for temporary division access | Value NOT SET | PENDING MANAGEMENT |
-| N-08 | Retention periods, Part C | Counsel to confirm before adoption | PENDING MANAGEMENT and counsel |
+| N-08 | Retention: confirm the DEC-006 10-year baseline per class, or set class periods; counsel to confirm statutory minimums | Part C | PENDING MANAGEMENT and counsel |
 | N-09 | Archival path for audit data (append-only vs retention) | Archive outside the database | PENDING MANAGEMENT |
 | N-10 | Hosting location for personal data (DPA s.70) | Verify region before go-live | PENDING OWNER ACTION and NOT VERIFIED |
 
@@ -218,7 +277,7 @@ Also recorded: loan officers cannot delete projects; the generic staff platform 
 |---|---|---|
 | O-01 | D-17: Myziel Chilambe's account creation and onboarding | PENDING OWNER ACTION |
 | O-02 | D-18: Production backup and final owner sign-off | PENDING OWNER ACTION |
-| O-03 | D-12: Staging decision | PENDING OWNER ACTION |
+| O-03 | D-12: Staging decision (OPEN; interim local-only) | PENDING OWNER ACTION |
 | O-04 | Run live read-only verification using a safer method (not `supabase db dump`) | PENDING OWNER ACTION |
 | O-05 | Engage counsel for Part C retention periods and DPA s.70 | PENDING OWNER ACTION |
 
@@ -245,7 +304,8 @@ Also recorded: loan officers cannot delete projects; the generic staff platform 
 
 ## Summary for Management
 
-- **Approved:** D-01 to D-16 as shown in E.1, with the noted limits.
+- **Approved:** D-01 to D-10, D-13 (default), D-14, D-15, D-16, and the DEC-006 retention baseline, using the wording in E.1. D-11 is approved as a principle only.
+- **Open:** D-12 (interim local-only), D-17, D-18.
 - **Pending management:** N-01 to N-09.
 - **Pending owner action:** O-01 to O-05 (D-17 and D-18 are owner actions, not management decisions).
 - **Not verified:** all live checks in Part D.

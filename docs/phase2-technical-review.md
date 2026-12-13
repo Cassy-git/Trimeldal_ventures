@@ -6,6 +6,8 @@ Method: embedded Postgres harness with the repo migration sequence (029 applied;
 
 Limitation: the embedded Postgres harness does not reproduce hosted Supabase Auth, the live `staff_role_check` contents, or the live policy and grant state. Those are listed as open items.
 
+Management decisions and the D-11/D-13/D-16 recommendations are consolidated in [phase2-management-decision-document.md](./phase2-management-decision-document.md). Nothing there is approved unless `DECISIONS.md` records it.
+
 ## 1. Recommendation
 
 **Phase 2 should not proceed to live.** It can continue on `org-stage-3` as a local build. Four security gaps must be fixed or formally accepted before the migrations go anywhere near production. The main one is that budget changes can still bypass the D-01 permission check through INSERT, DELETE and the template RPC.
