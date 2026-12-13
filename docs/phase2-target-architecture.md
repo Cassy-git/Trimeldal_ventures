@@ -1,7 +1,17 @@
 # Phase 2: Target Architecture Design (for management review)
 
 Date: 2026-12-13
-Status: **design only. No migrations, no application code, no live changes.** Implementation waits for management approval of this document and of the decisions in section 12.
+Status: **DESIGN IMPLEMENTATION IN PROGRESS – TECHNICAL REVIEW OPEN**
+
+The Phase 2 target architecture has been partially implemented on the `org-stage-3` development branch. Migrations 031–033 have been implemented, tested using the embedded PostgreSQL test environment, committed and pushed. Migration 030 has been moved to the superseded directory and is excluded from the active migration path.
+
+These changes have NOT been merged into `main`, applied to the live Supabase project, or deployed.
+
+**Technical Review:** [phase2-technical-review.md](./phase2-technical-review.md). The independent technical review identified outstanding security issues involving project INSERT and DELETE permissions, budget enforcement and project-creation RPCs.
+
+**Production restriction:** All high-severity findings must be remediated, independently tested and formally reviewed before any production deployment or live use.
+
+The remaining architecture phases, including full RLS replacement, approval workflows, delegation and frontend integration, are still outstanding.
 Input: [phase1-existing-system-audit.md](./phase1-existing-system-audit.md) (findings S1–S13, proposed corrections 1–8).
 
 Principles carried from the blueprint: no record deletion; `employee_no` immutable; the database is authoritative for every permission and approval; production is not changed during testing; no hardcoded names, roles or thresholds in code.
