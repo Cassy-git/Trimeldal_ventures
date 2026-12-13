@@ -1,0 +1,527 @@
+# Phase 2: Target Architecture Design (for management review)
+
+Date: 2026-12-13
+Status: **design only. No migrations, no application code, no live changes.** Implementation waits for management approval of this document and of the decisions in section 12.
+Input: [phase1-existing-system-audit.md](./phase1-existing-system-audit.md) (findings S1–S13, proposed corrections 1–8).
+
+Principles carried from the blueprint: no record deletion; `employee_no` immutable; the database is authoritative for every permission and approval; production is not changed during testing; no hardcoded names, roles or thresholds in code.
+
+---
+
+## 1. Proposed database ERD
+
+Existing tables are shown with their current role. New tables are marked **(new)**. Existing business tables gain `division_id` and `department_id` columns (**altered**).
+
+```mermaid
+erDiagram
+    STAFF ||--o{ POSITION_ASSIGNMENTS : "holds (substantive or acting)"
+    POSITIONS ||--o{ POSITION_ASSIGNMENTS : "seat held by"
+    POSITIONS }o--|| SUPERVISORY_ORGS : "belongs to"
+    POSITIONS }o--o| DEPARTMENTS : "belongs to"
+    POSITIONS }o--o| POSITIONS : "reports to"
+    SUPERVISORY_ORGS }o--o| SUPERVISORY_ORGS : "parent"
+    POSITIONS ||--o{ POSITION_PERMISSIONS : "grants"
+    STAFF ||--o{ STAFF_PERMISSIONS : "explicit grant (cross-division)"
+    PERMISSION_CATALOG ||--o{ POSITION_PERMISSIONS : "code"
+    PERMISSION_CATALOG ||--o{ STAFF_PERMISSIONS : "code"
+    STAFF ||--o{ DELEGATIONS : "delegator / delegate"
+    APPROVAL_WORKFLOWS ||--o{ APPROVAL_RULES : "amount bands"
+    APPROVAL_WORKFLOWS ||--o{ APPROVAL_STEPS : "versioned steps"
+    APPROVAL_WORKFLOWS ||--o{ APPROVAL_INSTANCES : "snapshot at submission"
+    APPROVAL_INSTANCES ||--o{ APPROVAL_INSTANCE_STEPS : "frozen route"
+    APPROVAL_INSTANCE_STEPS ||--o{ APPROVAL_ACTIONS : "decisions (append-only)"
+    APPROVAL_ACTIONS }o--o| DELEGATIONS : "acted under"
+    MANAGEMENT_REQUESTS ||--o| APPROVAL_INSTANCES : "governed by"
+    PROJECT_EXPENSES ||--o| APPROVAL_INSTANCES : "governed by"
+    DIVISIONS ||--o{ MANAGEMENT_REQUESTS : "owns"
+    DEPARTMENTS ||--o{ POSITIONS : "functional"
+    STAFF ||--o{ AUDIT_LOG : "actor"
+    POSITIONS ||--o{ AUDIT_LOG : "actor position at time of action"
+
+    STAFF {
+        uuid staff_id PK
+        uuid user_id "Supabase Auth, unique"
+        text employee_no "immutable, TRI-EMP-###"
+        text role "platform role only (see decision D-03)"
+        text status
+        boolean is_demo "demo accounts, staging only"
+    }
+    POSITIONS {
+        uuid id PK
+        text title
+        uuid supervisory_org_id FK
+        uuid department_id FK
+        uuid reports_to_position_id FK
+        boolean is_approver
+        uuid division_id "new, nullable"
+        text status
+    }
+    POSITION_ASSIGNMENTS {
+        uuid id PK
+        uuid position_id FK
+        uuid staff_id FK
+        text kind "substantive | acting"
+        date effective_start
+        date effective_end
+        uuid authorised_by FK
+        text reason
+    }
+    PERMISSION_CATALOG {
+        text code PK "e.g. loans.record_repayment"
+        text description
+        text category
+        text scope_type "division | department | organisation | self"
+    }
+    POSITION_PERMISSIONS {
+        uuid id PK
+        uuid position_id FK
+        text permission_code FK
+        text scope "own | division | department | organisation"
+        date effective_start
+        date effective_end
+    }
+    STAFF_PERMISSIONS {
+        uuid id PK
+        uuid staff_id FK
+        text permission_code FK
+        text scope
+        uuid division_id
+        uuid department_id
+        uuid granted_by FK
+        text reason
+        date effective_start
+        date effective_end
+    }
+    DELEGATIONS {
+        uuid id PK
+        uuid delegator_position_id FK
+        uuid delegate_staff_id FK
+        text scope_permission_code FK
+        numeric max_amount
+        date effective_start
+        date effective_end
+        uuid authorised_by FK
+        text status
+    }
+    APPROVAL_WORKFLOWS {
+        uuid id PK
+        text name
+        text request_type
+        int version
+        date effective_start
+        date effective_end
+    }
+    APPROVAL_RULES {
+        uuid id PK
+        uuid workflow_id FK
+        numeric min_amount
+        numeric max_amount
+        text rule_type "standard | acting_cap | alternate_ceo_authority"
+        boolean is_active
+    }
+    APPROVAL_STEPS {
+        uuid id PK
+        uuid workflow_id FK
+        int step_no
+        uuid required_position_id FK
+        text on_vacant "escalate | hold"
+    }
+    APPROVAL_INSTANCES {
+        uuid id PK
+        text subject_type "management_request | project_expense"
+        text subject_id
+        uuid workflow_id FK
+        int workflow_version
+        uuid submitted_by_staff_id FK
+        uuid submitted_by_position_id FK
+        numeric amount
+        text status
+    }
+    APPROVAL_INSTANCE_STEPS {
+        uuid id PK
+        uuid instance_id FK
+        int step_no
+        uuid required_position_id FK "frozen at submission"
+        text status
+    }
+    APPROVAL_ACTIONS {
+        uuid id PK
+        uuid instance_step_id FK
+        uuid actor_staff_id FK
+        uuid actor_position_id FK
+        uuid delegation_id FK
+        text action "approve | reject | return"
+        text comment
+        timestamptz created_at
+    }
+    AUDIT_LOG {
+        bigint id PK
+        timestamptz created_at
+        uuid actor_staff_id
+        uuid actor_position_id
+        uuid actor_department_id
+        text actor_role
+        text action
+        text entity
+        text entity_ref
+        jsonb old_data
+        jsonb new_data
+    }
+```
+
+Notes on the ERD:
+- `management_requests` and `project_expenses` keep their current primary keys. Approval state moves to `approval_instances`, while `management_requests.status` remains as a read model updated by the engine.
+- `approval_history` (blueprint 3.3) is a **view** over `approval_actions` joined to `audit_log`, not a separate table, so history is not written twice.
+- `permission_groups` (blueprint 3.2) is **not proposed** unless management asks for it (decision D-09). Position-level grants already cover the same need with fewer tables.
+- `access_policies` (blueprint 3.2) is replaced by the RLS helper functions in section 5, which keep the rules in code the database can test.
+
+---
+
+## 2. Organisational structure and reporting architecture
+
+**Existing and kept:** `departments`, `divisions`, `supervisory_orgs` (tree, with cycle trigger), `positions` (permanent seats, can be vacant), `position_assignments` (substantive or acting), `v_current_staff_org` and `v_org_chart`.
+
+**Reporting lines.** Reporting is read from `positions.reports_to_position_id`. The supervisory tree groups seats for approval and display. Two structures are kept separate on purpose: the tree answers "who is above whom", and the department field answers "which cost centre does this seat belong to".
+
+**Vacancy.** A seat with no current substantive or acting assignment is vacant. The system must show it on the chart and route approvals per the vacancy rule in section 6.
+
+**Division ownership (new, addresses S8).** `positions.division_id` (nullable, text, matching `divisions.id`) defines the division a seat serves. Business records take the division from their owning seat or from the request.
+
+**History.** Assignments are never deleted. A replaced holder gets `effective_end` set. The unique index `position_one_current_substantive` keeps one open substantive holder per seat. Historical appointments remain queryable (blueprint 9.4 item 7).
+
+**Multiple seats.** One staff member may hold several seats at once (for example Fridah: CEO/MD and Business Operations Manager). Permissions are the union of the active seats, and the audit log records which seat was active for each action (see section 8).
+
+**Transfers.** A transfer is an `effective_end` on the old assignment and a new assignment row, in one transaction, via a single RPC (`transfer_position_holder`). Reporting changes come from the seat move, not from editing staff rows.
+
+**Chart.** `v_org_chart` is the only source for the chart. The frontend does not compute reporting lines.
+
+---
+
+## 3. Position and appointment architecture
+
+| Concept | Representation | Rule |
+|---|---|---|
+| Permanent seat | `positions` row | Exists regardless of holder. |
+| Substantive holder | `position_assignments.kind = 'substantive'`, `effective_end` null | At most one open per seat (existing unique index). |
+| Acting holder | `kind = 'acting'`, fixed term | Max 90 days, hard end date, `authorised_by` not self (existing checks). Overlap with the same seat forbidden (`position_acting_no_overlap`). |
+| Vacant seat | No open assignment | Shown on chart; routing rule applies (section 6). |
+| Multiple seats | Several open assignments for one staff member | Permissions are the union, subject to each seat's own scope. |
+| Demo employees | `staff.is_demo = true`, employee numbers `TRI-EMP-901..910` | Staging only. Must be removed or disabled before production (section 11). |
+
+**Acting authority.** An acting holder receives the seat's permissions and approver status for the window only. Acting authority is capped by the `acting_cap` rule (value 25,000 is seeded in migration 022 and awaits confirmation, decision D-02). Acting authority never exceeds the substantive holder's own permissions.
+
+**Appointment authority.** Creating or ending an assignment requires `org.manage_appointments` on the organisation scope (default: CEO and admin; decision D-04). The authoriser may not be the appointee.
+
+---
+
+## 4. Centralised permissions matrix
+
+### 4.1 Permission model
+
+- A **permission** is a code in `permission_catalog` (for example `loans.disburse`, `loans.record_repayment`, `projects.edit_budget`, `approvals.decide`, `audit.read`, `org.manage_appointments`, `tech.configure`).
+- A **grant** is a row that gives a permission to a **seat** (`position_permissions`) or, for exceptions only, to a **person** (`staff_permissions`).
+- Each grant has a **scope**: `self`, `division`, `department` or `organisation`. A grant with scope `division` works only for records whose `division_id` matches the seat's (or grant's) division.
+- Grants have effective dates. Expired grants do nothing.
+- Platform role (`staff.role`) is **not** a permission source. It only identifies the account type (decision D-03).
+
+### 4.2 Proposed matrix (illustrative; management confirms each cell)
+
+Scopes: O = organisation, D = division, Dp = department, S = self, — = none.
+
+| Permission | CEO | Business Dev. Mgr | Acting CEO | Technology Officer | Finance Officer | Loan Officer | Cashier | Agro Officer | Estate Officer | Project Supervisor |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `org.view_chart` | O | O | O | O | O | O | O | O | O | O |
+| `org.manage_appointments` | O (D-04) | — | — | — | — | — | — | — | — | — |
+| `approvals.decide` (manager tier) | O | D | per acting cap | — | — | — | — | — | — | — |
+| `approvals.decide` (executive tier) | O | — | per acting cap (D-02) | — | — | — | — | — | — | — |
+| `requests.submit` | S | S | S | S | S | S | S | S | S | S |
+| `loans.disburse` | O (D-05) | — | — | — | — | D | — | — | — | — |
+| `loans.record_repayment` | — | — | — | — | — | D | D | — | — | — |
+| `finance.records.read` | O | — | O | — | D | — | — | — | — | — |
+| `projects.edit_budget` | O | D | — | — | — | **pending D-01** | — | — | — | D |
+| `tech.configure` | — | — | — | D | — | — | — | — | — | — |
+| `agro.operate` | — | D | — | — | — | — | — | D | — | — |
+| `estate.operate` | — | D | — | — | — | — | — | — | D | — |
+| `audit.read` | O | — | O | — | — | — | — | — | — | — |
+
+Notes:
+- Cells marked "D-xx" depend on the decision listed in section 12. Nothing in this matrix is a final business rule.
+- Cross-division access is only through an explicit `staff_permissions` row with a reason and an end date (blueprint 9.7). No grant is implied by seniority alone.
+- The matrix is data. Changing a cell is an INSERT or UPDATE with audit, not a code change.
+
+### 4.3 Seeded permission catalogue (proposed initial codes)
+
+`org.view_chart`, `org.manage_appointments`, `requests.submit`, `approvals.decide`, `approvals.decide_executive`, `approvals.delegate`, `loans.disburse`, `loans.record_repayment`, `loans.read`, `finance.records.read`, `finance.records.write`, `projects.read`, `projects.edit_budget`, `projects.manage`, `tech.configure`, `agro.operate`, `estate.operate`, `audit.read`, `admin.break_glass` (D-06).
+
+---
+
+## 5. RLS security architecture
+
+### 5.1 Helper library (SECURITY DEFINER, `search_path = public`, STABLE, no inline role lists)
+
+| Function | Returns | Purpose |
+|---|---|---|
+| `current_staff_id()` | uuid | Staff row for `auth.uid()`. |
+| `current_staff_role()` | text | Existing. Platform role only. Used for account-type checks, not for business access. |
+| `holds_position(position_id)` | boolean | Open substantive or acting assignment for the caller. |
+| `has_permission(code, division_id, department_id)` | boolean | Union of active seat grants and person grants, checked against scope. Ignores expired grants. |
+| `can_access_division(division_id)` | boolean | Wraps `has_permission` with the division scope. |
+| `can_decide_step(instance_step_id)` | boolean | Caller holds the step's required seat (or a valid delegation) and is not the submitter. |
+| `is_authorised_delegate(permission_code, amount)` | boolean | Active delegation within scope and amount limit. |
+
+Rules for the library:
+- `EXECUTE` is granted to `authenticated` only. Revoked from `anon` and `PUBLIC`.
+- Each function is unit-tested in the embedded suite and in staging before it is used in a policy.
+
+### 5.2 Policy pattern
+
+Every business table follows the same four policies, all calling helpers:
+- `select`: `has_permission('<area>.read', division_id, department_id) or owner = current_staff_id()`
+- `insert`: `has_permission('<area>.write', ...)`
+- `update`: `has_permission('<area>.write', ...)` with `with check` repeating the same test.
+- `delete`: no policy for ordinary users. Records are not deleted (blueprint rule).
+
+Policies no longer list role text. Migration 030 (adding `ceo` to 57 role lists) is **superseded** by this pattern and should not be applied as written (see section 10, step M1).
+
+### 5.3 Functions and RPCs (addresses S5)
+
+- Trigger-only SECURITY DEFINER functions (`log_audit_event`, `notify_project_event`, `project_expense_fill_refs`, `sync_project_progress`, `assign_management_request`) have EXECUTE revoked from `anon`, `authenticated` and `PUBLIC`. Triggers still fire (the table owner's trigger creation is the only requirement). Verified in tests before and after.
+- Business RPCs check `has_permission` (or `can_decide_step`) **inside** the function body and raise on failure, even when the frontend would hide the button.
+- Business RPCs use `SECURITY INVOKER` where RLS already covers the operation, to keep one enforcement point.
+
+### 5.4 Admin and break-glass
+
+- `admin` keeps platform administration (`approval_rules`, staff admin). Whether `admin` bypasses business RLS is **decision D-06**. Recommendation: no bypass. An emergency path (`admin.break_glass`) is a grant to a named seat, with mandatory reason and audit row.
+- `admin_override_expense` (011) remains admin-only and is reviewed under D-06.
+
+---
+
+## 6. Approval workflow architecture
+
+### 6.1 Definition (versioned)
+
+- `approval_workflows` define a route per request type. Changing a route creates a new `version`. Old versions stay for history.
+- `approval_rules` set amount bands per workflow. `rule_type` values:
+  - `standard`: normal route by amount.
+  - `acting_cap`: maximum amount an acting holder may approve (seeded 25,000, D-02).
+  - `alternate_ceo_authority`: amounts above which the CEO's authority applies under the alternate rule (seeded 50,000, D-02).
+- `approval_steps` list the required **seat** per step (`required_position_id`), not a role.
+
+### 6.2 Submission snapshot (addresses S4)
+
+On submission, `submit_request` (single RPC):
+1. Resolves the workflow version and rule band for the amount.
+2. Creates `approval_instances` with `workflow_version` and `submitted_by_staff_id` / `submitted_by_position_id`.
+3. Copies every step into `approval_instance_steps` with the required **seat** frozen.
+4. Records the initiating action in `audit_log`.
+
+Later changes to workflows, rules or seat holders do not rewrite a submitted instance. The instance follows its frozen route. (Decision D-07 decides whether a frozen seat with a new holder is acceptable. Recommendation: yes, the seat is the approval authority; the holder is checked at decision time.)
+
+### 6.3 Decision
+
+`decide_step(instance_step_id, action, comment)` (single RPC):
+1. Caller must be authenticated and not the submitter (`actor_staff_id <> submitted_by_staff_id`). **Self-approval is blocked in the database.** Check constraint and RPC both enforce it.
+2. `can_decide_step` must pass: caller holds the frozen seat (or an active delegation covering the step's permission and amount).
+3. Writes one `approval_actions` row (append-only) with `actor_position_id` and `delegation_id` if used.
+4. Advances the next step, or closes the instance as approved or rejected.
+5. Updates the business record's `status` (read model) in the same transaction.
+6. Writes `audit_log`.
+
+### 6.4 Vacancy and rejection
+
+- **Vacant frozen seat** (D-08): `on_vacant = escalate` routes to the parent seat (`reports_to_position_id`). `hold` leaves the step pending and notifies the parent. Default proposed: escalate to parent; management confirms.
+- **Rejected requests** keep the full instance and history. Resubmission creates a **new** instance linked to the earlier one (`resubmission_of`). It never reopens the old one.
+- **Return for correction** (`return`) keeps the same instance and step, and does not change the amount without a new instance.
+
+### 6.5 Thresholds
+
+The three values in the database today (0–5,000 manager tier; 5,000–25,000 manager tier; 25,000+ admin tier, from 006 and 023) and the 25,000 acting cap and 50,000 alternate CEO rule (022) are **not confirmed by management**. They remain configuration rows, not code. The K50,000 threshold is pending confirmation (DEC-006). The design does not assume it.
+
+### 6.6 Routing source
+
+Routing reads `approval_steps` and `approval_rules`. The hardcoded logic in `approval_route` (audit section 3) is replaced. The browser does not compute the approver; it displays the instance's steps returned by RPC (addresses S1 part and `enterprise.js:481`).
+
+---
+
+## 7. Acting appointment and delegation architecture
+
+### 7.1 Acting appointments
+- Use `position_assignments` with `kind = 'acting'` (existing).
+- Approver and permission effects start and end on the dates; no scheduled job is needed because checks read dates at decision time.
+- Acting holder cannot exceed `acting_cap` (D-02). Acting cannot authorise their own appointment.
+- Expiry is visible on the chart and in a notification 7 days before end (notification channel per section 9).
+
+### 7.2 Delegations (new `delegations` table)
+- Fields: delegator position, delegate staff, one `scope_permission_code` (for example `approvals.decide`), `max_amount`, effective dates, `authorised_by`, `status`.
+- Rules:
+  - Delegate cannot be the delegator.
+  - No re-delegation (`delegations` cannot be the delegate's own grant source).
+  - A delegation cannot grant a permission the delegator's seat lacks.
+  - Maximum duration per policy (proposed 30 days; D-10).
+  - Delegated approval cannot approve a request the delegate submitted (self-approval rule).
+- Each use writes `approval_actions.delegation_id` and `audit_log`, so reviewers see "approved by X on behalf of Y under delegation Z".
+
+---
+
+## 8. Audit and accountability architecture
+
+### 8.1 Columns (addresses S6)
+
+`audit_log` gains: `actor_staff_id`, `actor_position_id`, `actor_department_id`, `delegation_id`, `entity`, `entity_ref`, `action`. Existing `actor_id`, `actor_role`, `old_data`, `new_data` are kept.
+
+Each row records: who (staff), which seat was active (position), which department, what (action, entity, ref), previous and new state, and timestamp. This meets blueprint 9.8.
+
+### 8.2 Immutability (addresses S11)
+
+- `REVOKE UPDATE, DELETE, TRUNCATE` on `audit_log` from `anon`, `authenticated`, `PUBLIC`.
+- A `BEFORE UPDATE OR DELETE` trigger raises an exception as a second control, even for the owner role.
+- No RLS delete policy. Verification is a test that attempts UPDATE and DELETE as `authenticated` and expects rejection. Status: **to be verified first** (the live policy set has not been inspected for this yet).
+
+### 8.3 Writers
+
+- Single writer function `log_audit_event` (SECURITY DEFINER, EXECUTE revoked from client roles per S5). Called only by triggers and the decision RPCs.
+- Audit is written in the same transaction as the change, so a failed change leaves no audit row and a successful change always has one.
+
+### 8.4 Reporting
+
+- `v_approval_history` (view) for each instance.
+- Management audit view (`audit.read` permission) for the Phase 9 demonstration (blueprint 9.11 item 9).
+
+---
+
+## 9. Frontend integration architecture
+
+### 9.1 Principles
+- The browser never decides authority. It renders what the backend returns and relies on the backend to reject everything else.
+- No role lists in JavaScript (addresses S1 frontend part, S2, S10).
+
+### 9.2 Contracts
+- `my_context()` RPC returns: staff id, display name, platform role, active seats (position id, title, department, division, substantive or acting, end date), and the permission codes with scopes.
+- `get_visible_nav()` derives sidebar items from permissions (blueprint 6.1). Replaces the role-driven tabs at `enterprise.js` lines 167, 231, 390–391, 468–469, 691.
+- Approval buttons: `get_step_rights(instance_step_id)` returns whether the caller may decide. Replaces `canDecide` at `enterprise.js:481`.
+- Dashboards: RPCs per dashboard, filtered by RLS (blueprint 6.2).
+- Chart: `v_org_chart` only.
+
+### 9.3 Hardcoded data (addresses S10)
+- `enterprise.js:695` fallback manager name is replaced by a lookup of the current holder of the configured seat (for example "Business Operations Manager"), read from the database.
+- `index.html:966` report title is read from a `settings` row (`report_title`), not typed in the UI.
+- Default approver `'admin'` at `enterprise.js:510` is removed. An unmatched rule returns an error from the RPC.
+
+### 9.4 Notifications
+- Routed to the seat's current holder at the time of routing, and to the parent seat on escalation. Delivered through existing `project_notifications` / notification tables, with recipients chosen by the database (not by the browser).
+
+### 9.5 Testing
+- Each visible control has one browser check per role (blueprint 9.9). A control present in the browser but rejected by the backend is a defect.
+
+---
+
+## 10. Existing-to-proposed migration plan
+
+Each step is a separate migration or change, reviewed and tested before the next. Each has a rollback. Nothing is applied to live until staging (or the embedded suite, where staging is blocked) has passed, and the owner has taken a backup.
+
+| Step | Change | Addresses | Live impact | Rollback |
+|---|---|---|---|---|
+| **M0** | Management decisions in section 12 recorded in `DECISIONS.md`. | All decisions | None | n/a |
+| **M1** | Hold **030** (CEO role parity) as written. Replace with the helper pattern in M5. Do not apply 030 live. | S2 | None | n/a |
+| **M2** | Reconcile migration history: record how each live change was applied (`supabase migration repair`, no data change), so repo 000–029 and live match. Re-run the read-only inventory and compare. | S7 | Metadata only | Repair again |
+| **M3** | Revoke EXECUTE on the five trigger-only SECURITY DEFINER functions from `anon` (then `authenticated`/`PUBLIC` after verification). Tests confirm triggers still fire. | S5 | Permission change only | Re-grant |
+| **M4** | Extend `audit_log` with actor position and department columns; add append-only revoke and trigger; add verification tests. Keep existing columns. | S6, S11 | Additive | Drop new columns (keep data) |
+| **M5** | Create `permission_catalog`, `position_permissions`, `staff_permissions`, `delegations`, helper functions. Seed codes. No policy change yet. Dual-check tests. | S1 (foundation) | Additive, no behaviour change | Drop new objects |
+| **M6** | Add `division_id` and `department_id` to business tables and `positions`. Backfill from approved mapping (D-11). Nullable first, then `not null` once backfilled. | S8 | Additive, then constraint | Drop columns |
+| **M7** | Replace policies table by table (`management_requests`, `project_expenses`, `projects`, `loans`, `repayments`, `clients`, `collateral`, `company_transactions`, `division_budgets`, etc.) with the helper pattern. Each table is its own migration with tests: old policy fails the new test, new policy passes. Resolves D-01 per decision. | S1, S2, S3, S8 | Access changes, staged per table | Restore prior policy from the migration file |
+| **M8** | Approval tables (`approval_workflows`, `approval_rules`, `approval_steps`, `approval_instances`, `approval_instance_steps`, `approval_actions`), `submit_request` and `decide_step` RPCs. Existing `management_requests` rows: open requests migrated to an instance on the **current** route (one-off, recorded); closed requests keep their status and get a `legacy` instance marker. | S4 | Data migration, owner backup first | Keep old `approval_route` until verified; switch RPC by feature flag in the database (a settings row) |
+| **M9** | Delegations RPCs and `approvals.delegate`. | Blueprint 3.3 | Additive | Drop |
+| **M10** | Frontend: `my_context`, `get_visible_nav`, `get_step_rights`, removal of role lists and `canDecide`, hardcoded names replaced. Browser tests per role. | S1, S2, S10 | UI only | Revert commit |
+| **M11** | Staging rehearsal: all of M3–M10 on the demo environment with demo employees (Phase 9). Demo report produced. | Phase 9 acceptance | Staging only | n/a |
+| **M12** | Production: owner backup, management approval of the Phase 9 report, then apply M3–M10 in order, with the browser smoke test after each step. | Phase 10 | Production | Per step |
+
+Ordering rule: M3 and M4 can go first because they reduce risk and do not change who can do what. Access changes (M7) and approval changes (M8) come only after the tests from M5 exist.
+
+Items that must **not** be done: deleting audit or business rows, editing `employee_no`, re-running seeds 024–026 against live, or applying demo seed data to production (blueprint: "demo data must never accidentally enter production").
+
+---
+
+## 11. Environments
+
+| Environment | Purpose | Status |
+|---|---|---|
+| Development | Programmer builds and tests against the embedded Postgres suite (`supabase/tests/run-010-011.js`). | Exists. Test suite must be reinstalled before the next run. |
+| Staging / Demo | Separate Supabase project. Demo employees `TRI-EMP-901..910`, `is_demo = true`. Management tests here. | **Blocked**: free plan allows 2 active projects (decision D-12). |
+| Production | Actual employees. No demo data. | Live `trimeldal-loans`. |
+
+Demo accounts must be disabled or removed before production deployment. Production numbers must stay below 900 (existing staff format is `TRI-EMP-###`).
+
+---
+
+## 12. Decisions requiring management approval
+
+These are **not assumed** in this design. Each must be answered before the relevant step.
+
+| ID | Decision | Options | Recommendation | Needed before |
+|---|---|---|---|---|
+| D-01 | May loan officers change project budgets? (S3, T30 fails) | (a) No: restrict `projects.edit_budget` to CEO, BD Manager, Project Supervisor. (b) Yes: keep and update T30. | (a) | M7 |
+| D-02 | Acting cap (seeded 25,000) and alternate CEO authority (seeded 50,000), and the acting overlap rule. | Confirm values, or change. | Confirm before any acting approval is enabled | M8 |
+| D-03 | Platform roles for officers (Technology, Finance, Agro, Estate). `staff_role_check` allows `ceo, admin, manager, loan_officer, cashier, client` (the T23 note mentions `requester`, which must be checked on live). | (a) Add a generic `staff` platform role, with authority only from seats. (b) Keep mapping officers onto `loan_officer` / `cashier`. | (a), since authority comes from seats and the platform role is only an account type | M5 |
+| D-04 | Who may create or end appointments (`org.manage_appointments`)? | CEO only; CEO and admin; board. | CEO and admin | M5 |
+| D-05 | Does the CEO hold manager-level operational rights (030), and may the CEO disburse loans? | Yes/no per permission. | Confirm per permission in the matrix | M7 |
+| D-06 | Does `admin` bypass business RLS, or only platform administration? Keep `admin_override_expense`? | No bypass plus break-glass seat; or keep bypass. | No bypass, break-glass with reason and audit | M7 |
+| D-07 | Approval snapshot: frozen **seat**, or frozen **named person**? | Seat (holder checked at decision time) or person. | Seat | M8 |
+| D-08 | Vacant seat in an approval route. | Escalate to parent seat, or hold. | Escalate to parent | M8 |
+| D-09 | Include `permission_groups` (blueprint 3.2)? | Yes or no. | No, unless management needs named bundles | M5 |
+| D-10 | Maximum delegation length and whether delegation may cover executive tier. | e.g. 30 days; executive excluded. | 30 days; executive excluded | M9 |
+| D-11 | Division and department of existing records (backfill mapping). | Management supplies the mapping per record type and existing staff. | Supplied as a reviewed mapping file | M6 |
+| D-12 | Staging project: pause or upgrade Supabase (plan limit of 2 active projects). | Pause an existing project, upgrade plan, or wait. | Owner decision | M11 |
+| D-13 | Cross-division access: list of explicit grants (for example loan officer reads Agro records). | Management list. | None granted until listed | M7 |
+| D-14 | K50,000 alternative approval rule (DEC-006). | Confirm, change, or drop. | Owner/management | M8 |
+| D-15 | Resubmitted requests: new instance (recommended) or reopen. | New instance / reopen. | New instance | M8 |
+| D-16 | Retention of audit log and demo data. | Retention period; demo cleanup date. | Keep audit indefinitely; demo removed before production | M4, M12 |
+| D-17 | Myziel Chilambe login. | Owner creates Supabase login. | Pending Auth until owner acts (per executive instruction) | M10 |
+| D-18 | Phase 10 sign-off: production backup and management approval. | Owner takes this responsibility. | Owner | M12 |
+
+---
+
+## 13. Phase 1 findings: how this design addresses each one
+
+| # | Finding (from Phase 1) | Design response | Step |
+|---|---|---|---|
+| S1 | Role lists duplicated across RLS, RPCs and frontend | Helper library (5.1), policy pattern (5.2), frontend contracts (9.2), no role lists in JS | M5, M7, M10 |
+| S2 | CEO parity missing in frontend and RLS | Authority from seats and permissions, not role text; CEO parity expressed as grants (4.2, D-05). 030 held. | M1, M7, M10 |
+| S3 | Loan officer can change project budget (D-01) | Permission `projects.edit_budget`, decided by D-01 | M7 |
+| S4 | Approval sequence not snapshotted | Snapshot at submission (6.2), append-only actions (6.3), seat frozen (D-07) | M8 |
+| S5 | Five SECURITY DEFINER functions executable by `anon` | EXECUTE revoked; RPC checks inside bodies (5.3) | M3 |
+| S6 | Audit rows do not record active position | Columns added (8.1) | M4 |
+| S7 | Migration history mismatch | Reconciliation (M2) before any further live change | M2 |
+| S8 | No department or division isolation | `division_id` and `department_id`, scoped permissions, explicit cross-division grants (5, 4, D-13) | M6, M7 |
+| S9 | Officer roles missing from `staff_role_check` | Generic `staff` platform role, authority from seats (D-03) | M5 |
+| S10 | Hardcoded names in UI | Lookups and `settings` row (9.3) | M10 |
+| S11 | Audit log immutability not verified | Revoke plus trigger plus test (8.2). Verification first. | M4 |
+| S12 | `docs/audit-and-roadmap.md` predates 027–030 | Superseded by Phase 1 and Phase 2 docs. Mark as superseded in M0. | M0 |
+| S13 | Mojibake in `docs/org-architecture-design.md` section 9 | Re-check and fix in M0 (documentation only). | M0 |
+
+Proposed corrections 1–8 from Phase 1 are covered: 1 (helpers and platform role), 2 (division and department), 3 (snapshot), 4 (delegations and permission catalogue), 5 (revoke anon), 6 (actor position and append-only), 7 (no role lists in frontend), 8 (migration reconciliation).
+
+---
+
+## 14. Test strategy for the target design
+
+- **Embedded suite** (`supabase/tests/run-010-011.js`): one test per helper, per policy, per decision rule, per delegation rule and per audit rule. Each correction is written to fail before the change and pass after.
+- **Isolation tests**: check `rowCount` on UPDATE, because RLS returns zero rows without an error (see existing finding notes in TESTING.md).
+- **Browser tests**: one check per role per visible control, on staging, then a smoke test on production after each live step.
+- **Acceptance**: the Phase 9 criteria (blueprint 9.12) are met on staging before M12.
+
+---
+
+## 15. What this design does not do
+
+- It does not choose business thresholds, approval routes, or cross-division access. Those are listed in section 12.
+- It does not change the live database, the repository migrations, or `index.html` / `js/*.js`.
+- It does not replace the existing demo tests (T28–T31). They remain and are extended in M5–M9.
+
+---
+
+## 16. Next actions (after review)
+
+1. Management answers section 12 (at minimum D-01, D-02, D-03, D-07, D-12).
+2. Approve M0–M2 (documentation, reconciliation). These are safe to start.
+3. Approve M3–M4 (security hardening, no behaviour change).
+4. Phase 3 onward begins only after items 1–3 are approved.
