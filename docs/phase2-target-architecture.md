@@ -636,3 +636,26 @@ Step 3 closing audit (catalog check on the full migration set, local PostgreSQL 
 - No critical gap found. Medium gaps recorded as deferred: `repayment_schedule` (financial, writable by staff roles), `client_communications`, `notification_reads`, `project_notifications`, `project_task_comments`, `project_templates` family and `people_processes`, which have no audit trigger. `people_processes` also matches staff to rows by `full_name` text, not by staff id. The fix is a future audit migration and an identity review. Neither is a Step 3 blocker.
 
 Step 3 status: **CLOSED FOR DEVELOPMENT** with the deferrals above. D-11 mapping and division-specific RLS remain pending management approval. No hosted Supabase test has been run.
+
+### Phase 4 Step 4: management authority and separation of duties (status)
+
+Migration `044_management_authority_separation.sql`, rollback `supabase/rollback/044_rollback_management_authority.sql`.
+- Review finding: the approval RPCs (`decide_management_request`, `decide_project_expense`, `admin_override_expense`, `decide_project_closure`, `approve_loan`, `disburse_loan`, `approve_expense_reversal`) already use position-based authority with no Admin role bypass. No change was needed for them.
+- Gap fixed: `record_repayment` allowed the `admin` role to record cash repayments. Admin is now removed. Manager, loan officer and cashier keep execution authority.
+- Gap fixed: `reverse_repayment` allowed the `admin` or `manager` role to reverse repayments with no approval. It now requires `private.can_decide_step('manager', auth.uid())`, the same approver-seat check used for other approvals. Admin status and a manager without an approver seat are refused.
+- Gap fixed: the `cashbook_staff_insert` policy let Admin insert ledger rows directly. Admin is removed. Manager and cashier keep direct insert access, as before.
+- Admin's organisational write access (migration 019) is unchanged. Admin still cannot approve or execute financial transactions.
+- Account history and audit rows are not altered. The rollback restores the 002 definitions exactly.
+- Tested in `supabase/tests/run-044-management-authority.js` (X1–X7): Admin refused on record, reverse and direct ledger insert; cashier still records and inserts; approver-seat holder passes the reversal gate; manager without a seat refused; rollback restores Admin's access and reapplication removes it again.
+
+Operational impact (management to confirm before go-live):
+- Castrol Chilambe (Admin, per migration 001) can no longer record repayments or reverse them. A cashier, manager or loan officer position or role must record repayments, and an approver seat must be held before reversals are possible.
+- Reversal approval is a single approver-seat check, as agreed for approvals. It does not yet enforce a second person separate from the original recorder. Two-person repayment reversal is not agreed and is not implemented.
+
+Deferred (needs management decision, not changed in this step):
+- `loans_delete_admin` (migration 003) still lets Admin hard-delete loan rows. Whether to remove it, restrict it, or keep it is pending.
+- Moving repayment recording behind a `loans.record_repayment` permission grant is pending. It needs position grants, or it fails closed for everyone.
+- Admin's direct write policies on org tables (019) remain, per Step 3 direction.
+- D-11 mapping and division-specific RLS remain pending.
+
+Step 4 status: **DEVELOPMENT COMPLETE, PENDING MANAGEMENT SIGN-OFF**. Regression run on local PostgreSQL 19: 037, 038, 039, 041, 042, 043, 044 and integrity suites all pass. No hosted Supabase test has been run. Nothing is pushed or deployed.
