@@ -86,6 +86,9 @@ Applied from empty (`000_baseline.sql`, then `001`-`011`) on an embedded Postgre
 | T22 | 027 | Manager refused a write to `position_assignments`; CEO allowed | PASS | Verified locally; 027 applied to live 2026-12-13 |
 | T23 | 028 | Approver-position holder (loan_officer role) approves a manager step; a manager with no position is refused once the seat is filled | PASS | Verified locally; 028 applied to live 2026-12-13 |
 | T24 | 029 | CEO can read and submit management requests (fixes Castrol's REQ-2026-010 not showing for Fridah) | PASS | Verified locally; 029 applied to live 2026-12-13 |
+| T25 | 030 | CEO can read a project (manager-parity read policy). Fails without 030 | PASS | Verified locally; 030 not yet applied to live |
+| T26 | 030 | CEO can submit and approve another person's project expense, but is refused approving their own. Fails without 030 | PASS | Verified locally; self-approval guard unchanged in `decide_project_expense` |
+| T27 | 030 | CEO is refused `admin_override_expense` (admin-only budget override) | PASS | Verified locally; passes with and without 030 |
 
 Live deployment 2026-12-12: 010, 011, 013 and 014 are applied to trimeldal-loans. After 011 the anon probe still returned 401 on the views, loans and audit_log. Run the 011 smoke checks (TESTING.md section D, if present) with a signed-in user.
 

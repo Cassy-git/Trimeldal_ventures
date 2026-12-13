@@ -370,6 +370,24 @@ async function as(c, uid, role, fn) {
     rec('T24', ceoSees.ok && ceoSees.r.rows[0].n === 1 && ceoSubmits.ok,
       `ceoReads=${ceoSees.ok ? ceoSees.r.rows[0].n : 'error'} ceoSubmits=${ceoSubmits.ok}`);
 
+    // T25-T27 (030): the CEO gets manager-level operational access, but not self-approval or the admin-only budget override
+    const seeProj = await as(c, F, 'authenticated', () => c.query(`select count(*)::int as n from public.projects where id=$1`, [pid]));
+    rec('T25', seeProj.ok && seeProj.r.rows[0].n === 1, `ceoReadsProject=${seeProj.ok ? seeProj.r.rows[0].n : seeProj.e}`);
+    // fresh project so earlier budget overrides do not affect the CEO approval test
+    const pid26 = (await c.query(`insert into public.projects(id,name,division_id,owner_name,budget) values ('P26','Proj26','DIV1','Owner',1000) returning id`)).rows[0].id;
+    const ownIns = await as(c, F, 'authenticated', () => c.query(
+      `insert into public.project_expenses(project_id,description,amount,requested_by_user_id) values ($1,'ceo own',10,$2) returning id`, [pid26, F]));
+    const selfDecide = ownIns.ok
+      ? await as(c, F, 'authenticated', () => c.query('select public.decide_project_expense($1,$2,$3)', [ownIns.r.rows[0].id, 'approved', 'self']))
+      : { ok: false, e: 'insert failed' };
+    const otherExp = (await c.query(
+      `insert into public.project_expenses(project_id,description,amount,requested_by_user_id) values ($1,'other',10,$2) returning id`, [pid26, R])).rows[0].id;
+    const otherDecide = await as(c, F, 'authenticated', () => c.query('select public.decide_project_expense($1,$2,$3)', [otherExp, 'approved', 'ceo ok']));
+    rec('T26', ownIns.ok && !selfDecide.ok && /own expenditure/.test(selfDecide.e) && otherDecide.ok,
+      `ceoSubmits=${ownIns.ok} selfApprovalRefused=${!selfDecide.ok} otherApproved=${otherDecide.ok}`);
+    const ceoOverride = await as(c, F, 'authenticated', () => c.query('select public.admin_override_expense($1,$2)', [otherExp, 'long enough reason here']));
+    rec('T27', !ceoOverride.ok && /Only an admin/.test(ceoOverride.e), `ceoOverrideRefused=${!ceoOverride.ok}`);
+
     // T19 (021): signed-in users can only read the org chart view
     const vg = (await c.query(`select privilege_type from information_schema.role_table_grants where table_name='v_org_chart' and grantee='authenticated'`)).rows.map(r => r.privilege_type);
     rec('T19', vg.length === 1 && vg[0] === 'SELECT', `authenticatedGrants=${vg.join(',')}`);
