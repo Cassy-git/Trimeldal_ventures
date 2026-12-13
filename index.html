@@ -642,6 +642,7 @@ function renderDashboard(m,d,c,admin){
  '<div class="ql"><h3>Portfolio snapshot</h3><p class="mut" style="margin-bottom:6px">Projected interest &amp; penalties: <strong>ZMW '+zmw(intInc)+'</strong></p><p class="mut" style="margin:0">Active borrowers: <strong>'+Object.keys(act.reduce(function(a,x){a[x.l.client_id]=1;return a},{})).length+'</strong></p></div>'+
  '</aside></div>'+
  '<dialog id="td"><form method="dialog" id="tf"><h2>Set a target</h2><label for="tm">Month</label><input class="in" id="tm" type="month" required value="'+c.mk+'"><label for="tc">Collections (ZMW)</label><input class="in" id="tc" type="number" min="0" step="0.01" required><label for="tdv">Disbursements (ZMW)</label><input class="in" id="tdv" type="number" min="0" step="0.01" value="0"><label for="tn">New clients</label><input class="in" id="tn" type="number" min="0" step="1" value="0"><div id="te" style="color:#B3261E;font-size:14px;min-height:20px;margin-bottom:8px" role="alert"></div><div class="dacts"><button class="btn o" type="button" id="tx">Cancel</button><button class="btn p" type="submit">Save</button></div></form></dialog>';
+ loadMgmtPanel(m);
  m.querySelectorAll('[data-rem]').forEach(function(b){b.onclick=function(){if(navigator.clipboard)navigator.clipboard.writeText(b.dataset.rem);b.textContent='Copied'}});
  $('#st').onclick=function(){if(!admin){$('#stm').textContent='Only administrators can set targets.';return}$('#td').showModal();$('#tc').focus()};
  $('#tx').onclick=function(){$('#td').close()};
@@ -650,6 +651,30 @@ function renderDashboard(m,d,c,admin){
   api('targets','?on_conflict=month',{method:'POST',headers:{'Content-Type':'application/json','Prefer':'resolution=merge-duplicates,return=minimal'},body:body})
   .then(function(){$('#td').close();finance('dashboard')}).catch(function(e){$('#te').textContent=e.message});
  });
+}
+
+// Management panel: approvals waiting on this user's step, overdue requests, latest rejections.
+// Admin sees every pending step. Other roles see only steps routed to their own role.
+function loadMgmtPanel(m){
+ var s=getSession();
+ if(!s)return;
+ api('management_requests','?select=id,title,amount,status,current_step,required_role,second_required_role,needed_by,requested_by,created_at&order=created_at.desc').then(function(rows){
+  var today=new Date().toISOString().slice(0,10),adm=s.role==='admin';
+  function stepRole(x){return x.current_step===2?x.second_required_role:x.required_role}
+  var pending=rows.filter(function(x){return x.status==='submitted'&&(adm||stepRole(x)===s.role)});
+  var overdue=rows.filter(function(x){return x.status==='submitted'&&x.needed_by&&x.needed_by<today});
+  var rejected=rows.filter(function(x){return x.status==='rejected'}).slice(0,5);
+  function rowOf(x){return [esc(x.id),esc(x.title),zmw(x.amount),esc(x.requested_by||'—'),esc(fd(x.needed_by))]}
+  var cols=[['Request'],['Title'],['Amount (ZMW)',1],['Requested by'],['Needed by']];
+  var box=document.createElement('section');
+  box.className='box';
+  box.style.marginBottom='18px';
+  box.innerHTML='<div class="bh"><h2>Management approvals</h2><a href="#/requests">Open requests</a></div>'+
+   '<h3>Waiting for your decision ('+pending.length+')</h3>'+table(cols,pending.map(rowOf),'Nothing is waiting for your decision.')+
+   '<h3>Overdue ('+overdue.length+')</h3>'+table(cols,overdue.map(rowOf),'No overdue requests.')+
+   '<h3>Recently rejected</h3>'+table(cols,rejected.map(rowOf),'No rejected requests.');
+  m.insertBefore(box,m.firstChild);
+ }).catch(function(){});
 }
 
 function renderLoansTab(m,d,c,s){
