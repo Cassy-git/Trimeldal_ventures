@@ -3,7 +3,7 @@
 Date: 2026-12-13
 Branch: `org-stage-3` (development only)
 Production: **Not approved.** Migrations 031–035 are not merged into `main`, applied to either Supabase project, or deployed. Migrations 027–029 are on `main` (028 applied live per DEC-007).
-Final decision recommendations (D-11, D-13, D-16 and the owner actions): see [phase2-management-decision-document.md](./phase2-management-decision-document.md). Open decision schedule N-01 to N-09 (PENDING MANAGEMENT APPROVAL): see [phase2-final-management-decisions.md](./phase2-final-management-decisions.md).
+Final decision recommendations (D-11, D-13, D-16 and the owner actions): see [phase2-management-decision-document.md](./phase2-management-decision-document.md). Open decision schedule N-01 to N-10 and G-01 to G-07: approved as management direction in `DECISIONS.md` DEC-009 (G-07 not approved). See [phase2-final-management-decisions.md](./phase2-final-management-decisions.md).
 
 ## Overall status
 
@@ -128,7 +128,7 @@ Conclusion: no residual routine lets a loan officer change `projects.budget`. Ea
 
 ## 4b. Rollback gap analysis (migrations 031–035)
 
-No rollback scripts exist. `supabase/migrations/rollback/` does not exist. Nothing below is a migration. These are the changes each rollback would have to reverse.
+Local rollback scripts now exist in `supabase/rollback/` (untracked, not run against production, not applied by the migration runner). They were exercised in an embedded PostgreSQL copy only (see the G-03 and rollback harness run). Not yet verified against the remote migration history. Nothing below is a migration. These are the changes each rollback reverses.
 
 | Migration | Changes made | Rollback needed | Data and governance risk |
 |---|---|---|---|
@@ -158,12 +158,15 @@ Status for every item is NOT VERIFIED until the owner returns the output of sect
 
 ## 5. Phase 2 exit checklist
 
+This table is a status snapshot by area. It is not the exit-gate schedule. The authoritative gates (GATE 1 to GATE 10) are in [phase2-final-management-decisions.md](./phase2-final-management-decisions.md) section 8.
+
 | Area | Requirement | Status |
 |---|---|---|
 | Management decisions | D-02, D-05, D-06, D-14, and the loan officer delete and staff read answers recorded | COMPLETED |
 | Management decisions | D-12 (staging) | PENDING OWNER ACTION (OPEN; local-only in use) |
 | Management decisions | D-01, D-03, D-04, D-07–D-10, D-13, D-15, D-16 approved (D-11 principle approved) | APPROVED |
-| Management decisions | D-11 draft mapping; D-16 non-audit retention period | PENDING MANAGEMENT |
+| Management decisions | D-11 draft mapping; D-16 non-audit retention period | PENDING MANAGEMENT (N-08 retention periods NOT SET; D-11 mapping pending) |
+| Management decisions | N-01 to N-10 and G-01 to G-06 | APPROVED DIRECTION (DEC-009). Not formal sign-off. G-07 OPEN. See section 8 of the decision schedule |
 | Management decisions | D-17, D-18 | PENDING OWNER ACTION |
 | Organisational structure | Architecture defined (section 2). Draft mapping awaits management verification | PENDING MANAGEMENT (D-11 mapping) |
 | Position and appointment architecture | Designed. Positions independent of employees. Appointment catalogue exists | COMPLETED (design). Appointment RPCs NOT BUILT (M5/M9) |
@@ -180,7 +183,7 @@ Status for every item is NOT VERIFIED until the owner returns the output of sect
 
 1. Live database state is NOT VERIFIED: RLS, grants, SECURITY DEFINER, `staff_role_check`, audit triggers.
 2. Live migration history does not match the repo (no remote entries for local 000–035; nine unexplained remote entries). Migration 028 is documented as applied but has no matching remote entry. Root cause unknown. **High until explained.**
-3. No rollback scripts for 031–035. **High before any live change.**
+3. Rollback scripts for 031–035 exist locally but are unverified against the remote migration history. **High before any live change.**
 4. Residual legacy role gating on project routines (section 4a). **Medium.**
 5. `admin_override_expense` remains. Disposition depends on D-06. **Medium.**
 6. No browser regression tests for loan, project, staff and approval flows. **Medium.**
@@ -200,7 +203,7 @@ Status for every item is NOT VERIFIED until the owner returns the output of sect
 
 **A. Management (decisions only; no approval is assumed)**
 
-1. Approve or amend D-01, D-03, D-04, D-07, D-08, D-09, D-10, D-15, D-16 using the recommendations in the review pack, and record in `DECISIONS.md`.
+1. None of D-01 to D-10 or D-15 needs further approval; they are APPROVED in `DECISIONS.md`. Management may amend them only by a new recorded decision.
 2. Verify the D-11 draft mapping (register Part A). The D-13 grants list (register Part B) is empty and stays that way unless management authorises an exception.
 3. Confirm the non-audit retention period for D-16. Audit retention itself is approved as indefinite.
 
@@ -227,7 +230,7 @@ Record the output in the technical review. Do not run anything that writes.
 
 ## 9. Can Phase 3 safely begin?
 
-**No.** The approval decisions are pending, the live database is NOT VERIFIED, the migration history is unexplained, and no rollback scripts exist. Phase 3 is blocked until management authorises it in writing.
+**No.** The live database is NOT VERIFIED, the migration history is unexplained, and the rollback scripts have not been verified against the live database. Phase 2 remains OPEN and Phase 3 remains NOT AUTHORISED until management authorises it in writing.
 
 ---
 

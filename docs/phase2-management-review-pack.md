@@ -43,7 +43,7 @@ This pack contains no migration, application code, schema or production data cha
 1. Residual SECURITY DEFINER routines that update `projects` (migrations 007, 009, 011). Role gating must be reviewed before go-live.
 2. Live policies, grants and migration history (S7) have not been compared with the repo.
 3. Hosted Supabase Auth behaviour (JWT claims, `auth.uid()`) is not verified by the embedded suite.
-4. No rollback scripts for 031–035.
+4. Rollback scripts for 031–035 exist locally but are not verified against the remote database.
 5. No browser regression tests for loan, project, staff and approval flows.
 6. T23 role value (`staff` or `requester`) to be checked against the live `staff_role_check`.
 7. Full RLS replacement across business tables, approval snapshot tables and RPCs (M8), delegation RPCs (M9) and frontend integration (M10) are not built.

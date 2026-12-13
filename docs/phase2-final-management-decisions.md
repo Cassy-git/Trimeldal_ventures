@@ -3,7 +3,7 @@
 **Company:** Trimeldal Ventures Limited
 **Project:** Enterprise Management System, Phase 2
 **Branch:** `org-stage-3` (baseline `6daa003`)
-**Status:** FOR MANAGEMENT REVIEW. Every item below is **PENDING MANAGEMENT APPROVAL** unless it is already recorded as APPROVED in `DECISIONS.md`. The recommendations here are not decisions.
+**Status (updated 2026-12-13):** the recommended direction for R1–R4, N-01 to N-10 and G-01 to G-06 is approved as management direction, recorded in `DECISIONS.md` DEC-009, with the scope limits stated there. G-07 is not approved. The per-item status lines in sections 2 and 3c below are the status at the time of drafting and are superseded by DEC-009. Approval does not authorise production implementation or Phase 3.
 
 Authoritative record: [DECISIONS.md](../DECISIONS.md). Supporting analysis: [phase2-management-decision-document.md](./phase2-management-decision-document.md) (Parts A–E) and [phase2-d11-d13-registers.md](./phase2-d11-d13-registers.md).
 
@@ -149,6 +149,38 @@ Each entry shows the issue, the repository evidence, the alternatives, the recom
 
 The management proposal's names "Property Management" and "Agricultural Operations" are not division names in the schema. They are compared with the existing supervisory orgs and seats below.
 
+**Display names:** the management dashboard uses the same seven names as the schema, character for character. No division is duplicated, renamed or added by this schedule.
+
+**Current division managers (operational assignments, not formal appointments):**
+
+| Division (`divisions.id`) | Manager per management dashboard | Matches seed (`003` manager_name) | Formal appointment evidence in `DECISIONS.md` | Assessment |
+|---|---|---|---|---|
+| Corporate / Head Office (`corporate`) | Castrol Chilambe | Yes (003 line 201) | Castrol is Admin and BD Manager (line 165); the Corporate division manager is not stated | Operational assignment only. Not an approved appointment |
+| Trimeldal Agro (`agro`) | Castrol Chilambe | Yes (003 line 200) | Castrol holds acting Head of Agro, 2026-12-12 to 2027-03-12 (line 163) | Acting seat recorded. Division manager link not approved |
+| Trimeldal Insurance (`insurance`) | Fridah Chishimba | Yes (003 line 197) | None found | Operational assignment only. No approval record |
+| Trimeldal Investments (`investments`) | Castrol Chilambe | Yes (003 line 196) | None found | Operational assignment only. No approval record |
+| Trimeldal Loans (`financial`) | Fridah Chishimba | Yes (003 line 195) | Fridah is substantive Business Operations Manager and Acting CEO (line 169) | Operational assignment only. No approval record. Possible overlap with the Acting CEO role. Management to confirm |
+| Trimeldal Properties (`properties`) | Castrol Chilambe | Yes (003 line 199) | Castrol holds acting Head of Properties (line 163) | Acting seat recorded. Division manager link not approved |
+| Trimeldal Technologies (`technologies`) | Castrol Chilambe | Yes (003 line 198) | Castrol holds acting Head of Technologies (line 163) | Acting seat recorded. Division manager link not approved |
+
+Rules for this table:
+- The `manager_name` column is free text in the seed. It is not a position, a seat or an approval. The approval route under D-07 uses seats, not this field.
+- Only the acting seats in `DECISIONS.md` lines 163 and 169 are recorded appointments. Each is still subject to the approval the document records. None of the division-manager assignments above is a formal appointment.
+- Fridah Chishimba is recorded as both Acting CEO and manager of two divisions (Loans, Insurance). Management should confirm whether this is intended before any seat is linked to a division.
+- No seat, reporting line or division record has been changed to match the dashboard.
+
+**Dashboard financial figures (reported, not verified):**
+
+The management dashboard currently shows:
+- Trimeldal Loans actual income: K440.
+- Corporate / Head Office project budget: K1,500.
+- Trimeldal Loans project budget: K4,000.
+- Trimeldal Technologies financial and project figures: blank.
+
+These are dashboard figures. They are not evidence of approved annual budgets, not audited financial results, and not verified against the database in this review. Budgets remain subject to D-01 and the approval process.
+
+**Relationship assessment (organisational structure):**
+
 | Relationship | Repository evidence | Assessment and recommendation | Decision |
 |---|---|---|---|
 | Trimeldal Loans and Prime Finance | `financial` division (display "Trimeldal Loans"); Prime Finance Manager seat (`025_org_seed_phase3_positions.sql`, proposed) | Prime Finance is undefined. Conditional business unit under `financial` (N-03) | N-03 PENDING |
@@ -165,6 +197,52 @@ The management proposal's names "Property Management" and "Agricultural Operatio
 - No reporting line is invented here. Reporting lines in 026 are proposals only.
 - No division is created, renamed or mapped without approval.
 - The seven division codes are not renamed.
+
+### 3c. Governance review: roles, separation of duties and controls
+
+**Status:** every recommendation below is **PENDING MANAGEMENT APPROVAL**. Nothing here changes an approved decision in `DECISIONS.md`. Code evidence comes from the migrations. Live behaviour is **NOT VERIFIED**.
+
+**1. Current operational assignments (not formal appointments)**
+- **Fridah Chishimba:** Acting CEO from 2026-12-12 to 2027-03-12, authorised by Castrol as Admin (`DECISIONS.md` line 169). Substantive Business Operations Manager (line 169). Dashboard manager of Trimeldal Loans and Trimeldal Insurance. The division-manager links have no approval record. This is a dual responsibility that management must confirm in writing.
+- **Castrol Chilambe:** Admin and BD Manager (line 165). Designated alternate CEO (line 167). Acting Head of Agro, Properties and Technologies (line 163). Dashboard manager of Corporate, Investments, Technologies, Properties and Agro. Castrol is therefore the most concentrated holder of approval routes.
+- Acting appointments are fixed-term, with a hard end date of at most 90 days, and never self-authorised (`supabase/migrations/019_org_structure.sql` line 86). The division-manager links are a different matter: they are text in `divisions.manager_name` and are not appointments.
+
+**2. What exists in the repository**
+
+| Function | Role or seat in repository | Status |
+|---|---|---|
+| Acting CEO | `ceo` role (031 line 11); acting seat (019, 020, seed 024) | Fridah, acting (line 169) |
+| Business Operations Manager | Named in reporting lines (`026` line 6); seat not separately confirmed in the seeds | Fridah, substantive (line 169) |
+| Division manager | `divisions.manager_name` (text, 003 line 187) | Dashboard only. No seat |
+| Finance Officer | **No role and no seat** in the migrations or seeds | Not defined. Management to define or drop the term |
+| Loan Officer | `loan_officer` role (031 line 11). No seat in the seeds | Role only |
+| Cashier | `cashier` role. Cashier seats proposed and inactive (`025` lines 30, 32) | Role active. Seats proposed |
+| Approval authority | Approval rules and seats (`028`; D-07 seat-based) | Approved principle (D-07) |
+
+**3. Self-approval and separation of duties: what the code enforces**
+
+| Control | Where in the code | Enforced | Gap |
+|---|---|---|---|
+| Requester cannot approve or reject own management request | `006` line 148; `011` line 124; `016` line 39; `023` line 142; `028` line 92 | Yes | None found. Live NOT VERIFIED |
+| Requester cannot approve own expenditure | `011` lines 174, 225 | Yes | None found. Live NOT VERIFIED |
+| Requester cannot record payment of own expenditure | `mark_project_expense_paid`, latest definition `011` lines 255–279. Role check `admin`, `manager`, `cashier` only | **No** | Gap. Requester check missing. A cashier or manager who raised an expenditure can record its payment once someone else approves it. Cashiers can raise expenditure (`007` RLS, lines 634–637) |
+| Disbursing a loan is separate from applying for and approving it | `disburse_loan`, only definition `002` lines 294–345. Role check `admin`, `manager`, `cashier` only. Status check allows `draft`, `submitted`, `assessed` and `approved` | **No** | Gap. No approval step is required before disbursement. No check against who originated the loan. A single cashier or manager can disburse from `draft` |
+
+Both gaps are in the code as it stands. They are not claimed as live behaviour. They are not covered by the wording of D-02 ("no self-approval, ... enforced in the database"), which covers approval rules; management should confirm that D-02 is read this way.
+
+**4. Recommended controls (all PENDING MANAGEMENT APPROVAL)**
+
+| Ref | Recommendation | Options | Recommended | Approver |
+|---|---|---|---|---|
+| G-01 | Dual role of the Acting CEO and division manager (Loans, Insurance) | (a) Keep both, confirmed in writing. (b) Name a separate approver for Loans and Insurance items that Fridah raises or that concern her own work | (a) and (b) together: confirm in writing, and during the acting term, route items Fridah raises to the designated alternate | Management |
+| G-02 | Separation of duties for money flows: requester, approver and payer or disburser must be three different people | Adopt as a rule, or keep the current partial rules | Adopt as a rule for expenditure and loans | Management |
+| G-03 | Database enforcement of G-02 | (a) Process rule only. (b) New migration: requester-not-payer check in `mark_project_expense_paid`; approved-status and originator-not-disburser checks in `disburse_loan` | (b), with tests written first. Not implemented in this review | Management, then owner (new migration) |
+| G-04 | Cashier role combines raising, paying and disbursing | (a) Keep. (b) Split raising and paying between seats | (b), once cashier seats are approved | Management |
+| G-05 | Concentration: Castrol holds admin, alternate CEO, BD Manager, three acting heads and five division-manager links | (a) Accept, with audit review. (b) Name a second approver for the affected money flows | (b), or document (a) with a named reviewer | Management |
+| G-06 | Division-manager links | (a) Confirm each as a formal appointment. (b) Remove the text field and use seats only | (a) or (b), decided per division. The dashboard is not evidence of an appointment | Management |
+| G-07 | Define "Finance Officer" | (a) Define as a seat. (b) Drop the term | Management decision. No seat is proposed here | Management |
+
+No delegation rule is proposed beyond the approved D-10 (30 days, executive tier excluded) and N-07 (temporary division access, pending).
 
 ---
 
@@ -193,6 +271,7 @@ The management proposal's names "Property Management" and "Agricultural Operatio
 | 5 | Remote migration history not verified (nine remote-only entries; 028 undocumented in the remote list) | NOT VERIFIED | Phase 3 |
 | 6 | Rollback scripts for migrations 031–035 missing | BLOCKED (no scripts exist) | Any deployment |
 | 7 | Production backup evidence and owner sign-off | PENDING OWNER ACTION (D-18) | Any production change |
+| 8 | Separation-of-duties gaps in `disburse_loan` (002) and `mark_project_expense_paid` (011), see 3c | Code gap, NOT VERIFIED live; fix needs a new migration (G-03) | Any fix; not before Phase 2 approval |
 
 No live check has been run in this pass. Any live check must be read-only and approved first. `supabase db dump` is not to be used again without a safer method (O-04).
 
@@ -208,12 +287,24 @@ No live check has been run in this pass. Any live check must be read-only and ap
 | F-4 | `docs/org-architecture-design.md` line 16 states "10 years minimum" for approval records as a rule | `docs/org-architecture-design.md` (not in the Phase 2 review list) | **Flagged, not changed**. Management to say whether it is superseded by DEC-006 and D-16 |
 | F-5 | Prime Finance: management proposal (business unit under Loans) differs from the register's "do not map yet" | `phase2-d11-d13-registers.md` A.3b | Shown as conditional (N-03) |
 | F-6 | Audit archive wording differs: "secure, access-controlled archive" (proposal) and "archive outside the database" (decision document) | N-09 | Combined. Both are compatible |
+| F-7 | "Finance Officer" is used in the review scope but does not exist as a role or seat | Section 3c, G-07 | Flagged. Management to define or drop the term |
+| F-8 | Loan disbursement and expense payment have no requester or originator check, although D-02 says "no self-approval ... enforced in the database" for approval rules | Section 3c, G-02, G-03; `002` lines 294–345; `011` lines 255–279 | Flagged, not changed. Management to confirm how D-02 is read |
 
 ---
 
 ## 7. Summary: what requires approval
 
-**Pending management approval (decisions):** N-01 to N-09 (and N-10 for the owner with counsel).
+**Approved as management direction (DEC-009, 2026-12-13):** R1–R4, N-01 to N-10 and G-01 to G-06, each with the scope limit recorded in DEC-009.
+
+**Still open after DEC-009:**
+- R2 and G-01: name the independent alternate.
+- G-05: name the second approver for money flows.
+- G-06: choose, per division, between a formal appointment and removing the text field.
+- G-07: define "Finance Officer" or drop the term.
+- The eight sign-off positions in the design document, section 0: not in the approval instruction.
+- N-02: creation of the `mobile_money` division, and verification of the D-11 mapping.
+- N-03: Prime Finance definition, before any seat or mapping.
+- N-08 and N-10: counsel review and hosting verification (owner).
 
 **Pending owner action (not management decisions):**
 - **O-01 / D-17:** Myziel Chilambe's login and onboarding.
@@ -226,4 +317,52 @@ No live check has been run in this pass. Any live check must be read-only and ap
 
 **Not approved and not implied by this schedule:** Phase 3, any migration, any live change, any deployment, and any merge to `main`.
 
-**Phase 2 status:** NOT READY FOR FINAL SIGN-OFF until N-01 to N-09 are decided and the technical blockers in section 5 are closed or formally accepted.
+**Phase 2 status:** NOT READY FOR FINAL SIGN-OFF until N-01 to N-10 and G-01 to G-07 are decided and the technical blockers in section 5 are closed or formally accepted.
+
+---
+
+## 8. Phase 2 Exit Gates and Phase 3 Entry Criteria
+
+This is the single authoritative exit-gate schedule. [phase3-readiness-assessment.md](./phase3-readiness-assessment.md) section 9 and [phase2-management-closure-report.md](./phase2-management-closure-report.md) section 5 are status views that must agree with it.
+
+**Item-to-gate mapping** (where each open item is decided):
+
+| Gate | Related items |
+|---|---|
+| GATE 1 | N-01, N-04, N-07, N-08, N-09, N-10 |
+| GATE 2 | N-02, N-03, N-05, G-01, G-06, G-07 |
+| GATE 3 | G-02, G-04, G-05 |
+| GATE 4 | N-06 |
+| GATE 5 | Technical blockers 1 to 5 (section 5) |
+| GATE 6 | G-03; blocker 8 (section 5) |
+| GATE 7 | Blocker 6: rollback scripts for 031–035, and blocker 5 (section 5) |
+| GATE 8 | Blocker 7 and D-18 (owner) |
+| GATE 9 | Phase 3 plan in [phase3-readiness-assessment.md](./phase3-readiness-assessment.md) |
+| GATE 10 | Written management authorisation |
+
+**Gate status and evidence** (as at 2026-12-13):
+
+| Gate | Requirement | Evidence required | Status |
+|---|---|---|---|
+| GATE 1 | Management decisions approved | Signed-off decisions in `DECISIONS.md` | **Partly met.** Recorded in DEC-009 from the instruction. No signed document exists. Risk owner must accept this as evidence |
+| GATE 2 | Organisational structure approved | Confirmed divisions, departments, positions and reporting lines | **Partly met.** Structure approved (N-01 to N-05). Open: D-11 mapping verification, `mobile_money` not created, Prime Finance undefined, G-06 per-division choice, alternate and second approver not named |
+| GATE 3 | Approval and separation-of-duties design approved | Approved authority matrix and self-approval controls | **Partly met.** R1–R4 and G-02 approved. The eight design positions are not approved. Alternate names outstanding |
+| GATE 4 | D-13 permission architecture resolved | Approved division-scoped permission design | **Partly met.** N-06 approved as direction. The design is not yet written as an approved specification |
+| GATE 5 | Technical security review completed | Verified RLS, grants, SECURITY DEFINER functions and audit triggers | **Not met.** Live checks are NOT VERIFIED. Requires explicit authorisation (O-04) |
+| GATE 6 | Loan and expense control gaps addressed in the implementation plan | Approved remediation specifications and tests | **Not met.** G-03 tests exist locally (`supabase/tests/run-031-035-rollback-g03.js`, untracked): 2 PASS (E3, L2), 4 expected FAIL (E1, E2, L1, L3) that document the open gaps. No remediation specification exists yet. Tests must not be weakened to pass |
+| GATE 7 | Migration safety established | Rollback scripts, migration validation and recovery plan | **Partly met.** Local rollback scripts for 031–035 exist in `supabase/rollback/` (untracked). In an embedded PostgreSQL copy they apply in reverse order, the data-loss guards refuse without confirmation, and a reapply round trip passes. Outstanding: no live or remote migration-history verification (blocker 5), no approved recovery plan, and no validation against production |
+| GATE 8 | Backup and recovery readiness confirmed | Verified backup evidence and owner sign-off | **Not met.** D-18 is an owner action |
+| GATE 9 | Phase 3 implementation plan approved | Sequenced implementation plan, test strategy and deployment controls | **Not met.** Plan not yet approved |
+| GATE 10 | Formal Phase 3 authorisation | Explicit management approval recorded in `DECISIONS.md` | **Not met.** Phase 3 NOT AUTHORISED |
+
+**Exit-gate rules:**
+1. All gates must be satisfied before Phase 2 can be formally closed.
+2. Recommendations must not be treated as approved decisions.
+3. A technical item cannot be marked verified without supporting evidence.
+4. Any exception must have documented management approval, justification, risk owner and mitigation.
+5. Passing the exit gates does not automatically authorise production deployment.
+6. Phase 3 implementation requires explicit management authorisation.
+
+**Current position: Phase 2 remains OPEN. Phase 3 implementation is NOT AUTHORISED.**
+
+Detailed entry and exit criteria per Phase 3 stage are in [phase3-readiness-assessment.md](./phase3-readiness-assessment.md).

@@ -1,5 +1,43 @@
 # Decisions
 
+## DEC-009: Management direction on Phase 2 recommendations R1–R4, N-01–N-10, G-01–G-07 (2026-12-13)
+
+Source: instruction from Cassy-git (the user in this repository) on 2026-12-13: "Approve all R, N and G recommendations as the management direction. Authorise the documentation and technical preparation needed to close Phase 2, but keep production implementation and Phase 3 deployment on hold until the ten exit gates are satisfied."
+
+**Evidence limit:** no signed management approval document exists in the repository. This record is the instruction above. Signatures and a formal signed record remain outstanding (see GATE 1 in [phase2-final-management-decisions.md](./docs/phase2-final-management-decisions.md) section 8).
+
+**What this approves:** the recommended direction for each item, as set out in [management-decision-sheet.md](./docs/management-decision-sheet.md) and [phase2-final-management-decisions.md](./docs/phase2-final-management-decisions.md). Approval of a direction does not build, apply or deploy anything.
+
+| Ref | Approved direction | Scope limit (still open) |
+|---|---|---|
+| R1 | Accept the Admin (Castrol) authorisation of the Acting CEO appointment (2026-12-12 to 2027-03-12) as meeting the DEC-006 "granted by the CEO" wording for this appointment. DEC-006 is not edited | The per-staff `signoff.review` grant (C2) is not created. Creating it is a live change, on hold |
+| R2 | Sign-off conflicts go to an independent alternate | **Alternate not named.** Management must name the person |
+| R3 | Admin is excluded from submitting or approving sign-off packages. Admin keeps its system privileges. The 028 engine is not changed | Engine change needs a migration, on hold |
+| R4 | No CEO-role fallback for sign-off | Existing management-request fallback (028) is not changed |
+| N-01 | Division display name "Trimeldal Loans", slug `financial` | None |
+| N-02 | Mobile Money as an independent division, `mobile_money` | Division not created. Creation is a seed or migration, on hold. D-11 mapping still needs verification |
+| N-03 | Prime Finance as a business unit under Trimeldal Loans, conditional | No seat or mapping until Prime Finance is defined |
+| N-04 | Lending finance separated from corporate Finance and Administration. No seat in both | Seat design follows Phase 3 |
+| N-05 | HR and Legal and Compliance as departments under Corporate | Positions created only after heads are named |
+| N-06 | Database-enforced, division-scoped permissions | Build is Phase 3 work (on hold). D-13 approved wording is unchanged |
+| N-07 | Temporary division access up to 30 days | A new rule, not an extension of D-10 (delegations). Build on hold |
+| N-08 | Obtain legal advice and confirm statutory requirements before any non-audit retention period is set | Counsel review: O-05. No period is set. The DEC-006 10-year baseline is still subject to legal review |
+| N-09 | Secure, access-controlled audit archive, compatible with D-16 indefinite retention | Archive design and build on hold |
+| N-10 | Verify hosting location and Data Protection Act No. 3 of 2021 s.70 position before go-live | NOT VERIFIED. Owner with counsel |
+| G-01 | Keep the Acting CEO and division-manager roles, confirmed in writing. Route items Fridah raises, or that concern her own work, to a designated alternate during the acting term | **Alternate not named.** Written confirmation not yet recorded |
+| G-02 | Separation of duties for money flows: requester, approver and payer or disburser are different people | Rule adopted. Enforcement is G-03 |
+| G-03 | Database enforcement of G-02, option (b). Write tests first | Tests and migration not written. Production on hold |
+| G-04 | Split raising and paying between seats once cashier seats are approved | Cashier seats not yet approved |
+| G-05 | Name a second approver for the affected money flows | **Second approver not named** |
+| G-06 | Confirm each division-manager link as a formal appointment, or remove the text field, decided per division | **Per-division choice not yet made.** The dashboard is not evidence of an appointment |
+| G-07 | Not approved. The recommendation asked management to define "Finance Officer" or drop the term, so approval of the recommendation alone settles nothing | **OPEN.** Management must decide |
+
+**Not covered by this approval:** the eight recommended sign-off positions in [management-signoff-workflow-design.md](./docs/management-signoff-workflow-design.md) section 0. They remain PENDING MANAGEMENT APPROVAL.
+
+**Not changed by this approval:** D-01 to D-18 wording and status. D-13 stays "None until listed" and is not database-enforced. D-16 stays "Keep audit indefinitely; remove demo before production". D-17 and D-18 stay open owner actions. D-12 stays OPEN. Migrations, application code, Supabase production, `main` and deployment are unchanged.
+
+**Phase 2 and Phase 3 status:** Phase 2 remains OPEN. Phase 3 remains NOT AUTHORISED. Production implementation and Phase 3 deployment stay on hold until all ten exit gates in schedule section 8 are satisfied. GATE 5 (live verification), GATE 7 (rollback scripts for 031–035), GATE 8 (backup and owner sign-off) and GATE 9 and GATE 10 are not satisfied.
+
 ## DEC-008: Phase 2 target architecture, proposed configuration (2026-12-14)
 
 Source: `docs/phase2-target-architecture.md` section 12. The owner instructed that the recommended values below be used as the **proposed target configuration** for local implementation. Management approvals are recorded in the Status column and in the approval block below the table. A recommendation not marked **APPROVED** is still a proposal. Nothing here is applied to production. Production changes wait for the owner's approval of the implementation and testing report.

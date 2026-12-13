@@ -297,7 +297,7 @@ Also recorded: loan officers cannot delete projects; the generic staff platform 
 | Division-scoped access not enforced in the database | High | Open (blocks production use) |
 | Live RLS, grants, SECURITY DEFINER, audit triggers, staff constraint not verified | High | NOT VERIFIED |
 | Migration history mismatch with remote (nine remote-only entries; 028 undocumented) | High | NOT VERIFIED |
-| No rollback scripts for 031–035 | High | Open |
+| Rollback scripts for 031–035 exist locally (untracked) but are not verified against the remote database | High | Open |
 | Retention periods rely on secondary sources | Medium | Counsel to confirm |
 | Data residency (DPA s.70) unverified | Medium | NOT VERIFIED |
 | Organisational naming conflicts with seeds | Medium | Open pending N-01 to N-05 |
