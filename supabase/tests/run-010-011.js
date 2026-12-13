@@ -15,6 +15,7 @@ const A = '00000000-0000-0000-0000-00000000000a'; // admin
 const M = '00000000-0000-0000-0000-00000000000b'; // manager
 const C = '00000000-0000-0000-0000-00000000000c'; // cashier
 const R = '00000000-0000-0000-0000-00000000000d'; // requester (loan_officer)
+const P = '00000000-0000-0000-0000-0000000000f0'; // approver-position holder (no admin/manager role)
 
 const shim = `
 create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
@@ -71,6 +72,12 @@ async function as(c, uid, role, fn) {
 
     await c.query(`insert into auth.users(id,email) values ('${A}','a@t'),('${M}','b@t'),('${C}','c@t'),('${R}','d@t')`);
     await c.query(`insert into public.staff(user_id,full_name,role) values ('${A}','Admin','admin'),('${M}','Manager','manager'),('${C}','Cashier','cashier'),('${R}','Requester','loan_officer')`);
+    // Approvals now require a current approver-position seat (038). P holds one from the start.
+    await c.query(`insert into auth.users(id,email) values ('${P}','p@t')`);
+    await c.query(`insert into public.staff(user_id,full_name,role) values ('${P}','Approver','manager')`);
+    const finOrg = (await c.query(`insert into public.supervisory_orgs(name) values ('Early Finance Org') returning id`)).rows[0].id;
+    const finPos = (await c.query(`insert into public.positions(title,supervisory_org_id,is_approver) values ('Finance Approver',$1,true) returning id`, [finOrg])).rows[0].id;
+    await c.query(`insert into public.position_assignments(position_id,staff_id,kind) values ($1,(select staff_id from public.staff where user_id=$2),'substantive')`, [finPos, P]);
     await c.query(`insert into public.divisions(id,name) values ('DIV1','Div 1') on conflict do nothing`);
     const pid = (await c.query(`insert into public.projects(id,name,division_id,owner_name,budget) values ('P1','Proj','DIV1','Owner',1000) returning id`)).rows[0].id;
     let pidGlobal; const exp = async (amount) => (await c.query(
@@ -81,7 +88,7 @@ async function as(c, uid, role, fn) {
 
     // T1 / T2 / T4(PAY)
     const e1 = await exp(100);
-    await as(c, M, 'authenticated', () => c.query('select public.decide_project_expense($1,$2,$3)', [e1, 'approved', 'ok to spend']));
+    await as(c, P, 'authenticated', () => c.query('select public.decide_project_expense($1,$2,$3)', [e1, 'approved', 'ok to spend']));
     const pay = await as(c, C, 'authenticated', async () => {
       await c.query('select public.mark_project_expense_paid($1,$2)', [e1, 'rcpt.pdf']);
       const inTx = (await c.query(`select current_setting('app.write_token.spend', true) v`)).rows[0].v;
@@ -104,11 +111,11 @@ async function as(c, uid, role, fn) {
 
     // T4: APPROVE / REJECT / PAY / VERIFY write audit rows with reason
     const e2 = await exp(50);
-    await as(c, M, 'authenticated', () => c.query('select public.decide_project_expense($1,$2,$3)', [e2, 'rejected', 'not needed now']));
+    await as(c, P, 'authenticated', () => c.query('select public.decide_project_expense($1,$2,$3)', [e2, 'rejected', 'not needed now']));
     const e3 = await exp(10);
-    await as(c, M, 'authenticated', () => c.query('select public.decide_project_expense($1,$2,$3)', [e3, 'approved', 'small ok']));
+    await as(c, P, 'authenticated', () => c.query('select public.decide_project_expense($1,$2,$3)', [e3, 'approved', 'small ok']));
     const cr = (await c.query(`insert into public.project_closure_requests(project_id,submitted_by,submitted_by_user_id) values ($1,'Requester','${R}') returning id`, [pid])).rows[0].id;
-    const ver = await as(c, M, 'authenticated', () => c.query('select public.decide_project_closure($1,$2,$3)', [cr, 'approved', 'verified closure']));
+    const ver = await as(c, P, 'authenticated', () => c.query('select public.decide_project_closure($1,$2,$3)', [cr, 'approved', 'verified closure']));
     const rows = (await c.query(`select action, reason, entity_type, business_process_type from public.audit_log where action in ('APPROVE','REJECT','PAY','VERIFY')`)).rows;
     const by = a => rows.filter(r => r.action === a);
     const ok4 = ver.ok && by('APPROVE').some(r => r.reason) && by('REJECT').some(r => r.reason === 'not needed now') &&
@@ -117,12 +124,13 @@ async function as(c, uid, role, fn) {
 
     // T5: admin_override_expense
     const eo = await exp(5000); // committed 110 + 5000 > 1000
-    const nonAdmin = await as(c, M, 'authenticated', () => c.query('select public.admin_override_expense($1,$2)', [eo, 'long enough reason here']));
-    const shortReason = await as(c, A, 'authenticated', () => c.query('select public.admin_override_expense($1,$2)', [eo, 'short']));
+    // Non-approver (requester R, no seat) is refused even though the override reason is valid.
+    const nonAdmin = await as(c, R, 'authenticated', () => c.query('select public.admin_override_expense($1,$2)', [eo, 'long enough reason here']));
+    const shortReason = await as(c, P, 'authenticated', () => c.query('select public.admin_override_expense($1,$2)', [eo, 'short']));
     const within = await exp(1);
-    const notNeeded = await as(c, A, 'authenticated', () => c.query('select public.admin_override_expense($1,$2)', [within, 'long enough reason here']));
+    const notNeeded = await as(c, P, 'authenticated', () => c.query('select public.admin_override_expense($1,$2)', [within, 'long enough reason here']));
     const anon = await as(c, A, 'anon', () => c.query('select public.admin_override_expense($1,$2)', [eo, 'long enough reason here']));
-    const good = await as(c, A, 'authenticated', () => c.query('select public.admin_override_expense($1,$2)', [eo, 'board approved overspend']));
+    const good = await as(c, P, 'authenticated', () => c.query('select public.admin_override_expense($1,$2)', [eo, 'board approved overspend']));
     const ov = (await c.query(`select reason from public.audit_log where action='OVERRIDE'`)).rows;
     rec('T5', !nonAdmin.ok && !shortReason.ok && !notNeeded.ok && !anon.ok && good.ok && ov.length === 1 && ov[0].reason === 'board approved overspend',
       `nonAdmin=${!nonAdmin.ok} short=${!shortReason.ok} withinBudget=${!notNeeded.ok} anon=${!anon.ok} adminOk=${good.ok}${good.e ? ' err=' + good.e : ''} overrideRows=${ov.length}`);
@@ -180,8 +188,8 @@ async function as(c, uid, role, fn) {
 
     // T11 (016): return for rework, requester resubmits, comment required, only requester resubmits
     const rq = (await c.query(`insert into public.management_requests(title,request_type,amount,requested_by,requested_by_user_id) values ('Rework test','other',100,'Requester','${R}') returning id`)).rows[0].id;
-    const noComment = await as(c, A, 'authenticated', () => c.query('select public.decide_management_request($1,$2,$3)', [rq, 'returned', '']));
-    const ret = await as(c, A, 'authenticated', () => c.query('select public.decide_management_request($1,$2,$3)', [rq, 'returned', 'add a quote']));
+    const noComment = await as(c, P, 'authenticated', () => c.query('select public.decide_management_request($1,$2,$3)', [rq, 'returned', '']));
+    const ret = await as(c, P, 'authenticated', () => c.query('select public.decide_management_request($1,$2,$3)', [rq, 'returned', 'add a quote']));
     const wrongUser = await as(c, C, 'authenticated', () => c.query('select public.resubmit_management_request($1,$2,$3)', [rq, 'x', 100]));
     const resub = await as(c, R, 'authenticated', () => c.query('select public.resubmit_management_request($1,$2,$3)', [rq, 'quote attached', 150]));
     const again = await as(c, R, 'authenticated', () => c.query('select public.resubmit_management_request($1,$2,$3)', [rq, 'x', 150]));
@@ -220,7 +228,7 @@ async function as(c, uid, role, fn) {
     const nos = (await c.query(`select employee_no from public.staff order by employee_no`)).rows.map(r => r.employee_no);
     const editNo = await as(c, A, 'service_role', () => c.query(`update public.staff set employee_no='TRI-EMP-999' where user_id=$1`, [A]));
     const editSid = await as(c, A, 'service_role', () => c.query(`update public.staff set staff_id=gen_random_uuid() where user_id=$1`, [A]));
-    rec('T14', JSON.stringify(nos) === JSON.stringify(['TRI-EMP-001', 'TRI-EMP-002', 'TRI-EMP-003', 'TRI-EMP-004']) && !editNo.ok && !editSid.ok,
+    rec('T14', JSON.stringify(nos) === JSON.stringify(['TRI-EMP-001', 'TRI-EMP-002', 'TRI-EMP-003', 'TRI-EMP-004', 'TRI-EMP-005']) && !editNo.ok && !editSid.ok,
       `numbers=${nos.join(',')} editEmployeeNo=${!editNo.ok} editStaffId=${!editSid.ok}`);
 
     // T15 (019): org hierarchy and assignment rules
@@ -279,6 +287,9 @@ async function as(c, uid, role, fn) {
     const E = '00000000-0000-0000-0000-00000000000e'; // CEO
     await c.query(`insert into auth.users(id,email) values ('${E}','e@t')`);
     await c.query(`insert into public.staff(user_id,full_name,role) values ('${E}','CEO','ceo')`);
+    // Step 2 of two-step routes is decided by the CEO seat (position title match), not the 'ceo' role.
+    const ceoPos = (await c.query(`insert into public.positions(title,supervisory_org_id,is_approver) values ('CEO / Managing Director',$1,true) returning id`, [exec])).rows[0].id;
+    await c.query(`insert into public.position_assignments(position_id,staff_id,kind) values ($1,(select staff_id from public.staff where user_id=$2),'substantive')`, [ceoPos, E]);
     const band = async (amt) => (await c.query(`select first_role, second_role from public.approval_route('purchase', null, $1)`, [amt])).rows[0];
     const bands = [await band(5000), await band(5001), await band(25000), await band(25001)];
     const routeOk = bands[0].first_role === 'manager' && bands[0].second_role === null
@@ -539,5 +550,8 @@ async function as(c, uid, role, fn) {
     await pg.stop();
   }
   console.log(JSON.stringify(results));
+  const failed = results.filter(r => !r.ok).length;
+  if (failed || !results.length) { console.log(`FAILED: ${failed} failing check(s) of ${results.length}`); process.exitCode = 1; }
+  else console.log(`ALL ${results.length} CHECKS PASS`);
 })();
 

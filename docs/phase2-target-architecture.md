@@ -548,3 +548,29 @@ Proposed corrections 1–8 from Phase 1 are covered: 1 (helpers and platform rol
 2. Approve M0–M2 (documentation, reconciliation). These are safe to start.
 3. Approve M3–M4 (security hardening, no behaviour change).
 4. Phase 3 onward begins only after items 1–3 are approved.
+
+## 17. Phase 4 Step 1: identity and access control (status)
+
+Migration `038_identity_access_control.sql` with rollback `supabase/rollback/038_rollback_identity_access_control.sql`.
+
+Implemented:
+- `staff.status` (active / suspended / terminated) with reason, timestamp and actor. `is_active` is derived from status.
+- Audited `set_staff_status` (admin-only; no self-change; terminated is final; reason of at least 10 characters).
+- Hard delete of staff blocked (policy dropped, DELETE revoked, trigger always raises).
+- `current_staff_role()` returns `'none'` instead of NULL for unknown or inactive users, so guards fail closed.
+- Approval authority is positions-only (`private.can_decide_step` requires active status and an approver seat). The Admin bypass and vacant-seat role fallback are removed from the approval, expense, override and closure functions.
+- Sign-in shows distinct suspended and terminated messages (`index.html`).
+
+Evidence:
+- `run-038-identity.js`: 11 of 11 PASS.
+- `run-010-011.js`: 43 of 43 PASS (T1–T21 updated for position-based approval).
+- `run-031-035-rollback-g03.js`, `run-037-delegations.js`, `run-integrity.js`: exit 0.
+
+Known limitations and open items:
+- Rollback round trip maps a terminated leaver to `suspended` (backfill from `is_active=false`). Disclosed as INFO in the 038 test.
+- Admin roles on payment, disbursement and reversal are unchanged pending management confirmation.
+- Acting-approver cap no longer exempts admin/CEO roles (confirm intent).
+- Delegated approval (037) is not yet wired into `can_decide_step`; approval fails closed until it is.
+- MFA and server-side session expiry depend on Supabase configuration and are not testable locally.
+- Hosted Supabase unverified; staging blocked by D-12. Division scoping awaits D-11.
+- `approved_by_user_id` approver-not-disburser limitation remains open.

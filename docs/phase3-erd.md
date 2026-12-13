@@ -1,6 +1,6 @@
 # Enterprise database ERD (Phase 3)
 
-Generated from the catalog after applying all 33 migrations in `supabase/migrations` (000–037) on an empty embedded PostgreSQL.
+Generated from the catalog after applying all 34 migrations in `supabase/migrations` (000–037) on an empty embedded PostgreSQL.
 Regenerate with `node supabase/tests/generate-erd.js`. Do not edit by hand.
 
 Tables: 46. Foreign keys: 48.
@@ -545,6 +545,10 @@ erDiagram
     text work_address
     uuid staff_id
     text employee_no
+    text status
+    text status_reason
+    timestamp_with_time_zone status_changed_at
+    uuid status_changed_by
   }
   staff_permissions {
     uuid id PK
