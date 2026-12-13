@@ -341,6 +341,27 @@ async function as(c, uid, role, fn) {
     const ceoWrite = await appoint(F);
     rec('T22', !mgrWrite.ok && ceoWrite.ok, `managerWrite=${mgrWrite.ok ? 'allowed' : 'refused'} ceoWrite=${ceoWrite.ok ? 'allowed' : 'refused'} ceoStaff=${sF}`);
 
+    // T23 (028): a current approver-position holder can decide a step; once that seat is filled, a manager by role alone is refused
+    const G = '00000000-0000-0000-0000-000000000010'; // loan_officer role, holds an approver position
+    await c.query(`insert into auth.users(id,email) values ('${G}','g@t')`);
+    await c.query(`insert into public.staff(user_id,full_name,role) values ('${G}','Approver','loan_officer')`);
+    const sG = await sid(G);
+    const orgOfHead = (await c.query('select supervisory_org_id from public.positions where id=$1', [headTech])).rows[0].supervisory_org_id;
+    const pAppr = (await c.query(`insert into public.positions(title,supervisory_org_id,is_approver) values ('T23 Approver',$1,true) returning id`, [orgOfHead])).rows[0].id;
+    await c.query(`insert into public.position_assignments(position_id,staff_id,kind,effective_end,authorised_by) values ($1,$2,'acting',current_date+30,$3)`, [pAppr, sG, sF]);
+    const r7 = await mk(10000, R);
+    const r8 = await mk(10000, R);
+    await c.query(`update public.management_requests set required_role='manager', second_required_role=null where id in ($1,$2)`, [r7, r8]);
+    const byPos = await decide(G, r7);
+    // M already holds Head of Technologies (T21), so use a manager with no position for the refusal case
+    const N = '00000000-0000-0000-0000-000000000011';
+    await c.query(`insert into auth.users(id,email) values ('${N}','n@t')`);
+    await c.query(`insert into public.staff(user_id,full_name,role) values ('${N}','Plain Manager','manager')`);
+    const byRole = await decide(N, r8);
+    const r7st = await reqRow(r7);
+    rec('T23', byPos.ok && r7st.status === 'approved' && !byRole.ok && /not allowed/.test(byRole.e),
+      `positionHolderApproved=${byPos.ok} r7=${r7st.status} managerByRoleRefused=${!byRole.ok}`);
+
     // T19 (021): signed-in users can only read the org chart view
     const vg = (await c.query(`select privilege_type from information_schema.role_table_grants where table_name='v_org_chart' and grantee='authenticated'`)).rows.map(r => r.privilege_type);
     rec('T19', vg.length === 1 && vg[0] === 'SELECT', `authenticatedGrants=${vg.join(',')}`);
