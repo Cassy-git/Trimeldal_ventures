@@ -310,7 +310,7 @@
     $('#ctx').onclick = function () { dl.close(); };
     $('#ctxf').addEventListener('submit', function (ev) {
       ev.preventDefault();
-      api('company_transactions', '', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Prefer': 'return=minimal' }, body: JSON.stringify({ division_id: $('#ctd').value, category: $('#ctc').value, amount: +$('#cta').value, tx_date: $('#ctdt').value, method: $('#ctm').value, description: $('#ctds').value.trim(), recorded_by: USER }) })
+      rpc('record_company_transaction', { p_division_id: $('#ctd').value, p_category: $('#ctc').value, p_amount: +$('#cta').value, p_tx_date: $('#ctdt').value, p_method: $('#ctm').value, p_description: $('#ctds').value.trim() })
         .then(function () { dl.close(); companyFinancePage(); }).catch(function (e) { $('#cte').textContent = e.message; });
     });
     dl.showModal();
@@ -360,7 +360,7 @@
     $('#mmf').addEventListener('submit', function (ev) {
       ev.preventDefault();
       var bal = +$('#mmb').value || 0;
-      api('mobile_money_wallets', '', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Prefer': 'return=minimal' }, body: JSON.stringify({ provider: $('#mmp').value, account_name: $('#mma').value.trim(), account_number: $('#mmn').value.trim(), opening_balance: bal, current_balance: bal }) })
+      rpc('create_mobile_money_wallet', { p_provider: $('#mmp').value, p_account_name: $('#mma').value.trim(), p_account_number: $('#mmn').value.trim(), p_opening_balance: bal })
         .then(function () { dl.close(); companyFinancePage(); }).catch(function (e) { alert(e.message); });
     });
     dl.showModal();
@@ -376,11 +376,9 @@
     $('#mrx').onclick = function () { dl.close(); };
     $('#mrf').addEventListener('submit', function (ev) {
       ev.preventDefault();
-      var wid = parseInt($('#mrw').value, 10), w = d.mmw.filter(function (x) { return x.id === wid; })[0], act = +$('#mra').value;
-      Promise.all([
-        api('mobile_money_reconciliations', '', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Prefer': 'return=minimal' }, body: JSON.stringify({ wallet_id: wid, system_balance: w.current_balance, actual_balance: act, notes: $('#mrn').value.trim() || null, reconciled_by: USER }) }),
-        api('mobile_money_wallets', '?id=eq.' + wid, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'Prefer': 'return=minimal' }, body: JSON.stringify({ current_balance: act, last_reconciled_at: new Date().toISOString() }) })
-      ]).then(function () { dl.close(); companyFinancePage(); }).catch(function (e) { alert(e.message); });
+      var wid = parseInt($('#mrw').value, 10), act = +$('#mra').value;
+      rpc('reconcile_mobile_money_wallet', { p_wallet_id: wid, p_actual_balance: act, p_notes: $('#mrn').value.trim() || null })
+        .then(function () { dl.close(); companyFinancePage(); }).catch(function (e) { alert(e.message); });
     });
     dl.showModal();
   }
@@ -716,7 +714,7 @@
         $('#dvx').onclick = function () { dl.close(); };
         $('#dvf').addEventListener('submit', function (ev) {
           ev.preventDefault();
-          api('company_transactions', '', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Prefer': 'return=minimal' }, body: JSON.stringify({ division_id: id, category: $('#dvc').value, amount: +$('#dva').value, tx_date: $('#dvdt').value, description: $('#dvds').value.trim(), recorded_by: USER }) })
+          rpc('record_company_transaction', { p_division_id: id, p_category: $('#dvc').value, p_amount: +$('#dva').value, p_tx_date: $('#dvdt').value, p_description: $('#dvds').value.trim() })
             .then(function () { dl.close(); divisionWorkspace(id); }).catch(function (e) { alert(e.message); });
         });
         dl.showModal();

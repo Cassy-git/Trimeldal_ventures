@@ -1,7 +1,7 @@
 # Phase 2: Target Architecture Design (for management review)
 
 Date: 2026-12-13
-Status: **DEVELOPMENT STAGE – PHASE 2 CLOSED, PHASE 3 CLOSED (VERIFIED ITEMS; DEFERRED ITEMS RECORDED), PHASE 4 IN PROGRESS – NOT FOR PRODUCTION**
+Status: **DEVELOPMENT STAGE – PHASE 2 CLOSED, PHASE 3 CLOSED (VERIFIED ITEMS; DEFERRED ITEMS RECORDED), PHASE 4 IN PROGRESS (STEP 5 PENDING SIGN-OFF) – NOT FOR PRODUCTION**
 
 Migrations 031–040 are implemented on the `org-stage-3` development branch and tested in the embedded PostgreSQL suite (local PostgreSQL 19 only; no hosted Supabase). Current results: `run-031-035-rollback-g03.js` 61 PASS, 0 FAIL; `run-010-011.js` 44 PASS, exit 0; `run-039-rollback-history.js` 6 PASS, 0 FAIL; `live-rollback-test-016.sql` ALL PASS (manual, always rolled back); `run-038-identity.js` 13 PASS, 0 FAIL; `run-037-delegations.js` 33 PASS, 0 FAIL; `run-integrity.js` 19 PASS, 0 FAIL.
 
@@ -663,3 +663,30 @@ Deferred (needs management decision, not changed in this step):
 - D-11 mapping and division-specific RLS remain pending.
 
 Step 4 status: **DEVELOPMENT COMPLETE, PENDING MANAGEMENT SIGN-OFF**. Regression run on local PostgreSQL 19: 037, 038, 039, 041, 042, 043, 044 and integrity suites all pass. No hosted Supabase test has been run. Nothing is pushed or deployed.
+
+### Phase 4 Step 5: API and transaction security (status)
+
+Migration `045_enterprise_money_authority.sql`, rollback `supabase/rollback/045_rollback_enterprise_money_authority.sql`, test `supabase/tests/run-045-enterprise-money.js` (E1–E9).
+
+- Audit result: all public and private functions were checked for grants, SECURITY DEFINER and search_path. No function is executable by PUBLIC or anon. Helpers that take a user id are not executable by client roles. Every authenticated-callable RPC has a seat, permission or role gate. `write_audit_decision` and `issue_write_token` are not executable by authenticated.
+- Gap fixed: `js/enterprise.js` wrote balance-changing rows straight to PostgREST. Under 003 RLS, any admin, manager or cashier could insert company transactions, create wallets with an opening balance, or overwrite a wallet balance through a reconciliation PATCH, with no permission check. Audit triggers (003) already logged these writes, so the gap was authority, not audit.
+- Fix: three security-definer RPCs, each gated by `has_permission('finance.records.write')` (existing catalogue entry, granted explicitly, no automatic Admin grant):
+  - `record_company_transaction`: validates amount > 0 and a non-blank description. `recorded_by` comes from the session, not the client.
+  - `create_mobile_money_wallet`: validates opening balance >= 0 and a non-blank account number.
+  - `reconcile_mobile_money_wallet`: locks the wallet, refuses inactive or unknown wallets and negative actuals, writes the reconciliation and sets the balance in one transaction.
+- Direct INSERT, UPDATE and DELETE on `company_transactions`, `mobile_money_wallets` and `mobile_money_reconciliations` are removed for `anon` and `authenticated`. Read policies are unchanged. `enterprise.js` now calls the RPCs at the four write sites (company transaction, division transaction, wallet creation, reconciliation).
+- Tested (E1–E9, 9/9 pass): Admin and a manager without the grant are refused on all three RPCs; direct table writes by a cashier are refused; the cashier with the grant records, creates, and reconciles; validation refuses bad input; wallet creation writes an audit row; reconciliation records variance and sets the balance; reads are unchanged.
+
+Operational impact (management to confirm before go-live):
+- Live position grants of `finance.records.write` must be set up. No migration grants it, so until then these three actions fail closed for everyone. Admin receives no automatic grant.
+- Existing cashiers and managers lose direct write access to these tables. Their work now goes through the RPCs and needs the grant.
+
+Deferred (not changed in this step):
+- `assets_liabilities` and `division_budgets` still accept direct writes from leadership roles. They do not change balances, so they are outside this fix.
+- `projects` `completion_pct` is still PATCHed directly. It is not a balance and is governed by the 034/035 project write guards.
+- Division-scoped checks on these RPCs are not added. D-11 mapping and division RLS remain pending management approval.
+- `api/daily-report.js` (service-role route) and `vercel.json` were checked only for their auth gate, not in depth. A full review is still open.
+- Hosted Supabase and MFA testing remain untested.
+
+Step 5 status: **DEVELOPMENT COMPLETE, PENDING MANAGEMENT SIGN-OFF**. Targeted run: 045 (E1–E9) passes, 41 migrations applied. Nothing is pushed or deployed.
+
