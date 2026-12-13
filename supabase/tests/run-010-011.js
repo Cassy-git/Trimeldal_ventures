@@ -329,6 +329,18 @@ async function as(c, uid, role, fn) {
     rec('T21', routeOk && flowOk && singleOk && twiceOk && capOk && altOk && altLimitOk,
       `bands=${bands.map(b => `${b.first_role}/${b.second_role}`).join(' ')} flow=${flowOk} singlePerson=${singleOk} sameTwice=${twiceOk} acting30k=${capOk} alternate30k=${altOk} alternate60k=${altLimitOk}`);
 
+    // T22 (027): only the CEO (or admin) can write position assignments; a manager is refused
+    const F = '00000000-0000-0000-0000-00000000000f'; // CEO (second account)
+    await c.query(`insert into auth.users(id,email) values ('${F}','f@t')`);
+    await c.query(`insert into public.staff(user_id,full_name,role) values ('${F}','CEO2','ceo')`);
+    const sF = await sid(F);
+    const appoint = (by) => as(c, by, 'authenticated', () => c.query(
+      `insert into public.position_assignments(position_id,staff_id,kind,effective_end,authorised_by) values ($1,$2,'acting',current_date+30,$3)`,
+      [headTech, sM, sA]));
+    const mgrWrite = await appoint(M);
+    const ceoWrite = await appoint(F);
+    rec('T22', !mgrWrite.ok && ceoWrite.ok, `managerWrite=${mgrWrite.ok ? 'allowed' : 'refused'} ceoWrite=${ceoWrite.ok ? 'allowed' : 'refused'} ceoStaff=${sF}`);
+
     // T19 (021): signed-in users can only read the org chart view
     const vg = (await c.query(`select privilege_type from information_schema.role_table_grants where table_name='v_org_chart' and grantee='authenticated'`)).rows.map(r => r.privilege_type);
     rec('T19', vg.length === 1 && vg[0] === 'SELECT', `authenticatedGrants=${vg.join(',')}`);
