@@ -454,6 +454,39 @@ async function as(c, uid, role, fn) {
     const vg = (await c.query(`select privilege_type from information_schema.role_table_grants where table_name='v_org_chart' and grantee='authenticated'`)).rows.map(r => r.privilege_type);
     rec('T19', vg.length === 1 && vg[0] === 'SELECT', `authenticatedGrants=${vg.join(',')}`);
 
+    // T37-T41 (034, review remediation): budget guard covers INSERT and RPCs; only admins delete projects; service_role gets no D-01 bypass
+    const lo37 = await as(c, demoUid(4), 'authenticated', () => c.query(`insert into public.projects(id,name,division_id,owner_name,budget) values ('P37','Unfunded','DIV1','Owner',500)`));
+    const p37Exists = (await c.query(`select count(*)::int n from public.projects where id='P37'`)).rows[0].n;
+    rec('T37', !lo37.ok && /budget permission/.test(lo37.e) && p37Exists === 0, `loanOfficerInsertBudget=${lo37.ok ? 'allowed' : 'refused'} stored=${p37Exists}`);
+
+    const lo38 = await as(c, demoUid(4), 'authenticated', () => c.query(`insert into public.projects(id,name,division_id,owner_name,budget) values ('P38','Zero budget','DIV1','Owner',0)`));
+    rec('T38', lo38.ok, `zeroBudgetInsert=${lo38.ok ? 'allowed' : 'refused: ' + lo38.e}`);
+
+    const lo39 = await as(c, demoUid(4), 'authenticated', () => c.query(`delete from public.projects where id = 'P38'`));
+    const p38Left = (await c.query(`select count(*)::int n from public.projects where id='P38'`)).rows[0].n;
+    rec('T39', lo39.ok && lo39.r.rowCount === 0 && p38Left === 1, `loanOfficerDelete=rows=${lo39.ok ? lo39.r.rowCount : 'refused'} stillExists=${p38Left === 1}`);
+
+    const m2Budget = await hasBudget(demoUid(2));
+    const tplNoGrant = await as(c, demoUid(2), 'authenticated', () => c.query(`select public.create_project_from_template('company-registration','Gated A','Owner','Sponsor','DIV1','Dept','Obj',500,current_date)`));
+    const tplGrant = await as(c, demoUid(3), 'authenticated', () => c.query(`select public.create_project_from_template('company-registration','Gated B','Owner','Sponsor','DIV1','Dept','Obj',500,current_date)`));
+    rec('T40', !m2Budget && !tplNoGrant.ok && /budget permission/.test(tplNoGrant.e) && tplGrant.ok,
+      `managerNoGrant=${tplNoGrant.ok ? 'allowed' : 'refused: ' + tplNoGrant.e} managerWithGrant=${tplGrant.ok ? 'allowed' : 'refused: ' + tplGrant.e}`);
+
+    let svc41;
+    await c.query('begin');
+    try {
+      await c.query(`select set_config('request.jwt.claim.sub', '', true), set_config('request.jwt.claims', '{"role":"service_role"}', true)`);
+      await c.query('set local role service_role');
+      await c.query(`update public.projects set budget = 1 where id = 'P26'`);
+      await c.query('commit');
+      svc41 = 'allowed';
+    } catch (e) {
+      await c.query('rollback');
+      svc41 = e.message;
+    }
+    const p26Budget = Number((await c.query(`select budget from public.projects where id='P26'`)).rows[0].budget);
+    rec('T41', /budget permission/.test(svc41) && p26Budget === 1200, `serviceRoleBudgetChange=${svc41.slice(0, 80)} budget=${p26Budget}`);
+
     const wsa = await c.query(`select grantee from information_schema.routine_privileges where routine_name='write_audit_decision' and grantee in ('anon','authenticated','service_role','PUBLIC')`);
     console.log('write_audit_decision grants:', wsa.rows.length);
   } catch (e) {

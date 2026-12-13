@@ -96,6 +96,11 @@ Applied from empty (`000_baseline.sql`, then `001`-`011`) on an embedded Postgre
 | T34 | 032 | Budget audit row records `actor_staff_id`, `actor_position_id` (the seat), `actor_role` | PASS | Embedded DB only |
 | T35 | 032 | `audit_log` UPDATE and DELETE are refused with "append-only", even for the superuser | PASS | Embedded DB only |
 | T36 | 032 | `log_audit_event()` not executable by anon, authenticated or PUBLIC | PASS | Embedded DB only |
+| T37 | 034 | Loan officer INSERT of a project with a budget is refused (review V1); nothing stored | PASS | Embedded DB only. Was FAIL before 034 |
+| T38 | 034 | Loan officer INSERT of a project with zero budget is allowed (template default) | PASS | Embedded DB only |
+| T39 | 034 | Loan officer DELETE of a project affects 0 rows; project remains (review V2, delete is admin-only) | PASS | Embedded DB only. Was FAIL before 034 |
+| T40 | 034 | `create_project_from_template` refused for a manager without `projects.edit_budget` with a budget (review V3); allowed with the grant | PASS | Embedded DB only. Was FAIL before 034 |
+| T41 | 034 | `service_role` budget UPDATE refused; budget unchanged (review V4) | PASS | Embedded DB only. Was FAIL before 034 |
 
 ### Phase 9 Demo Testing Report (embedded database, not browser)
 

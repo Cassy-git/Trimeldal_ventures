@@ -117,3 +117,21 @@ Other production risks:
 - Management decides items in section 7.
 - Fixes are made on `org-stage-3` only, with tests first.
 - No merge to `main`, no deployment, and no migrations applied to live until management reviews this report.
+
+## 10. Remediation status (migration 034)
+
+Implemented on `org-stage-3` in `034_project_write_guards.sql`, with tests T37–T41 in `run-010-011.js` (recorded in `TESTING.md`). Each new test failed before the migration and passes after it. The full embedded suite passes.
+
+| Finding | Status | Change |
+|---|---|---|
+| V1 INSERT budget | Fixed (T37, T38) | Budget guard runs BEFORE INSERT as well as UPDATE. Zero-budget inserts are allowed. |
+| V2 DELETE projects | Fixed (T39) | `projects_write_leadership` (FOR ALL) replaced by insert and update policies. Delete is admin-only. |
+| V3 RPC budget bypass | Fixed (T40) | The RPCs insert with a budget, so the INSERT guard now applies. Covered for `create_project_from_template`. `create_project_from_request` uses the same path but has no dedicated probe yet. |
+| V4 service_role exemption | Fixed (T41) | Exemption now only for a direct database-owner session with no API role in the JWT claims. service_role is refused. |
+
+Behaviour changes to review:
+- Managers creating a project from an approved request, or from a template with a budget, now need `projects.edit_budget`. Confirm this against D-05.
+- Only admins can delete projects. Confirm this against the open question on loan officer deletes (section 7).
+- Active admins keep budget rights (V5). This remains open until management decides D-06.
+
+Still open: V5 (D-06), V6, V7 (`granted_by` binding), V8 (readable permission map), and the live checks in section 5 and section 6.
