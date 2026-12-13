@@ -9,6 +9,9 @@
 --   FA2 admin is removed from mark_project_expense_paid and disburse_loan. Payment and disbursement
 --       execution belong to designated finance staff (cashier, manager). Admin has no automatic
 --       financial authority. An approver still cannot pay or disburse what they approved (E2, AD).
+--       mark_project_expense_paid is authorised by the catalogue permission finance.expenses.pay
+--       (has_permission). No platform role grants payment. Management assigns the permission to
+--       finance positions or named staff; until then payment is unavailable (deny by default).
 --   FA3 a paid expenditure is reversed in two steps by different people:
 --       request_expense_reversal (cashier or manager, written reason) and
 --       approve_expense_reversal (approval position holder who is not the requester of the reversal,
@@ -35,6 +38,11 @@ alter table public.project_expenses
 alter table public.audit_log drop constraint if exists audit_log_action_check;
 alter table public.audit_log add constraint audit_log_action_check
   check (action in ('INSERT','UPDATE','DELETE','APPROVE','REJECT','PAY','VERIFY','OVERRIDE','RETURN','RESUBMIT','REVERSE','ASSIGN','APPOINT','EXPIRE','RULE_CHANGE','SUSPEND','REACTIVATE','TERMINATE','REVERSAL_REQUEST'));
+
+-- 1b. Payment permission (FA2). Granted by management to finance positions or named staff only.
+insert into public.permission_catalog (code, description) values
+  ('finance.expenses.pay', 'Record payment of approved project expenditure (FA2)')
+on conflict (code) do nothing;
 
 -- 2. Loan approval guard (FA1). Same rules as 036; additionally the approval transition needs the
 --    'approve_loan' token when a user is signed in. Server-side callers without a user (migrations,
@@ -190,7 +198,7 @@ begin
 end;
 $$;
 
--- 5. Expenditure payment (FA2): admin removed. Cashier and manager execute; E1 and E2 unchanged.
+-- 5. Expenditure payment (FA2): authorised by finance.expenses.pay only; E1 and E2 unchanged.
 create or replace function public.mark_project_expense_paid(p_id bigint, p_receipt_path text default null)
 returns public.project_expenses
 language plpgsql security definer set search_path = public as $$
@@ -198,8 +206,10 @@ declare
   v_exp public.project_expenses;
   v_before jsonb;
 begin
-  if public.current_staff_role() not in ('manager','cashier') then
-    raise exception 'Only a cashier or manager can record payments. Administrators have no automatic financial authority.';
+  -- FA2: payment needs the catalogue permission (seat or dated grant). Roles and admin status grant nothing.
+  -- A denied attempt raises, which rolls back the transaction, so denials are not written to the audit log.
+  if not public.has_permission('finance.expenses.pay') then
+    raise exception 'Recording a payment needs the finance.expenses.pay permission' using errcode = '42501';
   end if;
   select * into v_exp from public.project_expenses where id = p_id for update;
   if not found then raise exception 'Expenditure not found'; end if;
@@ -226,8 +236,9 @@ begin
     set actual_spend = (select coalesce(sum(amount), 0) from public.project_expenses where project_id = v_exp.project_id and status = 'paid')
     where id = v_exp.project_id;
 
+  -- Audit records the permission used and the receipt reference.
   perform public.write_audit_decision('project_expenses', p_id::text, 'PAY', 'expense',
-    p_receipt_path, v_before, to_jsonb(v_exp));
+    'Authorised by finance.expenses.pay; receipt: ' || coalesce(p_receipt_path, 'none'), v_before, to_jsonb(v_exp));
   return v_exp;
 end $$;
 

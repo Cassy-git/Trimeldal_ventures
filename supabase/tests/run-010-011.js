@@ -88,6 +88,10 @@ async function as(c, uid, role, fn) {
       await c.query(`insert into public.position_assignments(position_id,staff_id,kind) values ($1,(select staff_id from public.staff where user_id=$2),'substantive')`, [rp, uid]);
     }
     await c.query(`insert into public.divisions(id,name) values ('DIV1','Div 1') on conflict do nothing`);
+    // Payment permission fixture (FA2): payment seat for the cashier only. Test fixture, not an organisational mapping.
+    const payPos = (await c.query(`insert into public.positions(title,supervisory_org_id) values ('Payment Officer',$1) returning id`, [finOrg])).rows[0].id;
+    await c.query(`insert into public.position_permissions(position_id,permission_code,granted_by,reason) values ($1,'finance.expenses.pay',(select staff_id from public.staff where user_id=$2),'Test fixture: payment seat for T1/T2')`, [payPos, A]);
+    await c.query(`insert into public.position_assignments(position_id,staff_id,kind) values ($1,(select staff_id from public.staff where user_id=$2),'substantive')`, [payPos, C]);
     const pid = (await c.query(`insert into public.projects(id,name,division_id,owner_name,budget) values ('P1','Proj','DIV1','Owner',1000) returning id`)).rows[0].id;
     let pidGlobal; const exp = async (amount) => (await c.query(
       `insert into public.project_expenses(project_id,description,amount,requested_by_user_id) values ($2,'e',$1,'${R}') returning id`, [amount, pidGlobal])).rows[0].id;
@@ -107,6 +111,12 @@ async function as(c, uid, role, fn) {
     rec('T1', pay.ok && /^[0-9a-f-]{36}$/.test(pay.r || '') && !after, `in-tx token issued=${!!pay.r} after-commit=${JSON.stringify(after)}${pay.e ? ' err=' + pay.e : ''}`);
     const spend = Number((await proj()).actual_spend);
     rec('T2', pay.ok && spend === 100, `actual_spend=${spend}`);
+
+    // T2b (FA2): a loan officer without finance.expenses.pay cannot record a payment.
+    const e1b = await exp(20);
+    await as(c, P, 'authenticated', () => c.query('select public.decide_project_expense($1,$2,$3)', [e1b, 'approved', 'ok']));
+    const t2b = await as(c, R, 'authenticated', () => c.query('select public.mark_project_expense_paid($1,$2)', [e1b, 'rcpt.pdf']));
+    rec('T2b', !t2b.ok && /finance\.expenses\.pay/.test(t2b.e), `loan officer without the grant refused; ${t2b.ok ? 'WRONG: allowed' : t2b.e}`);
 
     // T3
     const t3 = [];
@@ -128,7 +138,7 @@ async function as(c, uid, role, fn) {
     const rows = (await c.query(`select action, reason, entity_type, business_process_type from public.audit_log where action in ('APPROVE','REJECT','PAY','VERIFY')`)).rows;
     const by = a => rows.filter(r => r.action === a);
     const ok4 = ver.ok && by('APPROVE').some(r => r.reason) && by('REJECT').some(r => r.reason === 'not needed now') &&
-      by('PAY').some(r => r.reason === 'rcpt.pdf') && by('VERIFY').some(r => r.reason === 'verified closure');
+      by('PAY').some(r => r.reason && r.reason.includes('rcpt.pdf')) && by('VERIFY').some(r => r.reason === 'verified closure');
     rec('T4', ok4, `APPROVE=${by('APPROVE').length} REJECT=${by('REJECT').length} PAY=${by('PAY').length} VERIFY=${by('VERIFY').length}${ver.e ? ' err=' + ver.e : ''}`);
 
     // T5: admin_override_expense

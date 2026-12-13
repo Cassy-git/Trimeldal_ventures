@@ -6,12 +6,14 @@
 -- approve_loan, request_expense_reversal, approve_expense_reversal and the reversal request columns.
 -- Run in one transaction (psql -1) before rolling back 038 and below.
 --
--- Effect: admin regains payment, disbursement and single-person reversal, and loan approval by
--- direct UPDATE is allowed again. This reopens the FA1-FA3 findings; do not roll back in production
--- without a recorded management decision.
+-- Effect: payment reverts to the 036 role gate (admin, manager, cashier), disbursement and
+-- single-person reversal return, and loan approval by direct UPDATE is allowed again. This reopens
+-- the FA1-FA3 findings; do not roll back in production without a recorded management decision.
+-- Step 2b removes the finance.expenses.pay catalogue code and any position or staff grants for it.
 --
--- Data-loss guard: refuses to drop the reversal request columns while any reversal is pending or
--- recorded, unless the session setting tvl.confirm_rollback_data_loss is 'on'.
+-- Data-loss guard: refuses to drop the reversal request columns, the REVERSAL_REQUEST audit rows,
+-- or any finance.expenses.pay grant while data depends on them, unless the session setting
+-- tvl.confirm_rollback_data_loss is 'on'.
 -- ---------------------------------------------------------------------------
 
 do $$
@@ -33,8 +35,9 @@ do $$
 begin
   alter table public.audit_log drop constraint if exists audit_log_action_check;
   if exists (select 1 from public.audit_log where action = 'REVERSAL_REQUEST') then
+    -- Existing REVERSAL_REQUEST rows stay (NOT VALID), but new ones are refused.
     alter table public.audit_log add constraint audit_log_action_check
-      check (action in ('INSERT','UPDATE','DELETE','APPROVE','REJECT','PAY','VERIFY','OVERRIDE','RETURN','RESUBMIT','REVERSE','ASSIGN','APPOINT','EXPIRE','RULE_CHANGE','SUSPEND','REACTIVATE','TERMINATE','REVERSAL_REQUEST')) not valid;
+      check (action in ('INSERT','UPDATE','DELETE','APPROVE','REJECT','PAY','VERIFY','OVERRIDE','RETURN','RESUBMIT','REVERSE','ASSIGN','APPOINT','EXPIRE','RULE_CHANGE','SUSPEND','REACTIVATE','TERMINATE')) not valid;
   else
     alter table public.audit_log add constraint audit_log_action_check
       check (action in ('INSERT','UPDATE','DELETE','APPROVE','REJECT','PAY','VERIFY','OVERRIDE','RETURN','RESUBMIT','REVERSE','ASSIGN','APPOINT','EXPIRE','RULE_CHANGE','SUSPEND','REACTIVATE','TERMINATE'));
@@ -148,6 +151,21 @@ begin
   return v_loan;
 end;
 $$;
+
+-- 2b. Remove the payment permission added by 039. Refused while grants reference it unless the
+-- confirmation setting is on (grants are then deleted with the code; the audit log keeps the history).
+do $$
+begin
+  if exists (select 1 from public.position_permissions where permission_code = 'finance.expenses.pay')
+     or exists (select 1 from public.staff_permissions where permission_code = 'finance.expenses.pay') then
+    if coalesce(current_setting('tvl.confirm_rollback_data_loss', true), 'off') <> 'on' then
+      raise exception 'finance.expenses.pay grants exist. Set tvl.confirm_rollback_data_loss = on to remove them with the permission.';
+    end if;
+    delete from public.position_permissions where permission_code = 'finance.expenses.pay';
+    delete from public.staff_permissions where permission_code = 'finance.expenses.pay';
+  end if;
+  delete from public.permission_catalog where code = 'finance.expenses.pay';
+end $$;
 
 -- 3. Restore the 036 mark_project_expense_paid (admin, manager, cashier).
 create or replace function public.mark_project_expense_paid(p_id bigint, p_receipt_path text default null)

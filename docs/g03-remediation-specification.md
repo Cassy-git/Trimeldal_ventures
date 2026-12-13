@@ -75,10 +75,10 @@ Open decision for management: confirm that no current workflow relies on disburs
 ### Phase 4 financial authority corrections (migration 039)
 
 - **FA1 Loan approval requires an approval position.** `approve_loan` checks `private.can_decide_step('manager')`. A direct `approved` update needs the `approve_loan` token. Admin status alone grants no approval authority.
-- **FA2 Execution is separated from approval.** `disburse_loan` and `mark_project_expense_paid` allow `manager` and `cashier` only. Admin is removed from both. The approver, originator and requester remain refused.
+- **FA2 Execution is separated from approval.** `disburse_loan` allows `manager` and `cashier` only. `mark_project_expense_paid` requires the catalogue permission `finance.expenses.pay` (checked with `has_permission()`), so Admin, loan officers and unassigned staff are refused. Management must assign the permission to a finance position or a named staff member. The approver, originator and requester remain refused.
 - **FA3 Paid-expense reversal is two-step and independent.** `request_expense_reversal` is followed by `approve_expense_reversal`. The approver must differ from the reversal requester, the expense requester and the expense approver. `reverse_project_expense` refuses every caller.
 - Rollback of 039 restores the 036 bodies. It is guarded by `tvl.confirm_rollback_data_loss` when reversal records or `REVERSAL_REQUEST` audit rows exist.
-- Test result: `run-031-035-rollback-g03.js` 54 PASS, 0 FAIL, including refusal tests for admin approval, admin disbursement and direct approval. `run-010-011.js` 43 of 43 PASS (T12 covers the two-step reversal).
+- Test result: `run-031-035-rollback-g03.js` 61 PASS, 0 FAIL, including refusal tests for admin approval, admin disbursement, direct approval, payment without the permission, and permission expiry and revocation. `run-010-011.js` 44 of 44 PASS (T12 covers the two-step reversal). `run-039-rollback-history.js` 6 PASS (rollback refusal without confirmation, history kept as NOT VALID, new REVERSAL_REQUEST refused, reapply). `live-rollback-test-016.sql` ALL PASS (manual, always rolled back; not run by the harness).
 
 ## 4. Schema limitation: approver-not-disburser
 

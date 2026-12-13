@@ -112,6 +112,12 @@ async function phaseA() {
   try {
     await applyMigrations(c, migrationFiles('000'));
     await seed(c);
+    // Phase 4 Step 2 (FA2): payment needs finance.expenses.pay. Test fixtures only, not organisational mappings:
+    // a finance seat held by the cashier, and a dated staff grant to the manager.
+    const finSeat = (await c.query(`insert into public.positions(title,supervisory_org_id) values ('Test Finance Officer', (select id from public.supervisory_orgs where name='Executive Office')) returning id`)).rows[0].id;
+    await c.query(`insert into public.position_permissions(position_id,permission_code,granted_by,reason) values ($1,'finance.expenses.pay',(select staff_id from public.staff where user_id=$2),'Test fixture: finance seat for payment checks')`, [finSeat, A]);
+    await c.query(`insert into public.position_assignments(position_id,staff_id,kind) values ($1,(select staff_id from public.staff where user_id=$2),'substantive')`, [finSeat, C]);
+    await c.query(`insert into public.staff_permissions(staff_id,permission_code,granted_by,reason) values ((select staff_id from public.staff where user_id=$1),'finance.expenses.pay',(select staff_id from public.staff where user_id=$2),'Test fixture: dated grant for payment checks')`, [M, A]);
 
     // Expenditure: E1 requester pays own expense (refused); E2 approver pays (refused); E3 independent cashier (allowed).
     const exp = async (requester, approver) => (await c.query(
@@ -122,8 +128,8 @@ async function phaseA() {
     const r1 = await as(c, M, 'authenticated', () => c.query('select public.mark_project_expense_paid($1)', [e1]));
     rec('E1', !r1.ok, `requester pays own expense must be refused; result=${r1.ok ? 'allowed' : r1.e}${r1.ok ? ' GAP: no payer-is-requester check' : ''}`);
 
-    const e2 = await exp(R, A);
-    const r2 = await as(c, A, 'authenticated', () => c.query('select public.mark_project_expense_paid($1)', [e2]));
+    const e2 = await exp(R, M);
+    const r2 = await as(c, M, 'authenticated', () => c.query('select public.mark_project_expense_paid($1)', [e2]));
     rec('E2', !r2.ok, `approver pays expense must be refused; result=${r2.ok ? 'allowed' : r2.e}${r2.ok ? ' GAP: no payer-is-approver check' : ''}`);
 
     const e3 = await exp(R, A);
@@ -221,6 +227,40 @@ async function phaseA() {
     rec('PX-2', gActive.ok && (await hasPerm()) === true, 'open-ended current grant confers the permission');
     await as(c, A, 'authenticated', () => c.query(`delete from public.staff_permissions where permission_code='projects.edit_budget' and effective_end is null`));
     rec('PX-3', (await hasPerm()) === false, 'revoked grant (deleted) no longer confers the permission');
+
+    // Payment permission (FA2, finance.expenses.pay): deny by default, revoke and restore, dated staff grants.
+    const denied = (r) => !r.ok && /finance\.expenses\.pay/.test(r.e);
+    const payAs = async (uid, requester, approver) => {
+      const id = await exp(requester, approver);
+      return as(c, uid, 'authenticated', () => c.query('select public.mark_project_expense_paid($1)', [id]));
+    };
+
+    const pa = await payAs(A, R, M);
+    rec('FA2-A', denied(pa), `admin without the grant is refused by the permission gate; ${pa.ok ? 'WRONG: allowed' : pa.e}`);
+
+    const pr = await payAs(R, C, M);
+    rec('FA2-R', denied(pr), `loan officer without the grant is refused by the permission gate; ${pr.ok ? 'WRONG: allowed' : pr.e}`);
+
+    const pm = await payAs(M, R, A);
+    rec('FA2-M', pm.ok, `manager with an open-ended staff grant pays an expense approved by another person; ${pm.ok ? 'allowed' : pm.e}`);
+
+    // Expired staff grant for R: refused even though the grant row exists.
+    await c.query(`insert into public.staff_permissions(staff_id,permission_code,granted_by,reason,effective_start,effective_end)
+      values ((select staff_id from public.staff where user_id=$1),'finance.expenses.pay',(select staff_id from public.staff where user_id=$2),
+              'Phase 4 expired grant check',DATE '2000-01-01',DATE '2000-01-31')`, [R, A]);
+    const pe = await payAs(R, C, M);
+    rec('FA2-EXP', denied(pe), `expired dated staff grant does not allow payment; ${pe.ok ? 'WRONG: allowed' : pe.e}`);
+
+    // Revoking the finance position grant takes effect immediately for the seat holder (cashier C).
+    const seatGrant = (await c.query(`select id from public.position_permissions where position_id=$1 and permission_code='finance.expenses.pay'`, [finSeat])).rows[0];
+    const pc1 = await payAs(C, R, M);
+    rec('FA2-SEAT-ON', pc1.ok, `cashier with the finance seat pays before revocation; ${pc1.ok ? 'allowed' : pc1.e}`);
+    await c.query(`delete from public.position_permissions where id=$1`, [seatGrant.id]);
+    const pc2 = await payAs(C, R, M);
+    rec('FA2-REVOKE', denied(pc2), `cashier refused immediately after the position grant is revoked; ${pc2.ok ? 'WRONG: allowed' : pc2.e}`);
+    await c.query(`insert into public.position_permissions(position_id,permission_code,granted_by,reason) values ($1,'finance.expenses.pay',(select staff_id from public.staff where user_id=$2),'Test fixture: restored for payment checks')`, [finSeat, A]);
+    const pc3 = await payAs(C, R, M);
+    rec('FA2-RESTORE', pc3.ok, `cashier allowed again after the grant is restored; ${pc3.ok ? 'allowed' : pc3.e}`);
 
     // Forged-marker bypasses (036): a client-set app.* setting must not authorise a guarded write.
     // Each readback uses coalesce so a missing row cannot pass silently.
