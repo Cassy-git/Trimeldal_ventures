@@ -110,6 +110,14 @@ async function as(c, uid, fn) {
     const d6 = await ins(X, sX, INS, [sD, sT, 'loans.read']);
     check('D6', !d6.ok, 'a staff member cannot create a delegation in another delegator\'s name');
 
+    // Grantor binding (040): granted_by must be the signed-in staff member, and admin cannot delegate for others
+    const INSG = `insert into public.delegations(delegator_staff_id,delegate_staff_id,permission_code,reason,effective_start,effective_end,granted_by)
+                  values ($1,$2,'loans.read','Covering approvals during leave',current_date,current_date + 7,$3) returning id`;
+    const d6b = await ins(D, sD, INSG, [sD, sT, sX]);
+    check('D6b', !d6b.ok && /granted_by must be the signed-in staff member/.test(d6b.e), `a delegation cannot record another person as grantor (${d6b.ok ? 'allowed' : d6b.e})`);
+    const d6c = await ins(A, sA, INSG, [sD, sT, sA]);
+    check('D6c', !d6c.ok && /row-level security/.test(d6c.e), 'admin cannot create a delegation in another delegator\'s name');
+
     // Active use and expiry
     check('D7a', await helper(T, 'loans.read'), 'delegate holds the delegated permission during the period');
     check('D7b', !(await helper(T, 'loans.disburse')), 'delegate does not gain permissions that were not delegated');
@@ -199,6 +207,33 @@ async function as(c, uid, fn) {
 
     const stillThere = (await c.query(`select to_regclass('public.delegations') is not null as v`)).rows[0].v;
     check('RB3', stillThere, 'the rollback test left the database unchanged');
+
+    // Migration 040 (grantor binding): rollback removes only the check; reapplication restores it
+    const rb040 = fs.readFileSync(path.join(repo, 'supabase', 'rollback', '040_rollback_delegation_grantor_binding.sql'), 'utf8');
+    const m040 = fs.readFileSync(path.join(repo, 'supabase', 'migrations', '040_delegation_grantor_binding.sql'), 'utf8');
+    const spoofAsD = async () => {
+      await c.query('begin');
+      try {
+        await c.query(`select set_config('request.jwt.claim.sub', $1, true), set_config('request.jwt.claims', $2, true)`,
+          [D, JSON.stringify({ sub: D })]);
+        await c.query('set local role authenticated');
+        await c.query(`insert into public.delegations(delegator_staff_id,delegate_staff_id,permission_code,reason,effective_start,effective_end,granted_by)
+                       values ($1,$2,'loans.read','Covering approvals during leave',current_date,current_date + 7,$3)`, [sD, sT, sX]);
+        return true;
+      } catch (e) {
+        return false;
+      } finally {
+        await c.query('rollback');
+      }
+    };
+    await c.query(m040);
+    const pre040 = !(await spoofAsD());
+    await c.query(rb040);
+    const post040Rollback = await spoofAsD();
+    await c.query(m040);
+    const post040Reapply = !(await spoofAsD());
+    check('RB4', pre040 && post040Rollback && post040Reapply,
+      `040 rollback removes only the grantor check and reapplication restores it (pre=${pre040}, rolled-back=${post040Rollback}, reapplied=${post040Reapply})`);
   } catch (e) {
     failures++;
     console.log('HARNESS ERROR', e.message);

@@ -52,3 +52,5 @@ drop table if exists public.delegations;
 drop function if exists public.has_delegated_permission(text);
 drop function if exists public.delegations_guard();
 drop function if exists public.staff_holds_permission(uuid, text);
+-- Added by 040 (grantor binding); its trigger is dropped with the table above.
+drop function if exists public.bind_delegation_grantor();

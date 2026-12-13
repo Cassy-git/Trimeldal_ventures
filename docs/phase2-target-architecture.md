@@ -3,7 +3,7 @@
 Date: 2026-12-13
 Status: **DEVELOPMENT STAGE – PHASE 2 CLOSED, PHASE 3 CLOSED (VERIFIED ITEMS; DEFERRED ITEMS RECORDED), PHASE 4 IN PROGRESS – NOT FOR PRODUCTION**
 
-Migrations 031–039 are implemented on the `org-stage-3` development branch and tested in the embedded PostgreSQL suite (local PostgreSQL 19 only; no hosted Supabase). Current results: `run-031-035-rollback-g03.js` 61 PASS, 0 FAIL; `run-010-011.js` 44 PASS, exit 0; `run-039-rollback-history.js` 6 PASS, 0 FAIL; `live-rollback-test-016.sql` ALL PASS (manual, always rolled back); `run-038-identity.js` 13 PASS, 0 FAIL; `run-037-delegations.js` 30 PASS, 0 FAIL; `run-integrity.js` 19 PASS, 0 FAIL.
+Migrations 031–040 are implemented on the `org-stage-3` development branch and tested in the embedded PostgreSQL suite (local PostgreSQL 19 only; no hosted Supabase). Current results: `run-031-035-rollback-g03.js` 61 PASS, 0 FAIL; `run-010-011.js` 44 PASS, exit 0; `run-039-rollback-history.js` 6 PASS, 0 FAIL; `live-rollback-test-016.sql` ALL PASS (manual, always rolled back); `run-038-identity.js` 13 PASS, 0 FAIL; `run-037-delegations.js` 33 PASS, 0 FAIL; `run-integrity.js` 19 PASS, 0 FAIL.
 
 Phase 3 deferred (not completed): division-scoped RLS isolation (requires a management decision on the no-seat policy and D-11 position-to-division mapping); staging deployment (blocked by D-12); hosted Supabase verification of RLS, grants and default privileges. Verified in Phase 3: loans without a recorded approver are refused by `disburse_loan` (tests L1-null and RB36-6); missing position division grants no access because no division-based grant exists yet. The earlier "43 PASS at `48597d3`" figure was verified against Git history in a temporary worktree (43 PASS, 0 FAIL) and is superseded by the current run. Migration 030 is in `supabase/migrations/superseded/` and is not applied.
 
@@ -584,3 +584,19 @@ Known limitations and open items:
 - MFA and server-side session expiry depend on Supabase configuration and are not testable locally.
 - Hosted Supabase unverified; staging blocked by D-12. Division scoping awaits D-11.
 - `approved_by_user_id` approver-not-disburser limitation remains open.
+
+### Phase 4 Step 2: central permission engine (status)
+
+Migration `040_delegation_grantor_binding.sql`, rollback `supabase/rollback/040_rollback_delegation_grantor_binding.sql`.
+- Gap closed: `delegations.granted_by` could name any staff member. For signed-in callers the trigger `delegations_bind_grantor` now requires `granted_by` to be the delegator (the signed-in staff member), mirroring `bind_permission_grantor` in 035. Database-owner sessions are unchanged.
+- Admin cannot create a delegation in another delegator's name (RLS from 038, tested as D6c).
+- `has_permission()` has no admin clause. Every catalogue code it checks is in `permission_catalog`: `projects.edit_budget`, `approvals.delegate`, `finance.expenses.pay`.
+- Rollback 037 also drops the 040 function, so the rollback order is safe. Rolling back 040 removes only the grantor check and reapplication restores it (RB4).
+
+Evidence:
+- `run-037-delegations.js`: 33 PASS, 0 FAIL (D6b, D6c and RB4 added for this step).
+- `run-038-identity.js`: 13 PASS, 0 FAIL. `run-integrity.js`: 19 PASS, 0 FAIL.
+
+Open for management (not changed in this step):
+- Expense reversal (`request_expense_reversal`, `approve_expense_reversal`) is still gated by role and approval seat, not `finance.expenses.pay`. Confirm whether that is intended.
+- Management must grant `finance.expenses.pay` through a position or dated staff grant before any existing cashier or manager can record payments. Seed data grants none.
