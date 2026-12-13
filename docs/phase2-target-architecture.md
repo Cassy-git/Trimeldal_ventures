@@ -613,3 +613,12 @@ Deferred (not completed in this step, needs management sign-off):
 - D-11 mapping is pending. The proposal is in `docs/phase2-d11-d13-registers.md` Part A. No division assignments have been made. Unmapped positions stay denied.
 - Existing RLS policies on projects, loans and expenses are NOT yet wired to `has_division_access`. Live rows have no division mapping, so wiring now would lock out current users. Wiring is a separate change after D-11 is approved.
 - Legacy role-string policies (migrations 001–006, 029) are unchanged, per the Step 3 scope decision.
+
+Security review and fixes (migration `042_least_privilege_grants.sql`, rollback `supabase/rollback/042_rollback_least_privilege_grants.sql`):
+- Finding: `authenticated` held TRUNCATE on every public table through Supabase default privileges. TRUNCATE bypasses RLS. Fixed by revoking TRUNCATE from `public`, `anon` and `authenticated` (audit_log excluded; already append-only).
+- Finding: 16 trigger-only functions were executable by PUBLIC, and so by `anon` and `authenticated`. Fixed by revoking EXECUTE. Trigger firing does not need caller EXECUTE privilege.
+- Checked with no gap found: no SECURITY DEFINER function lacks a pinned `search_path`; every public table has RLS enabled; `anon` has no table privileges; `audit_log` rejects direct writes from `authenticated`.
+- Data-preservation risk: none. Only privileges change. Rollback re-opens the two findings and should be used only for a controlled reversal.
+- Tested in `supabase/tests/run-042-grants.js` (G1–G4): TRUNCATE denied (catalog and functional), trigger functions not executable by anon or authenticated, audit_log direct write denied, and rollback then reapplication restores and re-removes the grants with row counts preserved.
+- Not changed (management decision needed): Admin has `for all` policies on org tables from migration 019 (`*_admin_write`). Admin can therefore write positions and assignments directly. Database triggers still enforce the position and assignment rules. Narrowing this to RPCs is a separate decision.
+- Not changed (deferred): the RLS wiring for `has_division_access` (blocked on D-11) and the legacy role-string policies.
