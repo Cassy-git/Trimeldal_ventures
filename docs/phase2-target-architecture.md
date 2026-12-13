@@ -600,3 +600,16 @@ Evidence:
 Open for management (not changed in this step):
 - Expense reversal approval is position-based by decision: `approve_expense_reversal` requires `private.can_decide_step('manager', auth.uid())` and an independent approver. It is deliberately not gated by `finance.expenses.pay`. Request is role-gated (manager or cashier).
 - Management must grant `finance.expenses.pay` through a position or dated staff grant before any existing cashier or manager can record payments. Seed data grants none.
+
+### Phase 4 Step 3: database security and division isolation (status)
+
+Migration `041_division_access_helper.sql`, rollback `supabase/rollback/041_rollback_division_access_helper.sql`.
+- Added `private.user_division_ids(uuid)` and `public.has_division_access(text)`. Division access comes only from a current position (`v_current_staff_org`) whose `positions.division_id` is set. It is fail-closed: a null division, an unmapped position, a vacant seat, an expired assignment, a suspended or terminated holder, an unknown user and anon all get `false`. Admin status grants nothing.
+- Grants: both functions are revoked from `public` and `anon`. `has_division_access` is granted to `authenticated` only.
+- Rollback drops only the two functions. No table, policy or data changes, so no data-loss guard is needed.
+- Tested in `supabase/tests/run-041-division.js` (D1–D7): own division allowed, other division denied, unmapped holder denied, null argument denied, admin without a position denied, expired assignment denied, unknown user and anon denied, suspension removes access at once, and rollback then reapplication keeps the behaviour.
+
+Deferred (not completed in this step, needs management sign-off):
+- D-11 mapping is pending. The proposal is in `docs/phase2-d11-d13-registers.md` Part A. No division assignments have been made. Unmapped positions stay denied.
+- Existing RLS policies on projects, loans and expenses are NOT yet wired to `has_division_access`. Live rows have no division mapping, so wiring now would lock out current users. Wiring is a separate change after D-11 is approved.
+- Legacy role-string policies (migrations 001–006, 029) are unchanged, per the Step 3 scope decision.
