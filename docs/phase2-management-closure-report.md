@@ -2,8 +2,8 @@
 
 Date: 2026-12-13
 Branch: `org-stage-3` (development only)
-Production: **Not approved.** Nothing merged into `main`, applied to either Supabase project, or deployed.
-Final decision recommendations (D-11, D-13, D-16 and the owner actions): see [phase2-management-decision-document.md](./phase2-management-decision-document.md).
+Production: **Not approved.** Migrations 031–035 are not merged into `main`, applied to either Supabase project, or deployed. Migrations 027–029 are on `main` (028 applied live per DEC-007).
+Final decision recommendations (D-11, D-13, D-16 and the owner actions): see [phase2-management-decision-document.md](./phase2-management-decision-document.md). Open decision schedule N-01 to N-09 (PENDING MANAGEMENT APPROVAL): see [phase2-final-management-decisions.md](./phase2-final-management-decisions.md).
 
 ## Overall status
 

@@ -11,7 +11,7 @@ Migrations 031–035 are implemented on the `org-stage-3` development branch and
 - 034: project write guards for review findings V1–V4.
 - 035: permission grant hardening for review findings V5–V8.
 
-Nothing has been merged into `main`, applied to either Supabase project, or deployed.
+Migrations 031–035 have not been merged into `main`, applied to either Supabase project, or deployed. Migrations 027–029 are on `main` (028 applied live per DEC-007).
 
 **Technical review:** [phase2-technical-review.md](./phase2-technical-review.md). All high-severity findings (V1–V4) are fixed on the branch. V5–V8 are fixed on the branch, with D-06 pending approval. See [phase2-security-retest-report.md](./phase2-security-retest-report.md) and the [management review pack](./phase2-management-review-pack.md).
 
@@ -373,7 +373,7 @@ Routing reads `approval_steps` and `approval_rules`. The hardcoded logic in `app
   - Delegate cannot be the delegator.
   - No re-delegation (`delegations` cannot be the delegate's own grant source).
   - A delegation cannot grant a permission the delegator's seat lacks.
-  - Maximum duration per policy (proposed 30 days; D-10).
+  - Maximum delegation duration: 30 days (D-10, APPROVED, "30 days; executive tier excluded"). This limit does not apply to temporary division access, which is a separate proposal (N-07, PENDING MANAGEMENT APPROVAL; see [phase2-final-management-decisions.md](./phase2-final-management-decisions.md)).
   - Delegated approval cannot approve a request the delegate submitted (self-approval rule).
 - Each use writes `approval_actions.delegation_id` and `audit_log`, so reviewers see "approved by X on behalf of Y under delegation Z".
 

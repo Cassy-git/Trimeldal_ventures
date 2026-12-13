@@ -7,6 +7,8 @@
 
 **Status labels used:** APPROVED, COMPLETED, PENDING MANAGEMENT, PENDING OWNER ACTION, NOT VERIFIED, BLOCKED.
 
+**Final decision schedule (N-01 to N-09, all PENDING MANAGEMENT APPROVAL):** see [phase2-final-management-decisions.md](./phase2-final-management-decisions.md).
+
 **Restrictions observed:** No migrations were created or changed. No application code was changed. No production or live Supabase change was made. No deployment, merge to `main`, or Phase 3 work. The Spectra Reliability Hub project was not touched. The last live migration-list attempt targeted the local stack, which is not running, so no live query was made in this pass.
 
 ---
