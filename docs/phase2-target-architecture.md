@@ -559,18 +559,27 @@ Implemented:
 - Hard delete of staff blocked (policy dropped, DELETE revoked, trigger always raises).
 - `current_staff_role()` returns `'none'` instead of NULL for unknown or inactive users, so guards fail closed.
 - Approval authority is positions-only (`private.can_decide_step` requires active status and an approver seat). The Admin bypass and vacant-seat role fallback are removed from the approval, expense, override and closure functions.
+- Acting-approver cap is one rule, `private.acting_cap_breached`, used by management requests, expense approval and budget override. Admin and CEO status are not exemptions. The alternate-CEO exemption on management requests is unchanged.
+- `delegations_insert` allows only the delegator to create a delegation. Admin may still revoke, as a safety control.
+- Rollback round trip: a terminated leaver stays `terminated` after reapply. The 038 backfill maps inactive staff to `terminated` when a `TERMINATE` audit row exists, otherwise `suspended`.
 - Sign-in shows distinct suspended and terminated messages (`index.html`).
 
+Financial authority review (Phase 4 Step 1 finalisation):
+- `disburse_loan`, `mark_project_expense_paid` and `reverse_project_expense` keep Admin in their role lists. Admin cannot approve its own requests, and requester, approver and originator separation is enforced in each function. Admin therefore cannot bypass business approval. Whether Admin keeps payment, disbursement and reversal roles is a management decision.
+- Loan approval (status `approved`) is still open through RLS to Admin, Manager and Loan Officer roles. The G-03 fixtures depend on this. Gating it on approver positions is a management decision.
+
+Phase 5 requirement (documented, not yet implemented):
+- Delegated approval (037 `approvals.delegate`) is not wired into `private.can_decide_step`. Until Phase 5 implements it, unsupported delegated approvals fail closed.
+
 Evidence:
-- `run-038-identity.js`: 11 of 11 PASS.
+- `run-038-identity.js`: I1–I14 (I12 admin delegation refusal, I13 acting cap on expense approval and override, I14 rollback and reapply with terminated leaver preserved).
 - `run-010-011.js`: 43 of 43 PASS (T1–T21 updated for position-based approval).
 - `run-031-035-rollback-g03.js`, `run-037-delegations.js`, `run-integrity.js`: exit 0.
 
 Known limitations and open items:
-- Rollback round trip maps a terminated leaver to `suspended` (backfill from `is_active=false`). Disclosed as INFO in the 038 test.
 - Admin roles on payment, disbursement and reversal are unchanged pending management confirmation.
-- Acting-approver cap no longer exempts admin/CEO roles (confirm intent).
-- Delegated approval (037) is not yet wired into `can_decide_step`; approval fails closed until it is.
+- Loan-approval gating on positions is pending management confirmation.
+- Delegated approval (037) is not yet wired into `can_decide_step`; Phase 5.
 - MFA and server-side session expiry depend on Supabase configuration and are not testable locally.
 - Hosted Supabase unverified; staging blocked by D-12. Division scoping awaits D-11.
 - `approved_by_user_id` approver-not-disburser limitation remains open.

@@ -17,6 +17,16 @@ drop trigger if exists staff_status_guard on public.staff;
 drop function if exists private.staff_block_delete();
 drop function if exists private.staff_status_guard();
 drop function if exists public.set_staff_status(uuid, text, text);
+drop function if exists private.acting_cap_breached(numeric, uuid);
+
+-- Restore the 037 delegations_insert policy (Admin may insert on behalf of any delegator).
+drop policy if exists delegations_insert on public.delegations;
+create policy delegations_insert on public.delegations
+  for insert to authenticated
+  with check (
+    delegator_staff_id = public.current_staff_id()
+    or exists (select 1 from public.staff s where s.user_id = auth.uid() and s.is_active and s.role = 'admin')
+  );
 
 -- Restore hard-delete policy and grant (001).
 create policy "staff_admin_delete" on public.staff

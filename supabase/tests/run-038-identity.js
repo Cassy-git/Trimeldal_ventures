@@ -165,7 +165,37 @@ async function as(c, uid, fn) {
     check('I10', audit.includes('SUSPEND') && audit.includes('REACTIVATE') && auditT.includes('TERMINATE'),
       `suspendAudit=${audit.join(',')} terminateAudit=${auditT.join(',')}`);
 
-    // 11. Rollback and reapplication with existing data (rollback 038, then 038 again)
+    // 11. Admin cannot create a delegation on behalf of another staff member (delegations are the delegator's act only)
+    const permCode = (await c.query('select code from public.permission_catalog order by code limit 1')).rows[0].code;
+    const sA = await sid(A);
+    const delAdmin = await as(c, A, () => c.query(
+      `insert into public.delegations(delegator_staff_id,delegate_staff_id,permission_code,reason,effective_end,granted_by)
+       values ($1,$2,$3,'Admin delegating for another person',current_date+7,$4)`, [sK, sS, permCode, sA]));
+    const delRows = (await c.query('select count(*)::int n from public.delegations where delegator_staff_id=$1', [sK])).rows[0].n;
+    check('I12', !delAdmin.ok && delRows === 0, `adminDelegatesForAnotherRefused=${!delAdmin.ok} rowsCreated=${delRows}${delAdmin.ok ? '' : ' err=' + delAdmin.e}`);
+
+    // 12. Acting cap applies to expense approval and budget override for every holder (Admin included), not to permanent holders
+    const sN = await sid(N);
+    const pAct = (await c.query(`insert into public.positions(title,supervisory_org_id,is_approver) values ('Acting Seat',$1,true) returning id`, [org])).rows[0].id;
+    await c.query(`insert into public.position_assignments(position_id,staff_id,kind,effective_end,authorised_by) values ($1,$2,'acting',current_date+30,$3)`,
+      [pAct, sN, await sid(A)]);
+    const pActA = (await c.query(`insert into public.positions(title,supervisory_org_id,is_approver) values ('Acting Admin Seat',$1,true) returning id`, [org])).rows[0].id;
+    await c.query(`insert into public.position_assignments(position_id,staff_id,kind,effective_end,authorised_by) values ($1,$2,'acting',current_date+30,$3)`,
+      [pActA, await sid(A), sN]);
+    await c.query(`insert into public.divisions(id,name) values ('DIV1','Div 1') on conflict do nothing`);
+    const pCap = (await c.query(`insert into public.projects(id,name,division_id,owner_name,budget) values ('PCAP','Cap test','DIV1','Owner',0) returning id`)).rows[0].id;
+    const pBud = (await c.query(`insert into public.projects(id,name,division_id,owner_name,budget) values ('PBUD','Budget test','DIV1','Owner',1000) returning id`)).rows[0].id;
+    const expBig = (await c.query(`insert into public.project_expenses(project_id,description,amount,requested_by_user_id) values ($1,'big',30000,$2) returning id`, [pCap, Q])).rows[0].id;
+    const expSmall = (await c.query(`insert into public.project_expenses(project_id,description,amount,requested_by_user_id) values ($1,'small',10000,$2) returning id`, [pCap, Q])).rows[0].id;
+    const expOver = (await c.query(`insert into public.project_expenses(project_id,description,amount,requested_by_user_id) values ($1,'over budget',30000,$2) returning id`, [pBud, Q])).rows[0].id;
+    const capBig = await as(c, N, () => c.query('select public.decide_project_expense($1,$2,$3)', [expBig, 'approved', 'checked']));
+    const capSmall = await as(c, N, () => c.query('select public.decide_project_expense($1,$2,$3)', [expSmall, 'approved', 'checked']));
+    const capOverride = await as(c, A, () => c.query('select public.admin_override_expense($1,$2)', [expOver, 'Budget override for test case']));
+    const bigStatus = (await c.query('select status from public.project_expenses where id=$1', [expBig])).rows[0].status;
+    check('I13', !capBig.ok && bigStatus === 'pending' && capSmall.ok && !capOverride.ok,
+      `actingAboveCapRefused=${!capBig.ok} actingWithinCapAllowed=${capSmall.ok} actingAdminOverrideAboveCapRefused=${!capOverride.ok}${capBig.ok ? '' : ' err=' + capBig.e}`);
+
+    // 13. Rollback and reapplication with existing data (rollback 038, then 038 again)
     const rollbackSql = fs.readFileSync(path.join(repo, 'supabase', 'rollback', '038_rollback_identity_access_control.sql'), 'utf8');
     const m038 = fs.readFileSync(path.join(repo, 'supabase', 'migrations', '038_identity_access_control.sql'), 'utf8');
     const snap = async () => ({
@@ -183,9 +213,8 @@ async function as(c, uid, fn) {
     const after = await snap();
     const reStatus = (await c.query('select status from public.staff where user_id=$1', [S])).rows[0].status;
     const reTerm = (await c.query('select status from public.staff where user_id=$1', [T])).rows[0].status;
-    check('I11', rbOk && rbStatusGone && rbDeleteBack && rePlayOk && after.audit >= before.audit && after.staffRows === before.staffRows && after.active === before.active,
-      `rollback=${rbOk ? 'ok' : rbErr} statusColumnRemoved=${rbStatusGone} deletePolicyRestored=${rbDeleteBack} reapply=${rePlayOk ? 'ok' : reErr} auditRowsNotLost=${after.audit >= before.audit} (before=${before.audit} after=${after.audit}; reapply backfill adds SUSPEND rows) staffKept=${after.staffRows === before.staffRows} isActivePreserved=${after.active === before.active}`);
-    console.log(`INFO reapply status mapping: approver ${reStatus}; terminated leaver ${reTerm} (status reasons lost on rollback; reapply backfills inactive as suspended)`);
+    check('I14', rbOk && rbStatusGone && rbDeleteBack && rePlayOk && after.audit >= before.audit && after.staffRows === before.staffRows && after.active === before.active && reTerm === 'terminated' && reStatus === 'active',
+      `rollback=${rbOk ? 'ok' : rbErr} statusColumnRemoved=${rbStatusGone} deletePolicyRestored=${rbDeleteBack} reapply=${rePlayOk ? 'ok' : reErr} auditRowsNotLost=${after.audit >= before.audit} (before=${before.audit} after=${after.audit}) staffKept=${after.staffRows === before.staffRows} isActivePreserved=${after.active === before.active} terminatedLeaverAfterReapply=${reTerm} reinstatedApproverAfterReapply=${reStatus}`);
 
     console.log(failures === 0 ? 'ALL 038 IDENTITY TESTS PASSED' : `${failures} FAILURE(S)`);
     process.exitCode = failures === 0 ? 0 : 1;

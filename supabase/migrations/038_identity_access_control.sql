@@ -51,8 +51,14 @@ alter table public.audit_log drop constraint if exists audit_log_action_check;
 alter table public.audit_log add constraint audit_log_action_check
   check (action in ('INSERT','UPDATE','DELETE','APPROVE','REJECT','PAY','VERIFY','OVERRIDE','RETURN','RESUBMIT','REVERSE','ASSIGN','APPOINT','EXPIRE','RULE_CHANGE','SUSPEND','REACTIVATE','TERMINATE'));
 
--- Existing inactive staff become suspended (the only inactive state that existed before this migration).
-update public.staff set status = 'suspended' where is_active = false and status = 'active';
+-- Existing inactive staff: terminated if the audit trail records a TERMINATE for them (this survives a
+-- rollback and reapply round trip), otherwise suspended (the only inactive state that existed before).
+update public.staff s
+set status = case when exists (
+      select 1 from public.audit_log a
+      where a.table_name = 'staff' and a.action = 'TERMINATE' and a.record_id = s.user_id::text
+    ) then 'terminated' else 'suspended' end
+where s.is_active = false and s.status = 'active';
 
 create or replace function private.staff_status_guard()
 returns trigger
@@ -194,6 +200,26 @@ $$;
 
 revoke all on function private.can_decide_step(text, uuid) from public;
 
+-- Acting approvers are capped by amount, for every approval path (requests, expenditure, override).
+-- No cap rule means no cap (as before). Admin and CEO status are not exemptions.
+create or replace function private.acting_cap_breached(p_amount numeric, p_user uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (select 1 from public.position_assignments pa
+                 join public.staff s on s.staff_id = pa.staff_id
+                 where s.user_id = p_user and pa.kind = 'acting'
+                   and current_date between pa.effective_start and pa.effective_end)
+     and p_amount > (select r.limit_amount from public.request_approval_rules r
+                     where r.rule_type = 'acting_cap' and r.is_active and r.limit_amount is not null
+                     order by r.id limit 1);
+$$;
+
+revoke all on function private.acting_cap_breached(numeric, uuid) from public, anon, authenticated;
+
 -- Decide management request (028 body, without the Admin bypass, role fallback or admin/CEO acting-cap exemption).
 create or replace function public.decide_management_request(p_id text, p_decision text, p_comment text default null)
 returns public.management_requests
@@ -209,7 +235,6 @@ declare
   v_alt_limit numeric;
   v_alternate boolean := false;
   v_alt_ok boolean := false;
-  v_cap numeric;
   v_action text;
 begin
   if p_decision not in ('approved','rejected','returned') then
@@ -253,16 +278,8 @@ begin
   end if;
 
   -- Acting approvers are capped in every case.
-  if p_decision = 'approved' and not v_alt_ok
-     and exists (select 1 from public.position_assignments pa
-                 join public.staff s on s.staff_id = pa.staff_id
-                 where s.user_id = auth.uid() and pa.kind = 'acting'
-                   and current_date between pa.effective_start and pa.effective_end) then
-    select r.limit_amount into v_cap from public.request_approval_rules r
-    where r.rule_type = 'acting_cap' and r.is_active order by r.id limit 1;
-    if v_cap is not null and v_req.amount > v_cap then
-      raise exception 'An acting approver cannot approve above ZMW %', v_cap;
-    end if;
+  if p_decision = 'approved' and not v_alt_ok and private.acting_cap_breached(v_req.amount, auth.uid()) then
+    raise exception 'An acting approver cannot approve a request above the acting cap';
   end if;
 
   select full_name into v_name from public.staff where user_id = auth.uid() limit 1;
@@ -339,6 +356,9 @@ begin
   if v_exp.requested_by_user_id = auth.uid() then
     raise exception 'You cannot approve your own expenditure';
   end if;
+  if p_decision = 'approved' and private.acting_cap_breached(v_exp.amount, auth.uid()) then
+    raise exception 'An acting approver cannot approve an expenditure above the acting cap';
+  end if;
 
   select * into v_proj from public.projects where id = v_exp.project_id;
   select coalesce(sum(amount), 0) into v_committed
@@ -388,6 +408,9 @@ begin
   if v_exp.status <> 'pending' then raise exception 'Expenditure is already %', v_exp.status; end if;
   if v_exp.requested_by_user_id = auth.uid() then
     raise exception 'You cannot approve your own expenditure';
+  end if;
+  if private.acting_cap_breached(v_exp.amount, auth.uid()) then
+    raise exception 'An acting approver cannot override the budget for an expenditure above the acting cap';
   end if;
 
   select * into v_proj from public.projects where id = v_exp.project_id;
@@ -458,5 +481,12 @@ begin
 
   return v_req;
 end $$;
+
+-- Delegations are created only by the delegator. Admin status does not confer the power to delegate
+-- someone else's authority. Admin may still revoke (safety control).
+drop policy if exists delegations_insert on public.delegations;
+create policy delegations_insert on public.delegations
+  for insert to authenticated
+  with check (delegator_staff_id = public.current_staff_id());
 
 commit;
