@@ -313,9 +313,10 @@ pre.diff{margin:8px 0 14px;padding:12px;border-radius:10px;background:var(--bg);
 
 <div id="app"></div>
 
+<script src="/config.js"></script>
 <script>
-var SB='https://ajcayoluzoythuguhifk.supabase.co';
-var KEY='sb_publishable_zE2hlz9n_kgZu_OFN4XIRg_mn4THEjL';
+var SB=window.TVL_CONFIG.supabaseUrl;
+var KEY=window.TVL_CONFIG.supabaseAnonKey;
 var BIZ=[
 {id:'financial',name:'Trimeldal Loans',desc:'Lending, repayments, collateral and loan portfolio.',tags:['Loans','Repayments'],icon:'<path d="M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>'},
 {id:'investments',name:'Trimeldal Investments',desc:'Capital investments, returns and portfolio holdings.',tags:['Investments','Returns'],icon:'<path d="M3 17l6-6 4 4 8-8"/><path d="M17 7h4v4"/>'},
@@ -391,7 +392,7 @@ function rpc(fn,args){
  return fetch(SB+'/rest/v1/rpc/'+fn,{method:'POST',headers:{'apikey':KEY,'Authorization':'Bearer '+s.access_token,'Content-Type':'application/json'},body:JSON.stringify(args||{})})
  .then(function(r){
   if(r.status===401){clearSession();location.hash='#/login';throw new Error('Session expired')}
-  return r.text().then(function(x){var j=null;try{j=x?JSON.parse(x):null}catch(e){}if(!r.ok)throw new Error((j&&j.message)||'Operation failed.');return j});
+  return r.text().then(function(x){var j=null;try{j=x?JSON.parse(x):null}catch(e){}if(!r.ok)throw new Error((j&&j.message)||'Operation failed.');if(j&&j.denied===true)throw new Error(j.message||'Permission denied.');return j});
  });
 }
 function uploadDoc(folder,file){

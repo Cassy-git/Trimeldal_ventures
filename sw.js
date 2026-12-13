@@ -1,9 +1,10 @@
 /* Trimeldal Ventures Limited — Secure App-Shell Service Worker
  * Caches ONLY static shell assets. Never caches API, auth, or financial data. */
-const CACHE_NAME = 'tvl-shell-v1';
+const CACHE_NAME = 'tvl-shell-v2';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
+  '/config.js',
   '/js/enterprise.js',
   '/manifest.webmanifest',
   '/icons/icon-192.png',
