@@ -622,3 +622,10 @@ Security review and fixes (migration `042_least_privilege_grants.sql`, rollback 
 - Tested in `supabase/tests/run-042-grants.js` (G1–G4): TRUNCATE denied (catalog and functional), trigger functions not executable by anon or authenticated, audit_log direct write denied, and rollback then reapplication restores and re-removes the grants with row counts preserved.
 - Not changed (management decision needed): Admin has `for all` policies on org tables from migration 019 (`*_admin_write`). Admin can therefore write positions and assignments directly. Database triggers still enforce the position and assignment rules. Narrowing this to RPCs is a separate decision.
 - Not changed (deferred): the RLS wiring for `has_division_access` (blocked on D-11) and the legacy role-string policies.
+
+Audit coverage for authority tables (migration `043_audit_authority_tables.sql`, rollback `supabase/rollback/043_rollback_audit_authority_tables.sql`):
+- Finding: `positions`, `position_assignments`, `position_permissions`, `staff_permissions`, `permission_catalog`, `supervisory_orgs` and `departments` had no audit trigger. Admin's direct writes on these tables (kept by management direction) were therefore unaudited.
+- Fixed by attaching the generic `trg_audit_<table>` trigger (`log_audit_event`) to those seven tables. Admin's access is unchanged; only audit rows are added. The migration uses drop-then-create so it reapplies cleanly after the G-03 rollback sequence.
+- Known weakness: `log_audit_event` takes `record_id` from `id`, so composite-key tables (`position_permissions`, `staff_permissions`) log a null `record_id`. Old and new row values are still recorded.
+- Other tables without an audit trigger (`repayment_schedule`, project templates and notifications, `client_communications`, `notification_reads`, `people_processes`, `policy`) are not changed. Scope needs a management decision.
+- Tested in `supabase/tests/run-043-audit.js` (A1–A4): all seven triggers attached, Admin insert audited with the correct actor, update audited as UPDATE, and rollback removes the triggers while keeping audit rows, with reapplication restoring them.
