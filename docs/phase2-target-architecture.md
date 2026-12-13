@@ -1,7 +1,7 @@
 # Phase 2: Target Architecture Design (for management review)
 
 Date: 2026-12-13
-Status: **DEVELOPMENT STAGE – PHASE 2 CLOSED, PHASE 3 CLOSED (VERIFIED ITEMS; DEFERRED ITEMS RECORDED), PHASE 4 IN PROGRESS (STEP 5 PENDING SIGN-OFF) – NOT FOR PRODUCTION**
+Status: **DEVELOPMENT STAGE – PHASE 2 CLOSED, PHASE 3 CLOSED (VERIFIED ITEMS; DEFERRED ITEMS RECORDED), PHASE 4 IN PROGRESS (STEPS 1–5 SIGNED OFF; STEPS 6–7 NOT STARTED) – NOT FOR PRODUCTION**
 
 Migrations 031–045 are implemented on the `org-stage-3` development branch and tested in the embedded PostgreSQL suite (local PostgreSQL 19 only; no hosted Supabase). Latest targeted results (Phase 4): `run-044-management-authority.js` X1–X10 11/11 PASS; `run-045-enterprise-money.js` E1–E9 9/9 PASS; `run-039` RB1–RB5 PASS; `run-043` A1–A4 PASS. Earlier results recorded at migrations 031–037: `run-031-035-rollback-g03.js` 61 PASS, 0 FAIL; `run-010-011.js` 44 PASS, exit 0; `run-039-rollback-history.js` 6 PASS, 0 FAIL; `live-rollback-test-016.sql` ALL PASS (manual, always rolled back); `run-038-identity.js` 13 PASS, 0 FAIL; `run-037-delegations.js` 33 PASS, 0 FAIL; `run-integrity.js` 19 PASS, 0 FAIL.
 
@@ -696,5 +696,5 @@ Deferred (not changed in this step):
 - `api/daily-report.js` (service-role route) and `vercel.json` were checked only for their auth gate, not in depth. A full review is still open.
 - Hosted Supabase and MFA testing remain untested.
 
-Step 5 status: **DEVELOPMENT COMPLETE, PENDING MANAGEMENT SIGN-OFF**. Targeted run: 045 (E1–E9) passes, 41 migrations applied. Nothing is pushed or deployed.
+Step 5 status: **SIGNED OFF by management (development). Targeted run: 045 (E1–E9) passes, 41 migrations applied.** Sign-off does not cover go-live. The operational impact above must be complete before production. Nothing is pushed or deployed.
 
