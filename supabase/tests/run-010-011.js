@@ -362,6 +362,14 @@ async function as(c, uid, role, fn) {
     rec('T23', byPos.ok && r7st.status === 'approved' && !byRole.ok && /not allowed/.test(byRole.e),
       `positionHolderApproved=${byPos.ok} r7=${r7st.status} managerByRoleRefused=${!byRole.ok}`);
 
+    // T24 (029): the CEO can see management requests in the dashboard and submit one (the CEO role was missing from the 006 policies)
+    const rq24 = await mk(5000, R);
+    const ceoSees = await as(c, F, 'authenticated', () => c.query('select count(*)::int as n from public.management_requests where id=$1', [rq24]));
+    const ceoSubmits = await as(c, F, 'authenticated', () => c.query(
+      `insert into public.management_requests(title,request_type,amount,requested_by,requested_by_user_id,justification) values ('T24','purchase',1000,'Fridah',$1,'a long enough justification here') returning id`, [F]));
+    rec('T24', ceoSees.ok && ceoSees.r.rows[0].n === 1 && ceoSubmits.ok,
+      `ceoReads=${ceoSees.ok ? ceoSees.r.rows[0].n : 'error'} ceoSubmits=${ceoSubmits.ok}`);
+
     // T19 (021): signed-in users can only read the org chart view
     const vg = (await c.query(`select privilege_type from information_schema.role_table_grants where table_name='v_org_chart' and grantee='authenticated'`)).rows.map(r => r.privilege_type);
     rec('T19', vg.length === 1 && vg[0] === 'SELECT', `authenticatedGrants=${vg.join(',')}`);
