@@ -487,6 +487,49 @@ async function as(c, uid, role, fn) {
     const p26Budget = Number((await c.query(`select budget from public.projects where id='P26'`)).rows[0].budget);
     rec('T41', /budget permission/.test(svc41) && p26Budget === 1200, `serviceRoleBudgetChange=${svc41.slice(0, 80)} budget=${p26Budget}`);
 
+    // T42-T46 (035, review V5-V8): request-based project creation needs the budget permission; admins get no budget bypass (D-06);
+    // grants must be attributed to the caller; a budget-only grant cannot change other project fields; grants are visible only to admins and the holder
+    const rqNo = (await c.query(`insert into public.management_requests(title,request_type,amount,division_id,status,requested_by,justification) values ('T42 no grant','project',500,'DIV1','approved','Manager','a long enough justification here') returning id`)).rows[0].id;
+    const rqGr = (await c.query(`insert into public.management_requests(title,request_type,amount,division_id,status,requested_by,justification) values ('T42 grant','project',500,'DIV1','approved','Manager','a long enough justification here') returning id`)).rows[0].id;
+    const reqNoGrant = await as(c, demoUid(2), 'authenticated', () => c.query(`select public.create_project_from_request($1,'Owner',current_date)`, [rqNo]));
+    const reqGrant = await as(c, demoUid(3), 'authenticated', () => c.query(`select public.create_project_from_request($1,'Owner',current_date)`, [rqGr]));
+    const reqNoRows = (await c.query(`select count(*)::int n from public.projects where request_id=$1`, [rqNo])).rows[0].n;
+    const reqGrBudget = Number((await c.query(`select budget from public.projects where request_id=$1`, [rqGr])).rows[0]?.budget);
+    rec('T42', !reqNoGrant.ok && /budget permission/.test(reqNoGrant.e) && reqNoRows === 0 && reqGrant.ok && reqGrBudget === 500,
+      `managerNoGrant=${reqNoGrant.ok ? 'allowed' : 'refused: ' + reqNoGrant.e} managerWithGrant=${reqGrant.ok ? 'allowed' : 'refused: ' + reqGrant.e} budget=${reqGrBudget}`);
+
+    const b43Before = Number((await c.query(`select budget from public.projects where id='P26'`)).rows[0].budget);
+    const adm43 = await as(c, A, 'authenticated', () => c.query(`update public.projects set budget = 1 where id='P26'`));
+    const b43After = Number((await c.query(`select budget from public.projects where id='P26'`)).rows[0].budget);
+    rec('T43', !adm43.ok && /budget permission/.test(adm43.e) && b43After === b43Before,
+      `adminNoSeatBudgetChange=${adm43.ok ? 'rows=' + adm43.r.rowCount : 'refused'} budget=${b43After}`);
+
+    const sidA = await sid(A), sidLO = await sid(demoUid(4)), sidCEO = await sid(demoUid(1));
+    const g44Mismatch = await as(c, A, 'authenticated', () => c.query(`insert into public.staff_permissions(staff_id,permission_code,granted_by,reason) values ($1,'finance.records.read',$2,'attribution test grant')`, [sidLO, sidCEO]));
+    const g44Own = await as(c, A, 'authenticated', () => c.query(`insert into public.staff_permissions(staff_id,permission_code,granted_by,reason) values ($1,'finance.records.read',$2,'attribution test grant')`, [sidLO, sidA]));
+    const g44Stored = (await c.query(`select count(*)::int n from public.staff_permissions where staff_id=$1 and granted_by=$2 and reason='attribution test grant'`, [sidLO, sidA])).rows[0].n;
+    const sidC = await sid(C);
+    const g44Cashier = await as(c, C, 'authenticated', () => c.query(`insert into public.staff_permissions(staff_id,permission_code,granted_by,reason) values ($1,'finance.records.read',$2,'cashier attempt grant')`, [sidLO, sidC]));
+    rec('T44', !g44Mismatch.ok && /granted_by/.test(g44Mismatch.e) && g44Own.ok && g44Stored === 1 && !g44Cashier.ok,
+      `mismatchGrantor=${g44Mismatch.ok ? 'allowed' : 'refused'} ownGrantor=${g44Own.ok ? 'allowed' : 'refused: ' + g44Own.e} cashierGrant=${g44Cashier.ok ? 'allowed' : 'refused'}`);
+
+    await c.query(`insert into public.staff_permissions(staff_id,permission_code,granted_by,reason,effective_start,effective_end) values ($1,'projects.edit_budget',$2,'Cashier budget cover for test',current_date-1,current_date+5)`, [await sid(demoUid(5)), sidCEO]);
+    const name45Before = (await c.query(`select name from public.projects where id='P26'`)).rows[0].name;
+    const cashBudget = await as(c, demoUid(5), 'authenticated', () => c.query(`update public.projects set budget = 1300 where id='P26'`));
+    const cashName = await as(c, demoUid(5), 'authenticated', () => c.query(`update public.projects set name = 'Renamed by cashier' where id='P26'`));
+    const p45 = (await c.query(`select budget, name from public.projects where id='P26'`)).rows[0];
+    rec('T45', cashBudget.ok && cashBudget.r.rowCount === 1 && !cashName.ok && /only the project budget/.test(cashName.e)
+      && Number(p45.budget) === 1300 && p45.name === name45Before,
+      `cashierBudget=${cashBudget.ok ? 'rows=' + cashBudget.r.rowCount : 'refused: ' + cashBudget.e} cashierName=${cashName.ok ? 'allowed' : 'refused'} budget=${p45.budget}`);
+
+    const countAs = async (uid, sql, params) => (await as(c, uid, 'authenticated', () => c.query(sql, params))).r?.rows[0].n;
+    const pp = `select count(*)::int n from public.position_permissions where position_id=$1`;
+    const sp = `select count(*)::int n from public.staff_permissions where staff_id<>$1`;
+    const pp4 = await countAs(demoUid(4), pp, [seatBudget]), pp3 = await countAs(demoUid(3), pp, [seatBudget]), ppA = await countAs(A, pp, [seatBudget]);
+    const sp4 = await countAs(demoUid(4), sp, [sidLO]), spA = await countAs(A, sp, [sidA]);
+    rec('T46', pp4 === 0 && pp3 >= 1 && ppA >= 1 && sp4 === 0 && spA >= 1,
+      `seatGrantsLoanOfficerNonHolder=${pp4} seatGrantsHolder=${pp3} seatGrantsAdmin=${ppA} otherStaffGrantsLoanOfficer=${sp4} otherStaffGrantsAdmin=${spA}`);
+
     const wsa = await c.query(`select grantee from information_schema.routine_privileges where routine_name='write_audit_decision' and grantee in ('anon','authenticated','service_role','PUBLIC')`);
     console.log('write_audit_decision grants:', wsa.rows.length);
   } catch (e) {

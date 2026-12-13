@@ -134,4 +134,19 @@ Behaviour changes to review:
 - Only admins can delete projects. Confirm this against the open question on loan officer deletes (section 7).
 - Active admins keep budget rights (V5). This remains open until management decides D-06.
 
-Still open: V5 (D-06), V6, V7 (`granted_by` binding), V8 (readable permission map), and the live checks in section 5 and section 6.
+## 11. Remediation status (migration 035)
+
+Implemented on `org-stage-3` in `035_permission_grant_hardening.sql`, with tests T42–T46 in `run-010-011.js` (recorded in `TESTING.md`). T43–T46 fail without 035 and pass with it. T42 already passes after 034; it is kept as a regression guard for the request-based RPC.
+
+| Finding | Status | Change |
+|---|---|---|
+| V5 admin budget bypass | Fixed on the branch, pending D-06 approval (T43) | Admin exemption removed from the budget guard. Owner sessions with no API role are still exempt. |
+| V6 inert budget grants | Fixed (T45) | Budget-grant holders outside the leadership roles can update the budget only. `mark_project_expense_paid` remains the controlled spend path. |
+| V7 `granted_by` not bound (T44) | Fixed | Trigger requires `granted_by` = caller's staff id on insert and blocks changes on update. The service_role path is unbound and documented as a server-side path. |
+| V8 readable permission map (T46) | Fixed | Position grants are visible to admins and seat holders. Staff grants are visible to admins and the grant's own staff member. |
+
+Regression found and fixed during this change: the new scope trigger first blocked the cashier spend path (T1, T2, T4, T12). It now honours `app.spend_writer`, which is set by `mark_project_expense_paid`.
+
+Residual risk: other RPCs that update `projects` (migrations 007, 009, 011) run as SECURITY DEFINER. A budget-grant holder could reach them if they are callable by that role. Review each one before go-live.
+
+Still open: D-06 sign-off for V5, the live checks in sections 5 and 6, and the consolidated security retest report.

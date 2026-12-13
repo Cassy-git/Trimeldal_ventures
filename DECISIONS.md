@@ -13,7 +13,7 @@ Source: `docs/phase2-target-architecture.md` section 12. The owner instructed th
 | D-03 | Platform role for officers | Generic `staff` platform role added to `staff_role_check` (migration 031). Authority comes only from seats and grants. | Proposed, implemented locally | Management to confirm; live constraint not yet changed |
 | D-04 | Who creates or ends appointments | `org.manage_appointments`: CEO and admin. Recorded in the permission catalogue. | Proposed, catalogue entry only | Management to confirm |
 | D-05 | CEO operational rights (former migration 030) | Not granted by a role. Must be granted per permission through the CEO seat. The role-parity tests (T25–T27) are retired and replaced by seat-based tests (T32–T35). | Proposed, 030 superseded | Management to confirm per permission |
-| D-06 | Does admin bypass business RLS? | Not changed in this work. The budget trigger keeps the admin exemption that already exists in the RPC. Break-glass seat is designed, not built. | **Open**, deferred to M7 | Owner decision |
+| D-06 | Does admin bypass business RLS? | Migration 035 removes the admin budget exemption (no bypass, per the recommended configuration). Break-glass seat is designed, not built. | **Open**. Implemented on `org-stage-3` (035, T43), not approved for production | Owner decision |
 | D-07 | Approval snapshot: seat or named person | Seat (holder checked at decision time). | Proposed, deferred to M8 | Management to confirm |
 | D-08 | Vacant seat in an approval route | Escalate to parent seat. | Proposed, deferred to M8 | Management to confirm |
 | D-09 | `permission_groups` | Not built. Position-level grants are used. | Proposed | Management to confirm |

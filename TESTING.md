@@ -101,6 +101,11 @@ Applied from empty (`000_baseline.sql`, then `001`-`011`) on an embedded Postgre
 | T39 | 034 | Loan officer DELETE of a project affects 0 rows; project remains (review V2, delete is admin-only) | PASS | Embedded DB only. Was FAIL before 034 |
 | T40 | 034 | `create_project_from_template` refused for a manager without `projects.edit_budget` with a budget (review V3); allowed with the grant | PASS | Embedded DB only. Was FAIL before 034 |
 | T41 | 034 | `service_role` budget UPDATE refused; budget unchanged (review V4) | PASS | Embedded DB only. Was FAIL before 034 |
+| T42 | 035 | Request-based project creation needs `projects.edit_budget`; manager with grant succeeds (review V6) | PASS | Embedded DB only. Passes after 034 as well |
+| T43 | 035 | Admin with no seat cannot change a project budget (review V5, D-06) | PASS | Embedded DB only. FAIL before 035 |
+| T44 | 035 | `granted_by` must equal the caller; cashier cannot grant (review V7) | PASS | Embedded DB only. FAIL before 035 |
+| T45 | 035 | Budget-only grant: budget change allowed, other field changes refused (review V6) | PASS | Embedded DB only. FAIL before 035 |
+| T46 | 035 | Seat and staff grants visible only to admins and the holder (review V8) | PASS | Embedded DB only. FAIL before 035 |
 
 ### Phase 9 Demo Testing Report (embedded database, not browser)
 
