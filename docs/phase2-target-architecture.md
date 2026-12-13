@@ -3,7 +3,7 @@
 Date: 2026-12-13
 Status: **DEVELOPMENT STAGE – PHASE 2 CLOSED, PHASE 3 CLOSED (VERIFIED ITEMS; DEFERRED ITEMS RECORDED), PHASE 4 IN PROGRESS (STEP 5 PENDING SIGN-OFF) – NOT FOR PRODUCTION**
 
-Migrations 031–040 are implemented on the `org-stage-3` development branch and tested in the embedded PostgreSQL suite (local PostgreSQL 19 only; no hosted Supabase). Current results: `run-031-035-rollback-g03.js` 61 PASS, 0 FAIL; `run-010-011.js` 44 PASS, exit 0; `run-039-rollback-history.js` 6 PASS, 0 FAIL; `live-rollback-test-016.sql` ALL PASS (manual, always rolled back); `run-038-identity.js` 13 PASS, 0 FAIL; `run-037-delegations.js` 33 PASS, 0 FAIL; `run-integrity.js` 19 PASS, 0 FAIL.
+Migrations 031–045 are implemented on the `org-stage-3` development branch and tested in the embedded PostgreSQL suite (local PostgreSQL 19 only; no hosted Supabase). Latest targeted results (Phase 4): `run-044-management-authority.js` X1–X10 11/11 PASS; `run-045-enterprise-money.js` E1–E9 9/9 PASS; `run-039` RB1–RB5 PASS; `run-043` A1–A4 PASS. Earlier results recorded at migrations 031–037: `run-031-035-rollback-g03.js` 61 PASS, 0 FAIL; `run-010-011.js` 44 PASS, exit 0; `run-039-rollback-history.js` 6 PASS, 0 FAIL; `live-rollback-test-016.sql` ALL PASS (manual, always rolled back); `run-038-identity.js` 13 PASS, 0 FAIL; `run-037-delegations.js` 33 PASS, 0 FAIL; `run-integrity.js` 19 PASS, 0 FAIL.
 
 Phase 3 deferred (not completed): division-scoped RLS isolation (requires a management decision on the no-seat policy and D-11 position-to-division mapping); staging deployment (blocked by D-12); hosted Supabase verification of RLS, grants and default privileges. Verified in Phase 3: loans without a recorded approver are refused by `disburse_loan` (tests L1-null and RB36-6); missing position division grants no access because no division-based grant exists yet. The earlier "43 PASS at `48597d3`" figure was verified against Git history in a temporary worktree (43 PASS, 0 FAIL) and is superseded by the current run. Migration 030 is in `supabase/migrations/superseded/` and is not applied.
 
@@ -13,9 +13,17 @@ Phase 3 deferred (not completed): division-scoped RLS isolation (requires a mana
 - 034: project write guards for review findings V1–V4.
 - 035: permission grant hardening for review findings V5–V8.
 - 036: G-03 remediation (server-issued write tokens, loan approval guard, `disburse_loan`, token-based expense payment, `approved_by_user_id`). See [g03-remediation-specification.md](./g03-remediation-specification.md).
-- 037: delegations of authority (`delegations` table, guard trigger, RLS, `has_delegated_permission()`). Not yet wired into `has_permission()`; that is a management decision.
+- 037: delegations of authority (`delegations` table, guard trigger, RLS, `has_delegated_permission()`). Delegated authority is folded into `has_permission()`.
+- 038: identity and access control. Admin approval bypass and vacant-seat role fallback removed; approvals fail closed.
+- 039: financial authority. Two-step expense approval and payment; `reverse_project_expense` retired.
+- 040: permission grant hardening, with grantor binding.
+- 041: `has_division_access()`, fail-closed. Not activated for division RLS (D-11 pending).
+- 042: least-privilege grants.
+- 043: audit triggers on seven authority tables.
+- 044: management authority and separation of duties (repayment permission, seat-based reversal, loan hard delete removed, audited `cancel_loan`).
+- 045: enterprise money writes routed through permission-gated RPCs (`finance.records.write`); direct client writes removed.
 
-Migrations 031–035 have not been merged into `main`, applied to either Supabase project, or deployed. Migrations 027–029 are on `main` (028 applied live per DEC-007).
+Migrations 031–045 have not been merged into `main`, applied to either Supabase project, or deployed. Migrations 027–029 are on `main` (028 applied live per DEC-007).
 
 **Technical review:** [phase2-technical-review.md](./phase2-technical-review.md). All high-severity findings (V1–V4) are fixed on the branch. V5–V8 are fixed on the branch, with D-06 pending approval. See [phase2-security-retest-report.md](./phase2-security-retest-report.md) and the [management review pack](./phase2-management-review-pack.md).
 
