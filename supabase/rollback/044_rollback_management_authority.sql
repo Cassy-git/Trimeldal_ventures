@@ -1,6 +1,8 @@
 -- Rollback for migration 044: restores the 002 definitions of record_repayment, reverse_repayment and the
 -- cashbook insert policy (Admin can record repayments, reverse them by role, and insert ledger rows directly).
--- Account, audit and repayment history is not altered. Use only if 044 must be reverted.
+-- Also restores the Admin loan hard-delete policy and DELETE grant, and removes cancel_loan. Refused while
+-- cancelled loans or CANCEL audit rows exist. Account, audit and repayment history is not altered.
+-- Use only if 044 must be reverted.
 
 create or replace function public.record_repayment(
   p_loan_id text,
@@ -138,3 +140,28 @@ grant execute on function public.reverse_repayment(uuid,text) to authenticated;
 drop policy if exists "cashbook_staff_insert" on public.cashbook_entries;
 create policy "cashbook_staff_insert" on public.cashbook_entries for insert to authenticated
 with check (public.current_staff_role() in ('admin','manager','cashier'));
+
+-- Loan cancellation and delete (044 section 4). Refused while cancelled loans or CANCEL audit rows exist,
+-- so cancellation records are never dropped. The cancellation RPC is removed with the restored constraints.
+do $$
+begin
+  if exists (select 1 from public.loans where status = 'cancelled')
+     or exists (select 1 from public.audit_log where action = 'CANCEL') then
+    raise exception 'Rollback 044 refused: cancelled loans or CANCEL audit records exist and must be preserved.';
+  end if;
+end $$;
+
+drop function if exists public.cancel_loan(text,text);
+
+alter table public.loans drop constraint if exists loans_status_check;
+alter table public.loans add constraint loans_status_check
+  check (status in ('draft','submitted','assessed','approved','disbursed','active','overdue','cleared','restructured','rejected'));
+
+alter table public.audit_log drop constraint if exists audit_log_action_check;
+alter table public.audit_log add constraint audit_log_action_check
+  check (action in ('INSERT','UPDATE','DELETE','APPROVE','REJECT','PAY','VERIFY','OVERRIDE','RETURN','RESUBMIT','REVERSE','ASSIGN','APPOINT','EXPIRE','RULE_CHANGE','SUSPEND','REACTIVATE','TERMINATE','REVERSAL_REQUEST'));
+
+drop policy if exists "loans_delete_admin" on public.loans;
+create policy "loans_delete_admin" on public.loans for delete to authenticated
+using (public.current_staff_role() = 'admin');
+grant delete on public.loans to anon, authenticated;

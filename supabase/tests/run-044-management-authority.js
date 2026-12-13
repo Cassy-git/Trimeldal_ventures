@@ -5,8 +5,10 @@ const EmbeddedPostgres = require('embedded-postgres').default;
 const { Client } = require('pg');
 
 // Applies every migration to an empty embedded Postgres and tests 044 (management authority and separation of duties):
-// Admin cannot record or reverse repayments or insert ledger rows directly; cashiers still execute; reversal needs a
-// current approver-position holder; rollback restores the 002 authority; reapplication removes it again.
+// Admin cannot record or reverse repayments or insert ledger rows directly; repayment recording needs the explicit
+// loans.record_repayment grant; reversal needs a current approver-position holder; Admin cannot hard-delete loans;
+// cancel_loan is approver-seat only, reason-bearing, pre-disbursement, audited; rollback restores the 002 authority
+// and refuses while cancellation records exist; reapplication removes it again.
 // Authority is checked by the gate error: a caller past the gate fails on the later loan/repayment lookup instead.
 // Isolated data directory and port; no production access.
 // Setup (outside the repo): npm i embedded-postgres pg in a temp folder, set NODE_PATH to its node_modules,
@@ -90,13 +92,24 @@ const gatePassed = (res) => !res.ok && !res.e.includes('Permission denied') && !
     const pStaff = (await c.query(`select staff_id from public.staff where user_id=$1`, [P])).rows[0].staff_id;
     await c.query(`insert into public.position_assignments(position_id,staff_id,kind) values ($1,$2,'substantive')`, [seat, pStaff]);
 
+    // Cashier seat with an explicit central grant for loans.record_repayment (Admin receives no grant).
+    const cashSeat = (await c.query(`insert into public.positions(title,supervisory_org_id,is_approver) values ('Cashier Seat',$1,false) returning id`, [org])).rows[0].id;
+    const cStaff = (await c.query(`select staff_id from public.staff where user_id=$1`, [C])).rows[0].staff_id;
+    const aStaff = (await c.query(`select staff_id from public.staff where user_id=$1`, [A])).rows[0].staff_id;
+    await c.query(`insert into public.position_assignments(position_id,staff_id,kind) values ($1,$2,'substantive')`, [cashSeat, cStaff]);
+    await c.query(`insert into public.position_permissions(position_id,permission_code,granted_by,reason) values ($1,'loans.record_repayment',$2,'Cashiers execute approved repayments (test grant)')`, [cashSeat, aStaff]);
+
     // X1: Admin is refused repayment recording (no automatic financial execution authority)
     const adminRec = await as(c, A, () => c.query(`select public.record_repayment('L-NONE', 10)`));
     check('X1', gateRefused(adminRec, 'Permission denied to record repayments'), `adminRecordRefused=${!adminRec.ok} ${adminRec.e || ''}`);
 
-    // X2: a cashier passes the gate (fails later on the missing loan), so cashiers still execute repayments
+    // X2: a cashier with the explicit grant passes the gate (fails later on the missing loan)
     const cashRec = await as(c, C, () => c.query(`select public.record_repayment('L-NONE', 10)`));
-    check('X2', gatePassed(cashRec) && cashRec.e.includes('not found'), `cashierPastGate=${gatePassed(cashRec)} ${cashRec.e || ''}`);
+    check('X2', gatePassed(cashRec) && cashRec.e.includes('not found'), `cashierWithGrantPastGate=${gatePassed(cashRec)} ${cashRec.e || ''}`);
+
+    // X2a: a manager without the explicit grant is refused; the role alone does not grant repayment authority
+    const mgrRec = await as(c, M, () => c.query(`select public.record_repayment('L-NONE', 10)`));
+    check('X2a', gateRefused(mgrRec, 'Permission denied to record repayments'), `managerWithoutGrantRefused=${!mgrRec.ok}`);
 
     // X3: Admin is refused repayment reversal; the check is position-based, not role-based
     const adminRev = await as(c, A, () => c.query(`select public.reverse_repayment(gen_random_uuid(), 'test')`));
@@ -125,6 +138,34 @@ const gatePassed = (res) => !res.ok && !res.e.includes('Permission denied') && !
     const recAfterReapply = await as(c, A, () => c.query(`select public.record_repayment('L-NONE', 10)`));
     check('X7', adminAfterRollback.ok && gatePassed(recAfterRollback) && !adminAfterReapply.ok && gateRefused(recAfterReapply, 'Permission denied'),
       `rollbackRestoresAdmin=${adminAfterRollback.ok && gatePassed(recAfterRollback)} reapplyRemovesAdmin=${!adminAfterReapply.ok && gateRefused(recAfterReapply, 'Permission denied')}`);
+    // Loan fixtures (superuser setup): L1 is a draft with no repayments; L2 is approved and has a repayment.
+    await c.query(`insert into public.clients(id,name,phone) values ('CL-T1','Test Client','0970000000')`);
+    await c.query(`insert into public.loans(id,client_id,principal,rate,weeks,status,branch) values ('L-T1','CL-T1',1000,10,4,'draft','Head Office'),('L-T2','CL-T1',1000,10,4,'approved','Head Office')`);
+    await c.query(`insert into public.repayments(loan_id,amount,method,paid_on,received_by) values ('L-T2',100,'Cash',current_date,'Test')`);
+
+    // X8: Admin cannot hard-delete a loan; the delete is denied and the record is preserved
+    const adminDel = await as(c, A, () => c.query(`delete from public.loans where id='L-T1'`));
+    const loanKept = (await c.query(`select count(*)::int n from public.loans where id='L-T1'`)).rows[0].n === 1;
+    check('X8', !adminDel.ok && loanKept, `adminDeleteDenied=${!adminDel.ok} loanPreserved=${loanKept} ${adminDel.e || ''}`);
+
+    // X9: cancel_loan needs a current approver-position holder; Admin, a manager without a seat and a cashier are refused
+    const cancelGate = 'Only a current approver-position holder can cancel loans';
+    const adminCancel = await as(c, A, () => c.query(`select public.cancel_loan('L-T1','Duplicate application')`));
+    const mgrCancel = await as(c, M, () => c.query(`select public.cancel_loan('L-T1','Duplicate application')`));
+    const cashCancel = await as(c, C, () => c.query(`select public.cancel_loan('L-T1','Duplicate application')`));
+    check('X9', gateRefused(adminCancel, cancelGate) && gateRefused(mgrCancel, cancelGate) && gateRefused(cashCancel, cancelGate),
+      `adminRefused=${gateRefused(adminCancel, cancelGate)} managerRefused=${gateRefused(mgrCancel, cancelGate)} cashierRefused=${gateRefused(cashCancel, cancelGate)}`);
+
+    // X10: the seat holder must give a reason; a loan with repayments cannot be cancelled; a valid cancel is recorded
+    const noReason = await as(c, P, () => c.query(`select public.cancel_loan('L-T1','   ')`));
+    const withRepayments = await as(c, P, () => c.query(`select public.cancel_loan('L-T2','Duplicate application')`));
+    const validCancel = await as(c, P, () => c.query(`select public.cancel_loan('L-T1','Duplicate application')`));
+    const twice = await as(c, P, () => c.query(`select public.cancel_loan('L-T1','Duplicate application')`));
+    const auditRow = (await c.query(`select count(*)::int n from public.audit_log where action='CANCEL' and record_id='L-T1' and new_data->>'reason'='Duplicate application'`)).rows[0].n === 1;
+    const statusNow = (await c.query(`select status from public.loans where id='L-T1'`)).rows[0].status;
+    check('X10', gateRefused(noReason, 'A cancellation reason is required') && gateRefused(withRepayments, 'has repayments')
+      && validCancel.ok && statusNow === 'cancelled' && auditRow && !twice.ok,
+      `noReasonRefused=${gateRefused(noReason, 'reason is required')} repaymentsBlocked=${gateRefused(withRepayments, 'has repayments')} cancelled=${statusNow === 'cancelled'} auditRow=${auditRow} repeatRefused=${!twice.ok}`);
   } finally {
     await c.end();
     await pg.stop();

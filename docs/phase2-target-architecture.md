@@ -646,15 +646,19 @@ Migration `044_management_authority_separation.sql`, rollback `supabase/rollback
 - Gap fixed: the `cashbook_staff_insert` policy let Admin insert ledger rows directly. Admin is removed. Manager and cashier keep direct insert access, as before.
 - Admin's organisational write access (migration 019) is unchanged. Admin still cannot approve or execute financial transactions.
 - Account history and audit rows are not altered. The rollback restores the 002 definitions exactly.
-- Tested in `supabase/tests/run-044-management-authority.js` (X1–X7): Admin refused on record, reverse and direct ledger insert; cashier still records and inserts; approver-seat holder passes the reversal gate; manager without a seat refused; rollback restores Admin's access and reapplication removes it again.
+- Repayment recording uses the central permission engine: `record_repayment` checks `public.has_permission('loans.record_repayment')`. The permission is granted explicitly to positions or named staff. Admin and the role string alone grant nothing. Repayment recording is restricted to authorised operational staff.
+- Loan hard delete removed: the `loans_delete_admin` policy (migration 003) is dropped and DELETE is revoked from `anon` and `authenticated`. Loan records are preserved.
+- New audited cancellation RPC `public.cancel_loan(p_loan_id, p_reason)`. It requires a current approver-position holder, a non-empty reason, a status of draft, submitted, assessed or approved (before disbursement), and no repayments. It sets status `cancelled` (added to `loans_status_check`) and writes an explicit `CANCEL` audit row with the reason (added to `audit_log_action_check`). The generic loan audit trigger also records the update.
+- Tested in `supabase/tests/run-044-management-authority.js` (X1–X10): Admin refused on record, reverse, direct ledger insert and cancellation; manager without the grant refused on record; cashier with the grant records; approver-seat holder passes the reversal and cancellation gates; manager without a seat and cashier refused on cancel; Admin DELETE on loans denied and the loan preserved; cancellation blocked for empty reason and for loans with repayments; cancellation audited and not repeatable; rollback restores Admin's access and reapplication removes it again.
+- Rollback refuses to run while cancelled loans or `CANCEL` audit rows exist, so cancellation records are never dropped.
 
 Operational impact (management to confirm before go-live):
-- Castrol Chilambe (Admin, per migration 001) can no longer record repayments or reverse them. A cashier, manager or loan officer position or role must record repayments, and an approver seat must be held before reversals are possible.
+- Castrol Chilambe (Admin, per migration 001) can no longer record repayments or reverse them. Repayment recording needs the `loans.record_repayment` grant on a position or named staff (for example a cashier seat). Reversal and cancellation need an approver seat.
+- Live position grants of `loans.record_repayment` must be set up before go-live. Until then, repayment recording fails closed for everyone except staff who hold the grant.
 - Reversal approval is a single approver-seat check, as agreed for approvals. It does not yet enforce a second person separate from the original recorder. Two-person repayment reversal is not agreed and is not implemented.
 
 Deferred (needs management decision, not changed in this step):
-- `loans_delete_admin` (migration 003) still lets Admin hard-delete loan rows. Whether to remove it, restrict it, or keep it is pending.
-- Moving repayment recording behind a `loans.record_repayment` permission grant is pending. It needs position grants, or it fails closed for everyone.
+- The two-person rule for repayment reversal is not introduced. It stays deferred until formally approved.
 - Admin's direct write policies on org tables (019) remain, per Step 3 direction.
 - D-11 mapping and division-specific RLS remain pending.
 

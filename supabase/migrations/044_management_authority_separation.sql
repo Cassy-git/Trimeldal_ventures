@@ -1,9 +1,13 @@
 -- Migration 044: management authority and separation of duties (Phase 4, Step 4).
 --
 -- Admin status does not grant financial execution or reversal authority.
--- 1. record_repayment: Admin is removed from the cash-execution roles (manager, loan officer, cashier remain).
+-- 1. record_repayment: gated by the central permission 'loans.record_repayment' (granted explicitly to positions
+--    or named staff). Admin holds no automatic grant.
 -- 2. reverse_repayment: reversing cash needs a current approver-position holder, not a role string.
+--    The two-person rule is not introduced here; it stays deferred until formally approved.
 -- 3. cashbook_entries: Admin can no longer insert ledger rows directly. The RPCs are the route for repayments.
+-- 4. loans: the Admin hard-delete policy is removed and DELETE is revoked. cancel_loan is the audited route:
+--    approver seat only, reason required, pre-disbursement only, no repayments. Loan records are preserved.
 -- Admin keeps its organisational write access (019). Approval RPCs were already position-only in 038.
 -- Rollback: supabase/rollback/044_rollback_management_authority.sql
 
@@ -19,7 +23,6 @@ security definer
 set search_path = public
 as $$
 declare
-  v_role text := public.current_staff_role();
   v_staff text;
   v_loan public.loans;
   v_total_due numeric(14,2);
@@ -30,7 +33,7 @@ declare
   sch record;
   v_apply numeric(14,2);
 begin
-  if v_role not in ('manager','loan_officer','cashier') then
+  if not public.has_permission('loans.record_repayment') then
     raise exception 'Permission denied to record repayments.';
   end if;
   if p_amount is null or p_amount <= 0 then
@@ -143,3 +146,67 @@ grant execute on function public.reverse_repayment(uuid,text) to authenticated;
 drop policy if exists "cashbook_staff_insert" on public.cashbook_entries;
 create policy "cashbook_staff_insert" on public.cashbook_entries for insert to authenticated
 with check (public.current_staff_role() in ('manager','cashier'));
+
+-- Loan cancellation status and audit action (the 039 action list plus CANCEL).
+alter table public.loans drop constraint if exists loans_status_check;
+alter table public.loans add constraint loans_status_check
+  check (status in ('draft','submitted','assessed','approved','disbursed','active','overdue','cleared','restructured','rejected','cancelled'));
+
+alter table public.audit_log drop constraint if exists audit_log_action_check;
+alter table public.audit_log add constraint audit_log_action_check
+  check (action in ('INSERT','UPDATE','DELETE','APPROVE','REJECT','PAY','VERIFY','OVERRIDE','RETURN','RESUBMIT','REVERSE','ASSIGN','APPOINT','EXPIRE','RULE_CHANGE','SUSPEND','REACTIVATE','TERMINATE','REVERSAL_REQUEST','CANCEL'));
+
+-- Loan hard delete is removed (003 loans_delete_admin). Records are preserved; cancel_loan is the route.
+drop policy if exists "loans_delete_admin" on public.loans;
+revoke delete on public.loans from anon, authenticated;
+
+-- Audited loan cancellation. Requires a current approver-position holder, a reason, a pre-disbursement status,
+-- and no repayments. The generic loan audit trigger records the UPDATE; this writes an explicit CANCEL row with the reason.
+create or replace function public.cancel_loan(
+  p_loan_id text,
+  p_reason text
+)
+returns public.loans
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_loan public.loans;
+begin
+  if not private.can_decide_step('manager', auth.uid()) then
+    raise exception 'Only a current approver-position holder can cancel loans.';
+  end if;
+  if p_reason is null or trim(p_reason) = '' then
+    raise exception 'A cancellation reason is required.';
+  end if;
+
+  select * into v_loan from public.loans where id = p_loan_id for update;
+  if not found then raise exception 'Loan % not found.', p_loan_id; end if;
+  if v_loan.status not in ('draft','submitted','assessed','approved') then
+    raise exception 'Loan % cannot be cancelled from status % (only before disbursement).', p_loan_id, v_loan.status;
+  end if;
+  if exists (select 1 from public.repayments where loan_id = p_loan_id) then
+    raise exception 'Loan % has repayments and cannot be cancelled.', p_loan_id;
+  end if;
+
+  update public.loans set status = 'cancelled', updated_at = now()
+  where id = p_loan_id
+  returning * into v_loan;
+
+  insert into public.audit_log (
+    table_name, record_id, action, old_data, new_data, actor_id, actor_role, entity_type, ip,
+    actor_staff_id, actor_position_id
+  ) values (
+    'loans', p_loan_id, 'CANCEL', jsonb_build_object('status', 'pre-disbursement'),
+    jsonb_build_object('status', 'cancelled', 'reason', trim(p_reason)), auth.uid(),
+    public.current_staff_role(), 'loans', public.audit_request_ip(),
+    public.current_staff_id(), public.current_position_id()
+  );
+
+  return v_loan;
+end;
+$$;
+
+revoke all on function public.cancel_loan(text,text) from public;
+grant execute on function public.cancel_loan(text,text) to authenticated;
