@@ -9,7 +9,7 @@ Related: G-03 in [phase2-final-management-decisions.md](./phase2-final-managemen
 
 This specification defines the required behaviour for the four G-03 checks that failed against the migrated schema (E1, E2, L1 and L3), and for the approver-not-disburser schema limitation.
 
-Status: implemented locally on `org-stage-3` in migration `036_g03_remediation.sql` with rollback `supabase/rollback/036_rollback_g03_remediation.sql`. Nothing is applied to production. The implementation is not yet committed, and management has not yet ratified the schema change and legacy handling (section 7).
+Status: implemented on `org-stage-3` in migration `036_g03_remediation.sql` (committed `b4af94a`) with rollback `supabase/rollback/036_rollback_g03_remediation.sql`. Nothing is applied to production. Management has not yet ratified the schema change and legacy handling (section 7).
 
 The four failing checks are the expected evidence of the open gaps. They must not be weakened, skipped or edited to pass.
 
@@ -98,7 +98,7 @@ Unresolved blocker: the division mapping (D-11 / G-06) is pending, so division-s
 
 ## 5. Tests
 
-Harness: `supabase/tests/run-031-035-rollback-g03.js` (embedded PostgreSQL, not Supabase). Current result: 54 PASS, 0 FAIL (includes migration 039 controls and rollback/reapply through 039). The four original failures are now PASS. The assertions were not changed to achieve this; the setup of L1/L2 changed (loans are created as submitted and approved by an authorised user, because approval now records the approver from `auth.uid()`).
+Harness: `supabase/tests/run-031-035-rollback-g03.js` (embedded PostgreSQL, not Supabase). Current result: 61 PASS, 0 FAIL (includes migration 039 controls and rollback/reapply through 039). The four original failures are now PASS. The assertions were not changed to achieve this; the setup of L1/L2 changed (loans are created as submitted and approved by an authorised user, because approval now records the approver from `auth.uid()`).
 
 | Check | Status | Notes |
 |---|---|---|

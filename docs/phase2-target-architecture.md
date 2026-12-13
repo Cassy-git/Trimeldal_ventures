@@ -575,7 +575,7 @@ Phase 5 requirement (documented, not yet implemented):
 
 Evidence:
 - `run-038-identity.js`: 13 PASS, 0 FAIL (I1–I10, I12–I14; there is no test I11 in the file, so the numbering has a gap). I12 admin delegation refusal, I13 acting cap on expense approval and override, I14 rollback and reapply with terminated leaver preserved.
-- `run-010-011.js`: 43 of 43 PASS (T1–T21 updated for position-based approval).
+- `run-010-011.js`: 44 of 44 PASS (T1–T21 updated for position-based approval).
 - `run-031-035-rollback-g03.js`, `run-037-delegations.js`, `run-integrity.js`: exit 0.
 
 Known limitations and open items:
@@ -583,7 +583,7 @@ Known limitations and open items:
 - Delegated approval (037) is not yet wired into `can_decide_step`; Phase 5.
 - MFA and server-side session expiry depend on Supabase configuration and are not testable locally.
 - Hosted Supabase unverified; staging blocked by D-12. Division scoping awaits D-11.
-- `approved_by_user_id` approver-not-disburser limitation remains open.
+- Approver-not-disburser: closed in 036/039 by `approved_by_user_id` (set from `auth.uid()`, refused by `disburse_loan`, tests AD-1 and RB36-6). Legacy loans with no approver id stay fail-closed until re-approved. Remaining residue is display-only: the text `approved_by` field is not used for authorisation.
 
 ### Phase 4 Step 2: central permission engine (status)
 
@@ -598,5 +598,5 @@ Evidence:
 - `run-038-identity.js`: 13 PASS, 0 FAIL. `run-integrity.js`: 19 PASS, 0 FAIL.
 
 Open for management (not changed in this step):
-- Expense reversal (`request_expense_reversal`, `approve_expense_reversal`) is still gated by role and approval seat, not `finance.expenses.pay`. Confirm whether that is intended.
+- Expense reversal approval is position-based by decision: `approve_expense_reversal` requires `private.can_decide_step('manager', auth.uid())` and an independent approver. It is deliberately not gated by `finance.expenses.pay`. Request is role-gated (manager or cashier).
 - Management must grant `finance.expenses.pay` through a position or dated staff grant before any existing cashier or manager can record payments. Seed data grants none.
