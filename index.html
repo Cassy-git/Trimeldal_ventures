@@ -325,18 +325,8 @@ var BIZ=[
 {id:'agro',name:'Trimeldal Agro',desc:'Agriculture and agribusiness.',tags:['Farming','Agribusiness'],icon:'<path d="M12 21v-8"/><path d="M12 13c0-4 2.5-6 7-6 0 4-2.5 6-7 6z"/><path d="M12 15c0-3-2-5-6-5 0 3 2 5 6 5z"/>'},
 {id:'people',name:'People Management',desc:'Worker profiles, job details, contact information and the organisation chart.',tags:['Org chart','Team'],icon:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.7a3.5 3.5 0 010 6.6M18 14.8c1.9.7 3.2 2.5 3.5 5.2"/>',people:true}
 ];
-var DEPTS=[
-{n:'Financial Services',p:['Head of Financial Services','Loans Manager','Accountant']},
-{n:'Insurance',p:['Head of Insurance','Claims Officer','Sales Agent']},
-{n:'Technologies',p:['Head of Technologies','Lead Developer','Support Officer']},
-{n:'Properties',p:['Head of Properties','Property Manager','Leasing Officer']},
-{n:'Agro',p:['Head of Agro','Farm Manager','Agribusiness Officer']}
-];
-var CEO='Fridah Chishimba';
-var BDM='Castrol Chilambe';
-var APPT={'Technologies/Support Officer':'Myziel Chilambe'};
 var POS_DESC={'Mobile Money Supervisor':'Supervises daily activities, transactions and staff.','Mobile Money Cashier/Teller':'Handles deposits, withdrawals, transfers and customer transactions.'};
-var USER=CEO;
+var USER='';
 var $=function(s,r){return (r||document).querySelector(s)};
 var app=$('#app');
 
@@ -453,7 +443,7 @@ function login(){
   if(!p.value){p.classList.add('bad');ok=false}
   if(!ok){m.textContent='Enter a valid email and your password.';(e.classList.contains('bad')?e:p).focus();return}
   var b=$('#sb');b.disabled=true;b.textContent='Signing in...';
-  signIn(e.value.trim(),p.value).then(function(s){setSession(s,$('#k').checked);USER=s.name||CEO;location.hash='#/workplaces'})
+  signIn(e.value.trim(),p.value).then(function(s){setSession(s,$('#k').checked);USER=s.name||'';location.hash='#/workplaces'})
   .catch(function(err){b.disabled=false;b.textContent='Sign in';m.textContent=err.message||'Could not sign in.';p.classList.add('bad');p.value='';p.focus()});
  });
 }
@@ -1024,27 +1014,46 @@ function renderSettingsTab(){
 
 /* ---------- People Management: drill-down org chart ---------- */
 var NODES={};
-function buildOrg(){
+/* Builds NODES from v_org_chart rows. One node per position; the substantive holder is shown first and an acting holder is kept alongside. Vacant seats inherit the holder above them. */
+function buildOrgTree(rows){
  NODES={};
- function mk(id,title,dept,holder,inh){var n={id:id,t:title,d:dept,h:holder,inh:inh,k:[],p:null};NODES[id]=n;return n}
- function heads(pre,idx,holder){return idx.map(function(i){
-  var d=DEPTS[i],id=pre+'/d'+i,ps=d.p;
-  var h=mk(id,ps[0],d.n,APPT[d.n+'/'+ps[0]]||holder,!APPT[d.n+'/'+ps[0]]);
-  h.k=ps.slice(1).map(function(r,j){var a=APPT[d.n+'/'+r];var c=mk(id+'/p'+j,r,d.n,a||holder,!a);c.p=h;return c});
-  return h})}
- var ceo=mk('ceo','CEO','Trimeldal Ventures Limited',CEO,false);
- var ops=mk('m0','Business Operations Manager','Trimeldal Ventures Limited',CEO,false);
- var biz=mk('m1','Business Development Manager','Trimeldal Ventures Limited',BDM,false);
- ops.p=ceo;biz.p=ceo;ceo.k=[ops,biz];
- ops.k=heads('m0',[0,1],CEO);ops.k.forEach(function(h){h.p=ops});
- var mmsKey='Insurance/Mobile Money Supervisor',mmsA=APPT[mmsKey];
- var mms=mk('m0/d1/mms','Mobile Money Supervisor','Insurance',mmsA||CEO,!mmsA);mms.p=ops;ops.k.push(mms);
- mms.k=[1,2,3,4].map(function(j){var c=mk('m0/d1/mms/t'+j,'Mobile Money Cashier/Teller','Insurance',mms.h,true);c.p=mms;return c});
- biz.k=heads('m1',[2,3,4],BDM);biz.k.forEach(function(h){h.p=biz});
- return ceo;
+ var meta={},list=[];
+ rows.forEach(function(r){
+  var m=meta[r.position_id];
+  if(!m){
+   m=meta[r.position_id]={sub:null,act:null,parent:r.reports_to_position_id||null,node:{id:'p'+r.position_id,t:r.position_title,d:r.supervisory_org_name,h:null,a:null,acting:false,inh:true,k:[],p:null}};
+   list.push(m);
+  }
+  if(r.is_vacant||!r.full_name)return;
+  if(r.holder_kind==='acting')m.act=r.full_name;else m.sub=r.full_name;
+ });
+ var roots=[];
+ list.forEach(function(m){
+  var n=m.node;
+  if(m.sub){n.h=m.sub;n.a=m.act;n.inh=false}
+  else if(m.act){n.h=m.act;n.acting=true;n.inh=false}
+  NODES[n.id]=n;
+  var par=meta[m.parent];
+  if(par){n.p=par.node;par.node.k.push(n)}else roots.push(n);
+ });
+ function byTitle(a,b){return a.t<b.t?-1:a.t>b.t?1:0}
+ function settle(n){
+  if(!n.h){n.h=n.p?n.p.h:'Vacant';n.inh=true}
+  n.k.sort(byTitle);
+  n.k.forEach(settle);
+ }
+ roots.sort(byTitle);
+ roots.forEach(settle);
+ return roots[0]||null;
 }
+function loadOrg(){
+ return api('v_org_chart','').then(function(rows){return buildOrgTree(rows||[])});
+}
+function orgError(e){shell('p','<div class="err" role="alert">'+esc(e.message)+'</div>')}
 function people(){
- var ROOT=buildOrg();
+ loadOrg().then(function(root){if(!root)throw new Error('No organisation positions are set up yet.');renderPeople(root)}).catch(orgError);
+}
+function renderPeople(ROOT){
  var st={path:[ROOT],inh:true,dept:true,cnt:true,sel:null};
  var fo=ss('tv.focus');if(fo&&NODES[fo]){var fn=NODES[fo],fp=[];while(fn){fp.unshift(fn);fn=fn.p}st.path=fp;ss('tv.focus',null)}
  var CH='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
@@ -1071,7 +1080,7 @@ function people(){
   var n=NODES[id];if(!n)return;st.sel=id;
   var ks=kids(n),par=n.p;
   $('#dr').innerHTML='<button class="dclose" id="dx" aria-label="Close">×</button><div class="eyebrow" style="font-size:11px">'+(n.inh?'INHERITED POSITION':'APPOINTED')+'</div><h2 id="dn" style="margin-top:8px">'+esc(nm(n))+'</h2><p style="margin:6px 0 0;color:#5E4E70">'+esc(n.t)+'</p>'+
-   '<dl class="dl"><dt>Organization</dt><dd>'+esc(n.d)+'</dd><dt>Business title</dt><dd>'+esc(n.t)+'</dd><dt>Holder</dt><dd>'+esc(n.h)+(n.inh?' (inherited, no one appointed yet)':'')+'</dd><dt>Reports to</dt><dd>'+(par?'<button data-sel="'+par.id+'">'+esc(par.t)+' ('+esc(par.h)+')</button>':'—')+'</dd><dt>Direct reports</dt><dd>'+ks.length+'</dd></dl>'+
+   '<dl class="dl"><dt>Organization</dt><dd>'+esc(n.d)+'</dd><dt>Business title</dt><dd>'+esc(n.t)+'</dd><dt>Holder</dt><dd>'+esc(n.h)+(n.inh?' (inherited, no one appointed yet)':n.acting?' (acting)':'')+(n.a?' · acting: '+esc(n.a):'')+'</dd><dt>Reports to</dt><dd>'+(par?'<button data-sel="'+par.id+'">'+esc(par.t)+' ('+esc(par.h)+')</button>':'—')+'</dd><dt>Direct reports</dt><dd>'+ks.length+'</dd></dl>'+
    (ks.length?'<div class="dsec">Direct reports</div>'+ks.map(function(k){return '<button class="drow" data-sel="'+k.id+'"><div class="pf" style="width:40px;height:40px;margin:0;border-radius:14px">'+photo(18)+'</div><div><div style="font-weight:800;font-size:13px">'+esc(k.t)+'</div><div style="font-size:12px;color:#5E4E70">'+esc(nm(k))+'</div></div></button>'}).join('')+'<button class="btn p" style="margin-top:12px" data-view="'+n.id+'">View team</button>':'')+'<a class="btn o" style="margin-top:12px;width:100%;text-decoration:none" href="#/people/'+n.id+'">View profile</a>';
   $('#dr').classList.add('open');$('#sc').hidden=false;$('#dx').focus();
  }
@@ -1121,7 +1130,10 @@ function pfSave(n,d){
 }
 function pref(name){try{var d=JSON.parse(ls('tv.pf.'+name)||'{}');return d.pref&&!d.useLegal?d.pref:name}catch(e){return name}}
 function profile(id){
- buildOrg();var n=NODES[id];if(!n){location.hash='#/people';return}
+ loadOrg().then(function(){renderProfile(id)}).catch(orgError);
+}
+function renderProfile(id){
+ var n=NODES[id];if(!n){location.hash='#/people';return}
  var D=pfLoad(n),tab='summary',sub={job:'details',contact:'contact',personal:'info',more:'history'},ed=false,msg='',menu=false,PR,conf=null,dr=null,tlf='all';
  var disp=function(){return D.useLegal===false&&D.pref?D.pref:n.h};
  function chain(){var c=[],x=n;while(x){c.push(x);x=x.p}return c}
@@ -1375,7 +1387,7 @@ function route(){
  var h=location.hash.replace(/^#\/?/,'');
  var s=getSession();
  if(!s){if(h!=='login'&&h!=='forgot'&&h!=='reset'){location.hash='#/login';return}}
- else USER=s.name||CEO;
+ else USER=s.name||'';
  if(s&&(h===''||h==='login'||h==='forgot')){location.hash='#/workplaces';return}
  if(s&&s.role==='client'&&h!=='reset'){clientNotice();document.title='Client Portal | Trimeldal Ventures Limited';return}
  var parts=h.split('/');
