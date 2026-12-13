@@ -9,23 +9,29 @@ Source: `docs/phase2-target-architecture.md` section 12. The owner instructed th
 | ID | Decision | Proposed configuration applied locally | Status | Outstanding approval |
 |---|---|---|---|---|
 | D-01 | May loan officers change project budgets? | No. Budget changes need `projects.edit_budget` (a seat grant). Enforced by the `projects` budget guard, now in migrations 031 and 034. Admin exemption removed in 035 (no bypass, pending D-06). | Proposed, implemented on `org-stage-3` | Management to confirm |
-| D-02 | Acting cap (25,000) and alternate CEO authority (50,000) | Values kept as seeded in `approval_rules`. Not changed in this work. | Proposed, unchanged | Management to confirm values |
+| D-02 | Acting cap (25,000) and alternate CEO authority (50,000) | Values kept as seeded in `approval_rules`. | **Approved** (management, 2026-12-13): acting cap K25,000, alternate CEO K50,000. Higher amounts escalate. No splitting, no self-approval, audited, enforced in the database. | None. Amend only by management |
 | D-03 | Platform role for officers | Generic `staff` platform role added to `staff_role_check` (migration 031). Authority comes only from seats and grants. | Proposed, implemented locally | Management to confirm; live constraint not yet changed |
 | D-04 | Who creates or ends appointments | `org.manage_appointments`: CEO and admin. Recorded in the permission catalogue. | Proposed, catalogue entry only | Management to confirm |
-| D-05 | CEO operational rights (former migration 030) | Not granted by a role. Must be granted per permission through the CEO seat. The role-parity tests (T25–T27) are retired and replaced by seat-based tests (T32–T35). | Proposed, 030 superseded | Management to confirm per permission |
-| D-06 | Does admin bypass business RLS? | Migration 035 removes the admin budget exemption (no bypass, per the recommended configuration). Break-glass seat is designed, not built. | **Open**. Implemented on `org-stage-3` (035, T43), not approved for production | Owner decision |
+| D-05 | CEO operational rights (former migration 030) | Not granted by a role. Must be granted per permission through the CEO seat. The role-parity tests (T25–T27) are retired and replaced by seat-based tests (T32–T35). | **Approved** (management, 2026-12-13): granted per permission through the CEO seat, not by role. 030 superseded | Per-permission grants to be listed when M7 is built |
+| D-06 | Does admin bypass business RLS? | Migration 035 removes the admin budget exemption (no bypass, per the recommended configuration). Break-glass seat is designed, not built. | **Approved** (management, 2026-12-13): no admin bypass of business RLS. Emergency access only through a dedicated break-glass seat or permission, requiring a reason and recorded in the append-only audit trail. Implemented by 035 (T43). Break-glass seat not yet built | Build break-glass seat in M7 |
 | D-07 | Approval snapshot: seat or named person | Seat (holder checked at decision time). | Proposed, deferred to M8 | Management to confirm |
 | D-08 | Vacant seat in an approval route | Escalate to parent seat. | Proposed, deferred to M8 | Management to confirm |
 | D-09 | `permission_groups` | Not built. Position-level grants are used. | Proposed | Management to confirm |
 | D-10 | Delegation length and scope | 30 days maximum; executive tier excluded. | Proposed, deferred to M9 | Management to confirm |
 | D-11 | Division and department of existing records | `positions.division_id` added as nullable, no backfill. | Proposed, schema only (migration 031) | Mapping file needed from management |
-| D-12 | Staging project on Supabase | Not created. Local embedded Postgres is used instead. | **Open** (free plan limit of 2 projects) | Owner decision |
+| D-12 | Staging project on Supabase | Not created. Local embedded Postgres is used instead. | **Open** (free plan limit of 2 projects). Management: keep local-only until the owner decides | Owner decision |
 | D-13 | Cross-division access | None granted. Explicit grants in `staff_permissions` are supported and tested. | Proposed | Management list needed |
-| D-14 | K50,000 alternative approval rule | Unchanged from DEC-006. | **Open** | Owner/management |
+| D-14 | K50,000 alternative approval rule | Unchanged from DEC-006. | **Approved** (management, 2026-12-13): confirmed as recorded in DEC-006 | None |
 | D-15 | Resubmitted requests | New instance (recommended). Not changed in this work. | Proposed, deferred to M8 | Management to confirm |
 | D-16 | Audit log and demo data retention | Audit log is append-only (migration 032). Demo data removed before production. | Proposed, implemented locally | Retention period to confirm |
 | D-17 | Myziel Chilambe login | Status **Pending Auth**. No staff record until the owner creates the login. | Open, owner action | Owner |
 | D-18 | Phase 10 sign-off | Owner accepts responsibility for backup and approval. | Open | Owner |
+
+**Management decisions recorded (2026-12-13), outside the D-table:**
+
+- Loan officers may not delete projects. Delete stays admin-only (review V2).
+- The `staff` platform role does not read projects. Project access comes from seats and grants (review section 7, item 6).
+- T23 role value: check against the live `staff_role_check` before any live change. Not yet checked (review section 7, item 7).
 
 **Migration 030 (CEO role parity):** not applied to any database. Moved to `supabase/migrations/superseded/030_ceo_role_parity.sql` so it stays in history but is not run. It was never applied live.
 
