@@ -1,0 +1,119 @@
+# Phase 2 Independent Technical Review: Migrations 031, 032, 033
+
+Branch reviewed: `org-stage-3` (commit `7e0f27b`)
+Scope: permission model, audit accountability, budget protection, migration safety, regression, security.
+Method: embedded Postgres harness with the repo migration sequence (029 applied; 030 excluded because it sits in `superseded/`). Probes ran under simulated `authenticated`, `service_role` and superuser roles. The repo was not changed by the review. Live Supabase was not touched.
+
+Limitation: the embedded Postgres harness does not reproduce hosted Supabase Auth, the live `staff_role_check` contents, or the live policy and grant state. Those are listed as open items.
+
+## 1. Recommendation
+
+**Phase 2 should not proceed to live.** It can continue on `org-stage-3` as a local build. Four security gaps must be fixed or formally accepted before the migrations go anywhere near production. The main one is that budget changes can still bypass the D-01 permission check through INSERT, DELETE and the template RPC.
+
+## 2. Verified working
+
+| Area | Probe | Result |
+|---|---|---|
+| Scope | Loan officer seat grants `loans.read` but not `loans.disburse` | PASS |
+| Multiple positions | Holder with two seats gets the union of permissions | PASS |
+| Acting | Active acting seat grants permission | PASS |
+| Acting | Expired acting seat grants nothing | PASS |
+| Expiry | Expired substantive seat, future-dated seat, inactive position, expired staff grant all grant nothing | PASS |
+| Uniqueness | Second open substantive appointment on the same seat is refused (`position_one_current_substantive`) | PASS |
+| RLS | Loan officer self-grant on `staff_permissions` refused | PASS |
+| RLS | Loan officer seat grant on `position_permissions` refused | PASS |
+| RLS | Manager write to `position_assignments` refused | PASS |
+| RLS | Loan officer self-update of `staff.role` silently filtered (role unchanged) | PASS |
+| Role constraint | Role `requester` rejected by `staff_role_check` | PASS (see section 5) |
+| Audit | Authenticated INSERT, UPDATE, DELETE, TRUNCATE on `audit_log` refused | PASS |
+| Audit | Superuser UPDATE, DELETE, TRUNCATE on `audit_log` blocked by append-only trigger | PASS |
+| Audit | Budget UPDATE writes an audit row with `actor_staff_id` and `actor_position_id` set to the acting manager and seat | PASS |
+| Budget | Loan officer budget UPDATE refused by trigger | PASS |
+| Budget | Manager with no seat budget UPDATE refused | PASS (corrected in this rerun) |
+| Budget | Manager with seat grant budget UPDATE succeeds | PASS |
+| Budget | Cashier with `projects.edit_budget` grant: UPDATE matches 0 rows (RLS filters; no error) | PASS as protection, but the grant is inert (see V6) |
+| Budget | `create_project_from_template` refuses cashier and loan officer | PASS |
+| Migration | Migration 030 is not in the active folder | PASS |
+
+## 3. Security vulnerabilities
+
+Severity: High (H), Medium (M), Low (L).
+
+**V1 (H). Budget bypass on INSERT.** A loan officer inserted a project with `budget = 9999` and it was stored. The 031 trigger is `BEFORE UPDATE` only. `projects_write_leadership` is `for all` (`003_company_enterprise.sql:346–350`), so loan officers and managers can insert with any budget. The client also inserts budgets directly (`js/enterprise.js` ~430).
+*Fix:* add a `BEFORE INSERT` branch to `enforce_project_budget_permission` that checks `projects.edit_budget` when `NEW.budget` is set. Consider a separate insert policy.
+
+**V2 (H). Budget bypass on DELETE.** A loan officer deleted a project. This is not a budget change, but it bypasses the write restriction on project records. Any `projects.edit_budget`-less role with write access can remove a project and its audit trail context.
+*Fix:* split `projects_write_leadership` into per-command policies and restrict DELETE to admin, or to a named permission.
+
+**V3 (H). Budget bypass through `create_project_from_template`** (`007_project_management.sql:384–392`). A manager with no seat, or no grant, created a project with an arbitrary budget. The function checks only the role, not `projects.edit_budget`. This is the same class of bypass as D-01/D-05.
+*Fix:* require `has_permission(auth.uid(), 'projects.edit_budget')` when a budget is supplied, or always set budget to the template default for non-holders. Same check needed in `create_project_from_request` (006:176) (not yet probed).
+
+**V4 (H). Service-role exemption.** The trigger returns early when `auth.uid() is null`. The service-role probe with no JWT subject changed the budget. Supabase service-role JWTs have no `sub`, so any server-side service-role call bypasses D-01. No `service_role` key is present in `js/` or `index.html`, but the exemption is still a policy gap.
+*Fix:* exempt only when `current_setting('request.jwt.claim.role', true) = 'service_role'` is explicitly intended, and document it. Otherwise remove the exemption and require a named system path.
+
+**V5 (M). Admin exemption conflicts with D-06 (no bypass).** The trigger lets any active admin change budgets without a seat. The probe `admin_update_no_seat` succeeded.
+*Decision needed:* confirm whether admin bypass is intended (see section 7). If not, remove it.
+
+**V6 (M). Acting and grant-based budget rights are inert for some roles.** `projects` RLS is role-based (`projects_write_leadership`). A cashier with a `projects.edit_budget` grant updated 0 rows. Acting appointments and grants therefore cannot reach roles that the projects write policy excludes.
+*Fix:* either make project write RLS permission-based, or document that grants only extend roles that already have write access. The behaviour is safe but misleading.
+
+**V7 (M). `granted_by` is not bound to the caller.** An admin inserted a grant with `granted_by` set to another staff member.
+*Fix:* default `granted_by` from `auth.uid()` via a trigger and reject mismatches, or drop the column from client control.
+
+**V8 (M). Permission map is readable by all authenticated users.** Any authenticated user read 9 rows from `position_permissions` and `staff_permissions`. This exposes the full authority model to every employee.
+*Fix:* restrict SELECT on the grant tables to admin plus the staff member's own rows, or accept and document.
+
+## 4. Failed tests
+
+No probe failed against its expected result. The following probes confirm a gap, not a test failure: V1, V2, V3, V4, V5, V7 and V8 above. The seatless manager budget probe passed on this rerun. An earlier run had shown it allowed; that was a harness seeding error that has since been corrected.
+
+## 5. Missing functionality and mismatches
+
+- **T23 role mismatch.** The T23 setup used role `staff`, which `staff_role_check` rejects. The repo constraint (031, `staff_role_check`) accepts `staff`, not `requester`. The user note said to use `requester`, which is also rejected. The role value to use needs confirming against the live constraint (see section 7).
+- **Staff read of projects.** The `staff` role reads 0 project rows (`projects_read_staff`, `003:346`, allows only admin, manager, loan_officer, cashier). Whether this is intended under D-03 is unconfirmed.
+- **Regression tests not run here.** Loan operations, project creation through the UI, staff management, existing approvals and dashboards were covered only by the embedded suite (T1–T36), not by browser testing. Browser testing is needed before live.
+- **Rollback.** Migrations 031–033 have no down scripts. Rollback would mean dropping the new tables, triggers and columns by hand. A rollback script should be written before live.
+
+## 6. Migration safety
+
+- 030 is in `supabase/migrations/superseded/` and is not picked up by the runner (non-recursive). It cannot be applied by the normal sequence. Confirm the live `schema_migrations` history does not contain a 030 entry (S7).
+- 031 contains the staff role constraint. If the live constraint differs from the repo, 031 will fail on apply or silently change allowed roles. Check the live constraint before applying.
+- 032 revokes EXECUTE on `log_audit_event` from app roles. Any client code calling it directly will break. Search `js/` before applying.
+- 032 append-only triggers fire for superuser too. Any future data repair on `audit_log` must go through a documented procedure.
+- 033 only adds a nullable column, so it is low risk.
+
+## 7. Production risks and management decisions
+
+Decisions needed before live:
+
+1. **D-02:** acting cap (25,000) and alternate CEO approval threshold (50,000). Not confirmed.
+2. **D-05:** CEO and manager budget rights. Not confirmed.
+3. **D-06:** admin bypass on budget changes. The current implementation allows it (V5); D-06 says no bypass. Decide which applies.
+4. **D-14:** K50,000 alternative approval rule. Not confirmed.
+5. Whether loan officers should be able to delete projects (V2).
+6. Whether the `staff` role should read projects.
+7. Correct role value for the T23 setup, against the live `staff_role_check`.
+
+Other production risks:
+
+- Live policies and grants have not been compared with the repo. Drift would change the outcome.
+- Hosted Supabase Auth behaviour (JWT claims, `auth.uid()`) is not verified by the embedded suite.
+- Migration history on live (S7) not yet checked, by instruction.
+
+## 8. Recommended corrections (priority order)
+
+1. Fix V1 and V2 (INSERT budget guard; split project write policy so DELETE is restricted).
+2. Fix V3 (template and request RPCs must check `projects.edit_budget` when budget is set). Probe `create_project_from_request` too.
+3. Fix V4 (narrow the `auth.uid() is null` exemption).
+4. Resolve V5 with the owner's decision on D-06.
+5. Fix V7 (bind `granted_by` to the caller).
+6. Decide V6 and V8.
+7. Add probes for the fixes, then rerun the full suite and the harness.
+8. Write a rollback script for 031–033.
+9. Confirm the live constraint, live policies and migration history (S7) before applying anything.
+
+## 9. Next steps
+
+- Management decides items in section 7.
+- Fixes are made on `org-stage-3` only, with tests first.
+- No merge to `main`, no deployment, and no migrations applied to live until management reviews this report.
