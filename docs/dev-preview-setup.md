@@ -89,7 +89,7 @@ Rules:
 - Do not set `RESEND_API_KEY` or `SUPABASE_SERVICE_ROLE_KEY` for Preview. They are Production-only.
 - Production keeps its current behaviour. When `VERCEL_ENV=production` and no `TVL_*` variables are set, the script uses the existing production values.
 - A Preview build fails if it has no `TVL_*` variables, or if it points at the production project.
-- The CSP in `vercel.json` allows both hosts. Headers are shared across environments, so the dev host is also allowed in Production. This is a small loosening.
+- `vercel.json` has two CSP header rules. Production and every other host get the original policy, which allows only the production Supabase host. A rule that matches only Preview hostnames (`trimeldalventures-<hash>-cassy6.vercel.app`) also allows the dev host. Header rules cannot check the environment, so the hostname pattern is what separates them. If the Preview project URL changes, update that pattern.
 
 Local check:
 
