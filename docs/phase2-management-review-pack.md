@@ -55,11 +55,11 @@ The recommendations below were applied locally as the **proposed** configuration
 | ID | Decision | Recommendation | Local status | Pending approval |
 |---|---|---|---|---|
 | D-01 | May loan officers change project budgets? | No. `projects.edit_budget` only | Implemented (031, 034, 035) | Confirm |
-| D-02 | Acting cap (25,000) and alternate CEO authority (50,000) | Confirm values | Unchanged, seeded values | **Pending** |
-| D-03 | Platform role for officers | Add generic `staff` role. Authority from seats | Implemented (031). Live constraint not changed | Confirm; check live constraint |
-| D-04 | Who creates or ends appointments | CEO and admin | Catalogue entry only | Confirm |
-| D-05 | CEO operational rights (former 030) | Yes/no per permission through CEO seat | Migration 030 superseded. Tests T32–T35 | **Pending** (per permission) |
-| D-06 | Does admin bypass business RLS? | No bypass, break-glass with audit | Bypass removed (035, T43). Break-glass not built | **Pending. Owner decision** |
+| D-02 | Acting cap (25,000) and alternate CEO authority (50,000) | Confirm values | Seeded values kept | **APPROVED** (2026-12-13) |
+| D-03 | Platform role for officers | Add generic `staff` role. Authority from seats | Implemented (031). Live constraint NOT VERIFIED | PENDING MANAGEMENT (confirm); T23 live check |
+| D-04 | Who creates or ends appointments | CEO and admin | Catalogue entry only | PENDING MANAGEMENT |
+| D-05 | CEO operational rights (former 030) | Yes/no per permission through CEO seat | Migration 030 superseded. Tests T32–T35 | **APPROVED** (2026-12-13): per permission through CEO seat. Per-permission list pending M7 |
+| D-06 | Does admin bypass business RLS? | No bypass, break-glass with audit | Bypass removed (035, T43). Break-glass seat not built | **APPROVED** (2026-12-13). Break-glass seat to build in M7 |
 | D-07 | Approval snapshot: seat or person | Seat | Deferred to M8 | Confirm |
 | D-08 | Vacant seat in approval route | Escalate to parent seat | Deferred to M8 | Confirm |
 | D-09 | `permission_groups` | No, unless needed | Not built | Confirm |
@@ -67,7 +67,7 @@ The recommendations below were applied locally as the **proposed** configuration
 | D-11 | Division and department of existing records | Reviewed mapping file | Nullable `positions.division_id` only (033). No backfill | **Pending. Mapping file needed** |
 | D-12 | Staging project on Supabase | Owner decision (2-project limit) | Not created. Local embedded Postgres used | **Pending. Owner** |
 | D-13 | Cross-division access | None until listed | Explicit grants supported and tested | **Pending. List needed** |
-| D-14 | K50,000 alternative approval rule | Confirm, change or drop | Unchanged from DEC-006 | **Pending** |
+| D-14 | K50,000 alternative approval rule | Confirm, change or drop | Unchanged from DEC-006 | **APPROVED** (2026-12-13) |
 | D-15 | Resubmitted requests | New instance | Deferred to M8 | Confirm |
 | D-16 | Audit and demo data retention | Keep audit indefinitely; remove demo before production | Audit append-only (032). Retention period not set | **Pending. Retention period** |
 | D-17 | Myziel Chilambe login | Pending Auth until owner creates login | No staff record | **Pending. Owner action** |
@@ -94,17 +94,19 @@ Not started: M7–M12 (RLS replacement on business tables, approval routes, dele
 
 ## Part 6. Decisions required before implementation resumes
 
-Management must decide these before any further migration is written:
+Management must decide these before any further migration is written. Items 2–5 are answered in `DECISIONS.md` (2026-12-13) and are no longer open.
 
-1. **D-06:** Confirm no admin bypass on business RLS (current branch state). Confirm the break-glass design.
-2. **D-02 and D-14:** Confirm the acting cap (25,000), the alternate CEO threshold (50,000) and the K50,000 rule.
-3. **D-05:** Confirm CEO rights per permission.
-4. **Loan-officer project deletion:** Should loan officers ever delete projects? Current branch: admin only.
-5. **Staff project reads:** Should the `staff` platform role read projects? Current branch: admin, manager, loan officer and cashier only.
-6. **D-11 and D-13:** Supply the division and department mapping file, and any approved cross-division grants.
-7. **D-12:** Choose the staging approach (pause a project, upgrade, or wait).
-8. **D-16 and D-17/D-18:** Retention period, Myziel Chilambe login, and Phase 10 sign-off.
-9. **T23 role value:** Confirm `staff` or `requester` against the live constraint, before any live change.
+1. **D-06 (answered):** No admin bypass on business RLS. Break-glass seat to be built in M7.
+2. **D-02 and D-14 (answered):** Acting cap K25,000, alternate CEO K50,000, K50,000 rule confirmed.
+3. **D-05 (answered):** CEO rights granted per permission through the CEO seat. The per-permission list is still needed for M7.
+4. **Loan-officer project deletion (answered):** Not allowed. Delete is admin-only.
+5. **Staff project reads (answered):** The `staff` platform role does not read projects.
+6. **D-11 and D-13 (PENDING):** Supply the division and department mapping file, and any approved cross-division grants.
+7. **D-12 (interim):** Local-only staging. Owner decides later.
+8. **D-16, D-17, D-18 (PENDING):** Retention period (management); Myziel Chilambe login and Phase 10 sign-off (owner).
+9. **T23 role value (NOT VERIFIED):** The repo allows `staff` (031) and no migration contains `requester`. The live constraint must be read before any live change.
+
+Full classification and the exact closure actions are in [phase2-management-closure-report.md](./phase2-management-closure-report.md).
 
 ---
 

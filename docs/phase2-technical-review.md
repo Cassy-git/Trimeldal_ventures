@@ -158,10 +158,10 @@ Section 7 and section 8 describe the findings as raised in the original review. 
 | Finding | Severity | Status | Evidence | Remaining action |
 |---|---|---|---|---|
 | V1 INSERT budget bypass | High | Fixed on branch | T37, T38 (034) | Management review |
-| V2 DELETE on projects | High | Fixed on branch | T39 (034) | Decide whether loan officers may delete projects (section 7, item 5). Current code: admin only. |
+| V2 DELETE on projects | High | Fixed on branch | T39 (034) | None. Management decided loan officers cannot delete projects (`DECISIONS.md`, 2026-12-13) |
 | V3 RPC budget bypass | High | Fixed on branch | T40 (034), T42 (035) | None for `create_project_from_template`. `create_project_from_request` is covered by T42. |
 | V4 service_role budget exemption | High | Fixed on branch | T41 (034) | None |
-| V5 admin budget bypass | Medium | Fixed on branch, not approved | T43 (035) | Management decision on D-06 |
+| V5 admin budget bypass | Medium | Fixed on branch. D-06 approved (no admin bypass) | T43 (035) | Build the break-glass seat in M7 |
 | V6 inert budget grants | Medium | Fixed on branch | T45 (035) | None |
 | V7 `granted_by` not bound | Medium | Fixed on branch | T44 (035) | Server-side service_role path is unbound by design; document it in the runbook |
 | V8 permission map readable by all | Medium | Fixed on branch | T46 (035) | None |
@@ -175,3 +175,13 @@ Outstanding, not part of V1–V8:
 - No browser regression tests for loan, project, staff and approval flows.
 - T23 role value (`staff` or `requester`) is to be checked against the live `staff_role_check`.
 - Open decisions: D-02, D-05, D-06, D-14, the project deletion question and the `staff` project read question (section 7).
+
+## 13. Closure verification (2026-12-13)
+
+Read-only, static review. No live change.
+
+- **Residual SECURITY DEFINER routines (007, 009, 011).** Routines that update `projects`: `create_project_from_template`, `request_project_closure`, `decide_project_closure`, `mark_project_expense_paid`, and `sync_project_progress` (trigger). None lets a loan officer change `projects.budget`. All gate by legacy `public.current_staff_role()`, not `has_permission()`. Residual risk: medium. Move to seat-based gates in M7, with tests. Full table in [phase2-management-closure-report.md](./phase2-management-closure-report.md) section 4a.
+- **T23 role value.** Repo: 020 allows `ceo, admin, manager, loan_officer, cashier, client`; 031 adds `staff`. No migration uses `requester`. Live constraint NOT VERIFIED.
+- **Live migration history.** Read-only `supabase migration list` shows no remote match for local 000–035. Nine remote-only entries (2026-12-04 to 2026-12-12). Unexplained. Migration 028 is documented as applied but has no remote match. NOT VERIFIED.
+- **Live RLS, grants, SECURITY DEFINER list, audit triggers.** NOT VERIFIED. The earlier full dump hung. Owner read-only queries are listed in the closure report, section 8B.
+- **Rollback scripts 031–035.** Still do not exist.

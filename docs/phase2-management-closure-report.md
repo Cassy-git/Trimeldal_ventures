@@ -1,0 +1,199 @@
+# Phase 2 Management Closure Report
+
+Date: 2026-12-13
+Branch: `org-stage-3` (development only)
+Production: **Not approved.** Nothing merged into `main`, applied to either Supabase project, or deployed.
+
+## Overall status
+
+**NOT READY – MANAGEMENT DECISIONS OUTSTANDING and NOT READY – TECHNICAL RISKS OUTSTANDING.**
+
+Phase 2 is not formally approved. This report does not declare it approved. **Phase 3 must not begin** until management authorises it.
+
+## Git verification
+
+| Check | Result |
+|---|---|
+| Active branch | `org-stage-3` |
+| Latest commit | `ed67c18` (docs: Phase 2 project pause and handover) |
+| Remote `org-stage-3` | `ed67c18` (verified with `git ls-remote`) |
+| Commits since management decisions `c0bd20d` | `ed67c18` (docs only) |
+| Code or migration change since suite run at `48597d3` | None. `git diff --stat 48597d3..HEAD` shows only `DECISIONS.md` and `docs/` files |
+| Working tree | Clean apart from untracked `docs/phase2-target-architecture.pdf`, which is outdated and should be regenerated or removed |
+
+## 1. What has been completed
+
+| Item | Status | Reference |
+|---|---|---|
+| Phase 1 existing-system audit | COMPLETED (historical, unchanged) | `docs/phase1-existing-system-audit.md` |
+| Phase 2 target architecture (sections 1–16) | COMPLETED as design. Decisions still open | `docs/phase2-target-architecture.md` |
+| Migration 030 | COMPLETED: superseded, not applied | `supabase/migrations/superseded/030_ceo_role_parity.sql` |
+| Migration 031 (permission model, `has_permission()`, grants, budget guard, `staff` platform role) | COMPLETED on branch, tested | `7e0f27b` |
+| Migration 032 (audit accountability, append-only UPDATE/DELETE/TRUNCATE) | COMPLETED on branch, tested | `7e0f27b` |
+| Migration 033 (nullable `positions.division_id`, no backfill) | COMPLETED on branch | `7e0f27b` |
+| Migration 034 (project write guards, V1–V4) | COMPLETED on branch, tested | `324d99e` |
+| Migration 035 (grant hardening, V5–V8) | COMPLETED on branch, tested | `48597d3` |
+| Independent technical review | COMPLETED. Findings V1–V8 | `docs/phase2-technical-review.md` |
+| Security retest | COMPLETED for V1–V8 | `docs/phase2-security-retest-report.md` |
+| Management review pack | COMPLETED (synchronised in this closure) | `docs/phase2-management-review-pack.md` |
+| Pause and handover | COMPLETED | `docs/PROJECT_PAUSE_AND_HANDOVER.md` |
+| Embedded local suite | COMPLETED: 43 PASS, 0 FAIL, 0 skipped | `supabase/tests/run-010-011.js` |
+
+## 2. What management has approved
+
+Source: `DECISIONS.md` (recorded 2026-12-13).
+
+| ID | Approved decision |
+|---|---|
+| D-02 | Acting cap K25,000. Alternate CEO authority K50,000. Higher amounts escalate. No splitting, no self-approval, audited, enforced in the database |
+| D-05 | CEO operational rights granted per permission through the CEO seat, not by role. Migration 030 superseded |
+| D-06 | No admin bypass of business RLS. Emergency access only through a break-glass seat or permission, with a reason, recorded in the append-only audit trail. Bypass removed in 035 (T43). Break-glass seat not yet built |
+| D-14 | K50,000 alternative approval rule confirmed as recorded in DEC-006 |
+| D-12 (interim) | Local-only staging until management decides otherwise. No Supabase staging project created |
+| Loan officers cannot delete projects | Delete is admin-only (review V2, fixed in 034, T39) |
+| Staff platform role does not read projects | Project access comes only from seats and grants |
+| T23 role value | Must be checked against the live `staff_role_check` before any live change (see section 4) |
+
+## 3. What remains outstanding
+
+### 3a. Management decisions (PENDING MANAGEMENT)
+
+| ID | Item | Recommendation (from review pack) | Status |
+|---|---|---|---|
+| D-01 | Loan officer project budget edits | No. Budget changes need `projects.edit_budget` seat grant only. Implemented in 031/034/035 | PENDING MANAGEMENT (implemented on branch; formal confirmation needed) |
+| D-03 | Generic `staff` platform role | Add. Authority from seats only. Present in 031 | PENDING MANAGEMENT (live constraint NOT VERIFIED) |
+| D-04 | Who creates or ends appointments | CEO and admin (`org.manage_appointments`) | PENDING MANAGEMENT (catalogue entry only) |
+| D-07 | Approval route: seat or named person | Seat (holder checked at decision time) | PENDING MANAGEMENT (deferred to M8) |
+| D-08 | Vacant approval seat | Escalate to parent seat | PENDING MANAGEMENT (deferred to M8) |
+| D-09 | `permission_groups` | Not built. Seat-level grants only | PENDING MANAGEMENT |
+| D-10 | Delegation limits | 30 days maximum; executive tier excluded | PENDING MANAGEMENT (deferred to M9) |
+| D-11 | Department and division mapping | Reviewed mapping file per record type and staff member. Schema only (033), no backfill | PENDING MANAGEMENT. Mapping file not supplied |
+| D-13 | Cross-division access | None until listed. Explicit grants supported and tested | PENDING MANAGEMENT. Grants list not supplied |
+| D-15 | Resubmitted approval requests | New instance | PENDING MANAGEMENT (deferred to M8) |
+| D-16 | Audit retention | Audit indefinitely (append-only, 032). Demo data removed before production | PENDING MANAGEMENT. Retention period not set |
+| D-18 | Phase 10 sign-off | Owner accepts responsibility | PENDING OWNER ACTION |
+
+### 3b. Owner actions (PENDING OWNER ACTION)
+
+| ID | Action |
+|---|---|
+| D-17 | Create the Supabase login for Myziel Chilambe. Staff record stays "Pending Auth" until then |
+| D-18 | Take a production backup and give final owner sign-off before any production change |
+| D-12 | Decide whether a staging Supabase project is ever needed (free plan limit of 2 projects) |
+| Live read-only verification | Run the read-only SQL checks in section 4 in the Supabase SQL editor, or authorise a safer CLI method |
+
+### 3c. Implementation items (BLOCKED until management authorises Phase 3)
+
+- M7: RLS replacement on business tables, including break-glass seat (D-06).
+- M8: approval snapshot tables and RPCs (D-07, D-08, D-15).
+- M9: delegation RPCs (D-10).
+- M10: frontend integration.
+- M11: staging rehearsal (BLOCKED by D-12).
+- M12: production steps (BLOCKED by D-18).
+
+## 4. Technical verification status
+
+| Check | Status | Evidence / reason |
+|---|---|---|
+| Embedded suite | COMPLETED: 43 PASS, 0 FAIL, 0 skipped. Coverage gap: no browser regression, no hosted Supabase Auth | Last run at `48597d3`. No code change since |
+| Live migration history vs repo | NOT VERIFIED (discrepancy). `supabase migration list` (read-only) shows local 000–035 with no remote match. Remote has 9 entries dated 2026-12-04 to 2026-12-12 with no local file. Migration 028 is documented as applied, but the list shows no remote entry for it | Re-run read-only at this closure. Cause unexplained |
+| Live RLS policies vs repo | NOT VERIFIED | Dump hung earlier (about 8 minutes). Needs a safer read-only method |
+| Live database grants | NOT VERIFIED | As above |
+| Live SECURITY DEFINER functions | NOT VERIFIED (repo review done, see 4a) | As above |
+| Live `staff_role_check` | NOT VERIFIED. Repo: 020 allows `ceo, admin, manager, loan_officer, cashier, client`. 031 adds `staff`. No `requester` in any migration. Live state unknown | T23 must be checked before any live change |
+| Live audit trigger protections | NOT VERIFIED (repo: 032 BEFORE UPDATE/DELETE/TRUNCATE triggers, tested locally) | As above |
+| Rollback scripts 031–035 | NOT COMPLETED. None exist. Must be written before any live change | Outstanding technical risk |
+| Budget enforcement paths | COMPLETED locally (T37–T43) | Direct, RPC, service_role, admin paths tested |
+| Project creation and deletion | COMPLETED locally (T37–T39). Create via `create_project_from_template` gated by role `admin/manager` (007). Insert/delete rights tested | Locally only |
+| Approval workflow authorisation | PARTIAL. Expense approval, payment and closure gated by legacy `staff.role` (009, 011). Seat-based approval (M8) not built | Repo review |
+
+### 4a. SECURITY DEFINER routines (migrations 007, 009, 011)
+
+Repo review (static, read-only). These routines update `projects` and gate by `public.current_staff_role()`, not by `has_permission()`.
+
+| Routine | Migration | Writes `projects` | Role gate | Assessment |
+|---|---|---|---|---|
+| `create_project_from_template` | 007 (l.384–399) | insert | `admin, manager` (l.392) | Acceptable for now. Not seat-based. Must move to `projects.create` in M7 |
+| `request_project_closure` | 007 (l.475–513) | update status | `admin, manager` (l.487) | Acceptable for now. Not seat-based |
+| `decide_project_closure` | 007 (l.517–545), 011 (l.290–320) | update status | `admin, manager` (l.527); 011 l.301 | Acceptable for now. Not seat-based |
+| `decide_project_expense` | 007, 011 (l.153) | none on `projects` | `admin, manager` | Not a budget write. Budget check (l.183) present |
+| `admin_override_expense` | 011 (l.204–252) | none on `projects` | `admin` only (l.215). Written reason required | Admin override exists. Disposition depends on D-06 (pending). Hard-blocks loan officers |
+| `mark_project_expense_paid` | 007 (l.449–469), 009 (l.69–90), 011 (l.255–280) | update `actual_spend` / status | `admin, manager, cashier` | `actual_spend` path honoured by 035 `app.spend_writer` (T1, T2, T4, T12). Loan officers blocked |
+| `sync_project_progress` | 007 (l.190–225) | update progress (trigger) | none (trigger) | Not a budget write. Progress only |
+
+Conclusion: no residual routine lets a loan officer change `projects.budget`. Each one still uses legacy role gating, which is not seat-based. It must move to `has_permission()` in M7, with tests. **Residual risk, medium.**
+
+## 5. Phase 2 exit checklist
+
+| Area | Requirement | Status |
+|---|---|---|
+| Management decisions | D-02, D-05, D-06, D-12 (interim), D-14, and the loan officer delete and staff read answers recorded | COMPLETED |
+| Management decisions | D-01, D-03, D-04, D-07–D-11, D-13, D-15, D-16 approved | PENDING MANAGEMENT |
+| Management decisions | D-17, D-18 | PENDING OWNER ACTION |
+| Organisational structure | Architecture defined (section 2). Division mapping not supplied | PENDING MANAGEMENT (D-11) |
+| Position and appointment architecture | Designed. Positions independent of employees. Appointment catalogue exists | COMPLETED (design). Appointment RPCs NOT BUILT (M5/M9) |
+| Permission architecture | Catalogue, seat grants, person grants, `has_permission()`, budget guard, grantor binding | COMPLETED on branch (031, 035), tested |
+| Approval workflow architecture | Design complete. Snapshot tables and RPCs not built | BLOCKED (M8, D-07/D-08/D-15) |
+| Database security | V1–V8 fixed and retested locally. Live state NOT VERIFIED. Residual routines reviewed (4a) | PARTIAL. NOT VERIFIED live |
+| Migration safety | Ordering and history checked locally. Rollback scripts do not exist. Live history discrepancy unexplained | NOT COMPLETED |
+| Audit architecture | Append-only triggers, accountability fields, tested | COMPLETED on branch. Live NOT VERIFIED. Retention period PENDING (D-16) |
+| Testing | 43 PASS, 0 FAIL locally. No browser or hosted Auth tests | PARTIAL |
+| Production protection | No production change, no merge, no deployment, no live migration applied | COMPLETED (protection held) |
+| Final management approval | Not requested. Requires the items above | NOT REACHED |
+
+## 6. Technical risks remaining
+
+1. Live database state is NOT VERIFIED: RLS, grants, SECURITY DEFINER, `staff_role_check`, audit triggers.
+2. Live migration history does not match the repo (no remote entries for local 000–035; nine unexplained remote entries). Migration 028 is documented as applied but has no matching remote entry. Root cause unknown. **High until explained.**
+3. No rollback scripts for 031–035. **High before any live change.**
+4. Residual legacy role gating on project routines (section 4a). **Medium.**
+5. `admin_override_expense` remains. Disposition depends on D-06. **Medium.**
+6. No browser regression tests for loan, project, staff and approval flows. **Medium.**
+7. Hosted Supabase Auth claims (`auth.uid()`, JWT) not verified by the embedded suite. **Medium.**
+8. Service-role path is unbound. Must be documented as server-side only. **Medium.**
+9. Seat-based approval, delegation and RLS replacement on business tables (M7–M9) not built. **Blocking for Phase 3 scope.**
+10. Demo data still present in the schema. Must be removed before production (D-16). **Medium.**
+
+## 7. Owner actions
+
+1. Decide D-17 (create Myziel Chilambe's login) and D-18 (production backup and sign-off).
+2. Decide D-12 (staging) when convenient. Local-only remains until then.
+3. Authorise a safe live verification method (section 8). Do not repeat the hung full `db dump` without it.
+4. Supply the D-11 mapping file and the D-13 cross-division grants list, or confirm there are none.
+
+## 8. Exact actions required to close Phase 2
+
+**A. Management (decisions only; no approval is assumed)**
+
+1. Approve or amend D-01, D-03, D-04, D-07, D-08, D-09, D-10, D-15, D-16 using the recommendations in the review pack, and record in `DECISIONS.md`.
+2. Confirm the D-11 mapping file (or instruct its preparation) and the D-13 grants list.
+3. Confirm the D-16 audit retention period.
+
+**B. Owner (live verification, read-only)**
+
+Run in the Supabase SQL editor for `trimeldal-loans` (read-only; no writes):
+
+- `select conname, pg_get_constraintdef(oid) from pg_constraint where conrelid = 'public.staff'::regclass and conname = 'staff_role_check';`
+- `select tablename, policyname, cmd, qual, with_check from pg_policies where schemaname = 'public' order by tablename, policyname;`
+- `select p.proname, p.prosecdef, pg_get_function_identity_arguments(p.oid) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.prosecdef order by 1;`
+- `select grantee, table_name, privilege_type from information_schema.role_table_grants where table_schema = 'public' order by 2,1,3;`
+- `select tgname, tgrelid::regclass, tgenabled from pg_trigger where tgname like 'trg_audit%' or tgname like '%append%' or tgname like '%guard%';`
+- `select version, name from supabase_migrations.schema_migrations order by version;`
+
+Record the output in the technical review. Do not run anything that writes.
+
+**C. Programmer (on `org-stage-3`, documentation and read-only work only until authorised)**
+
+1. Explain the migration history discrepancy using the owner's output of the last query above.
+2. Write rollback scripts for 031–035 under `supabase/migrations/rollback/`, outside the active migration path. Test them only on the embedded database.
+3. Record the T23 outcome once the live `staff_role_check` is known.
+
+**D. Phase 3 gate:** Phase 3 starts only after management approves this report, the owner completes B, and the rollback scripts in C exist.
+
+## 9. Can Phase 3 safely begin?
+
+**No.** The approval decisions are pending, the live database is NOT VERIFIED, the migration history is unexplained, and no rollback scripts exist. Phase 3 is blocked until management authorises it in writing.
+
+---
+
+Phase 2 is **not approved** by this report. Final approval is for management.

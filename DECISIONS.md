@@ -31,7 +31,8 @@ Source: `docs/phase2-target-architecture.md` section 12. The owner instructed th
 
 - Loan officers may not delete projects. Delete stays admin-only (review V2).
 - The `staff` platform role does not read projects. Project access comes from seats and grants (review section 7, item 6).
-- T23 role value: check against the live `staff_role_check` before any live change. Not yet checked (review section 7, item 7).
+- T23 role value: check against the live `staff_role_check` before any live change. Not yet checked (review section 7, item 7). Repo finding (2026-12-13): migrations 020 and 031 allow `staff` but no migration uses `requester`. Live constraint NOT VERIFIED.
+- Live migration history (read-only check, 2026-12-13): no remote match for local 000–035, and nine remote-only entries. Unexplained. NOT VERIFIED. See [phase2-management-closure-report.md](./docs/phase2-management-closure-report.md) section 4.
 
 **Migration 030 (CEO role parity):** not applied to any database. Moved to `supabase/migrations/superseded/030_ceo_role_parity.sql` so it stays in history but is not run. It was never applied live.
 

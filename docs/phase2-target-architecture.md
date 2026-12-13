@@ -495,6 +495,8 @@ These are **not assumed** in this design. Each must be answered before the relev
 | D-17 | Myziel Chilambe login. | Owner creates Supabase login. | Pending Auth until owner acts (per executive instruction) | M10 |
 | D-18 | Phase 10 sign-off: production backup and management approval. | Owner takes this responsibility. | Owner | M12 |
 
+**Status (2026-12-13).** APPROVED: D-02, D-05, D-06, D-14. D-12 is interim local-only. Loan officers cannot delete projects, and the `staff` platform role does not read projects (recorded in `DECISIONS.md`). PENDING MANAGEMENT: D-01, D-03, D-04, D-07–D-11, D-13, D-15, D-16. PENDING OWNER ACTION: D-17, D-18. The authoritative record is `DECISIONS.md`. Closure detail is in [phase2-management-closure-report.md](./phase2-management-closure-report.md).
+
 ---
 
 ## 13. Phase 1 findings: how this design addresses each one
