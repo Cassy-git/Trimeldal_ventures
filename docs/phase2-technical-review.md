@@ -72,7 +72,7 @@ No probe failed against its expected result. The following probes confirm a gap,
 - **T23 role mismatch.** The T23 setup used role `staff`, which `staff_role_check` rejects. The repo constraint (031, `staff_role_check`) accepts `staff`, not `requester`. The user note said to use `requester`, which is also rejected. The role value to use needs confirming against the live constraint (see section 7).
 - **Staff read of projects.** The `staff` role reads 0 project rows (`projects_read_staff`, `003:346`, allows only admin, manager, loan_officer, cashier). Whether this is intended under D-03 is unconfirmed.
 - **Regression tests not run here.** Loan operations, project creation through the UI, staff management, existing approvals and dashboards were covered only by the embedded suite (T1–T36), not by browser testing. Browser testing is needed before live.
-- **Rollback.** Migrations 031–033 have no down scripts. Rollback would mean dropping the new tables, triggers and columns by hand. A rollback script should be written before live.
+- **Rollback.** Migrations 031–035 have no down scripts. Rollback would mean dropping the new tables, triggers and columns by hand. Rollback scripts should be written before live (see closure report, section C).
 
 ## 6. Migration safety
 
@@ -93,7 +93,7 @@ Decision status (recorded in `DECISIONS.md`; see [phase2-management-closure-repo
 5. Loan officers cannot delete projects (V2). Recorded in `DECISIONS.md`. Live policy NOT VERIFIED.
 6. The `staff` platform role does not read projects. Recorded in `DECISIONS.md`. Live policy NOT VERIFIED.
 7. T23 role value: still OPEN. Must be checked against the live `staff_role_check` before any live change. NOT VERIFIED.
-8. D-01, D-03, D-04, D-07 to D-10, D-13, D-15, D-16: APPROVED per Part 4 recommendations. D-11 draft mapping PENDING MANAGEMENT verification.
+8. D-01, D-03, D-04, D-07 to D-10, D-15, D-16: APPROVED per Part 4 recommendations. D-13: APPROVED as a default restriction. Division-scoped enforcement is NOT implemented, and the enforcement choice (register B.4) is PENDING MANAGEMENT. D-11 draft mapping PENDING MANAGEMENT verification.
 
 Other production risks:
 
@@ -101,17 +101,18 @@ Other production risks:
 - Hosted Supabase Auth behaviour (JWT claims, `auth.uid()`) is not verified by the embedded suite.
 - Migration history on live (S7) not yet checked, by instruction.
 
-## 8. Recommended corrections (priority order)
+## 8. Recommended corrections (status)
 
-1. Fix V1 and V2 (INSERT budget guard; split project write policy so DELETE is restricted).
-2. Fix V3 (template and request RPCs must check `projects.edit_budget` when budget is set). Probe `create_project_from_request` too.
-3. Fix V4 (narrow the `auth.uid() is null` exemption).
+1. V1 and V2 remediated in 034 (INSERT budget guard; project write policy split so DELETE is admin-only). Tested locally. Live NOT VERIFIED.
+2. V3 remediated in 034 (template and request RPCs check `projects.edit_budget` when budget is set). Tested locally. Live NOT VERIFIED.
+3. V4 remediated in 034 (narrowed the `auth.uid() is null` exemption). Tested locally. Live NOT VERIFIED.
 4. V5 remediated in 035 (T43). D-06 approved (no admin bypass). Live verification NOT VERIFIED.
 5. V7 remediated in 035 (T44).
 6. V6 and V8 remediated in 035 (T45, T46).
-7. Add probes for the fixes, then rerun the full suite and the harness.
-8. Write a rollback script for 031–033.
+7. Still open: the dedicated test for the request-based project creation RPC, and a consolidated retest of the RLS and permission-model integration. Owner and technical actions in the closure report.
+8. Write rollback scripts for 031–035 (none exist; see [rollback gap analysis](./phase2-management-closure-report.md)).
 9. Confirm the live constraint, live policies and migration history (S7) before applying anything.
+
 
 ## 9. Next steps
 

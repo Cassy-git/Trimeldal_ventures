@@ -20,7 +20,7 @@ Source: `docs/phase2-target-architecture.md` section 12. The owner instructed th
 | D-10 | Delegation length and scope | 30 days maximum; executive tier excluded. | **APPROVED** (management, Part 4 wording): "30 days; executive tier excluded". Build deferred to M9 | None |
 | D-11 | Division and department of existing records | `positions.division_id` added as nullable, no backfill. | **APPROVED** principle (management, Part 4 wording): "Reviewed mapping file". Draft mapping and gap list in [phase2-d11-d13-registers.md](./docs/phase2-d11-d13-registers.md) Part A. Schema only (033), no backfill | **PENDING MANAGEMENT**: verify the draft mapping and resolve the missing divisions (Business Development, Finance, Mobile Money, Prime Finance) |
 | D-12 | Staging project on Supabase | Not created. Local embedded Postgres is used instead. | **Open** (free plan limit of 2 projects). Management: keep local-only until the owner decides | Owner decision |
-| D-13 | Cross-division access | None granted. Explicit grants in `staff_permissions` are supported and tested. | **APPROVED** (management, Part 4 wording): "None until listed". Exceptions register empty (see [phase2-d11-d13-registers.md](./docs/phase2-d11-d13-registers.md) Part B) | None. Any exception needs a named management authorisation |
+| D-13 | Cross-division access | None granted. Person grants in `staff_permissions` exist, but they have no division scope. Division-scoped enforcement is NOT implemented. | **APPROVED** (management, Part 4 wording): "None until listed". Exceptions register empty (see [phase2-d11-d13-registers.md](./docs/phase2-d11-d13-registers.md) Part B) | None. Any exception needs a named management authorisation |
 | D-14 | K50,000 alternative approval rule | Unchanged from DEC-006. | **Approved** (management, 2026-12-13): confirmed as recorded in DEC-006 | None |
 | D-15 | Resubmitted requests | **APPROVED** (management, Part 4 wording): "New instance". Build deferred to M8 | None |
 | D-16 | Audit log and demo data retention | **APPROVED** (management, Part 4 wording): "Keep audit indefinitely; remove demo before production". Append-only (032) | Demo data removal before production (owner, via D-18). Other retention periods not set |
@@ -44,7 +44,8 @@ Source: `docs/phase2-target-architecture.md` section 12. The owner instructed th
 - **D-09 APPROVED:** "No, unless needed." No permission groups initially.
 - **D-10 APPROVED:** "30 days; executive tier excluded."
 - **D-11 APPROVED (principle):** "Reviewed mapping file." The draft mapping in [phase2-d11-d13-registers.md](./docs/phase2-d11-d13-registers.md) Part A is **PENDING MANAGEMENT** verification. Business Development, Finance, Mobile Money and Prime Finance have no division row.
-- **D-13 APPROVED:** "None until listed." The exceptions register is empty.
+- **D-13 APPROVED:** "None until listed." The exceptions register is empty. **PENDING MANAGEMENT (enforcement):** the rule is not enforced by the database (register B.3). Choose (a) process rule or (b) database enforcement (recommended, not approved; register B.4).
+- **D-11 mapping PENDING MANAGEMENT:** proposed Business Development and Financial Services to `corporate`, and Mobile Money Operations to a new `mobile_money` division (alternative `financial`). Prime Finance has no mapping until defined (register A.3b). No division has been created.
 - **D-15 APPROVED:** "New instance."
 - **D-16 APPROVED:** "Keep audit indefinitely; remove demo before production."
 

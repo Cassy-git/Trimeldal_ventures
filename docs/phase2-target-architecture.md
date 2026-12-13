@@ -236,7 +236,7 @@ Notes on the ERD:
 
 - A **permission** is a code in `permission_catalog` (for example `loans.disburse`, `loans.record_repayment`, `projects.edit_budget`, `approvals.decide`, `audit.read`, `org.manage_appointments`, `tech.configure`).
 - A **grant** is a row that gives a permission to a **seat** (`position_permissions`) or, for exceptions only, to a **person** (`staff_permissions`).
-- Each grant has a **scope**: `self`, `division`, `department` or `organisation`. A grant with scope `division` works only for records whose `division_id` matches the seat's (or grant's) division.
+- Each grant has a **scope**: `self`, `division`, `department` or `organisation`. A grant with scope `division` works only for records whose `division_id` matches the seat's (or grant's) division. **Target design only: migrations 031–035 do not implement scope. Current `has_permission(text)` checks code and dates only (see [phase2-d11-d13-registers.md](./phase2-d11-d13-registers.md) A.3).**
 - Grants have effective dates. Expired grants do nothing.
 - Platform role (`staff.role`) is **not** a permission source. It only identifies the account type (decision D-03).
 
@@ -280,7 +280,7 @@ Notes:
 | `current_staff_id()` | uuid | Staff row for `auth.uid()`. |
 | `current_staff_role()` | text | Existing. Platform role only. Used for account-type checks, not for business access. |
 | `holds_position(position_id)` | boolean | Open substantive or acting assignment for the caller. |
-| `has_permission(code, division_id, department_id)` | boolean | Union of active seat grants and person grants, checked against scope. Ignores expired grants. |
+| `has_permission(code, division_id, department_id)` | boolean | **Target signature, not implemented.** Current 031 function is `has_permission(p_code text)`. Union of active seat grants and person grants, checked against scope. Ignores expired grants. |
 | `can_access_division(division_id)` | boolean | Wraps `has_permission` with the division scope. |
 | `can_decide_step(instance_step_id)` | boolean | Caller holds the step's required seat (or a valid delegation) and is not the submitter. |
 | `is_authorised_delegate(permission_code, amount)` | boolean | Active delegation within scope and amount limit. |

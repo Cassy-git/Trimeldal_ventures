@@ -66,7 +66,7 @@ The recommendations below were applied locally as the **proposed** configuration
 | D-10 | Delegation length and scope | 30 days; executive tier excluded | Deferred to M9 | **APPROVED** (Phase 2 management decision) |
 | D-11 | Division and department of existing records | Reviewed mapping file | Nullable `positions.division_id` only (033). No backfill | **APPROVED** principle. Draft mapping **PENDING MANAGEMENT** verification ([register](./phase2-d11-d13-registers.md) Part A) |
 | D-12 | Staging project on Supabase | Owner decision (2-project limit) | Not created. Local embedded Postgres used | **Pending. Owner** |
-| D-13 | Cross-division access | None until listed | Explicit grants supported and tested | **APPROVED** (Phase 2 management decision). Register empty ([register](./phase2-d11-d13-registers.md) Part B) |
+| D-13 | Cross-division access | None until listed | Division-scoped grants NOT implemented (no scope column in 031). Restriction by process only until enforcement is decided (register B.4) | **APPROVED** (Phase 2 management decision). Register empty ([register](./phase2-d11-d13-registers.md) Part B) |
 | D-14 | K50,000 alternative approval rule | Confirm, change or drop | Unchanged from DEC-006 | **APPROVED** (2026-12-13) |
 | D-15 | Resubmitted requests | New instance | Deferred to M8 | **APPROVED** (Phase 2 management decision) |
 | D-16 | Audit and demo data retention | Keep audit indefinitely; remove demo before production | Audit append-only (032). Retention period for other records not set | **APPROVED** (Phase 2 management decision). Demo removal is an owner action under D-18 |

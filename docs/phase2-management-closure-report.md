@@ -70,7 +70,7 @@ Approval source: management decision instruction "Phase 2 Management Decision" (
 | D-09 | `permission_groups` | Not built. Seat-level grants only | APPROVED |
 | D-10 | Delegation limits | 30 days maximum; executive tier excluded | APPROVED. Implementation deferred to M9 |
 | D-11 | Department and division mapping | Principle: reviewed mapping per record type and staff member. Schema only (033), no backfill | Principle APPROVED. Draft mapping PENDING MANAGEMENT verification (register Part A) |
-| D-13 | Cross-division access | None until listed. Explicit grants supported and tested | APPROVED. Exceptions register empty (register Part B) |
+| D-13 | Cross-division access | None without explicit authorisation. Recommended default restriction | APPROVED. Division-scoped grants are NOT implemented (migrations 031–035 have no scope column). Restriction is by process only until management chooses enforcement (register B.4). Exceptions register empty (register Part B) |
 | D-15 | Resubmitted approval requests | New instance | APPROVED. Implementation deferred to M8 |
 | D-16 | Audit retention | Audit indefinitely (append-only, 032). Demo data removed before production | APPROVED. Retention period for other records not set |
 | D-18 | Phase 10 sign-off | Owner accepts responsibility | PENDING OWNER ACTION |
@@ -125,6 +125,36 @@ Repo review (static, read-only). These routines update `projects` and gate by `p
 
 Conclusion: no residual routine lets a loan officer change `projects.budget`. Each one still uses legacy role gating, which is not seat-based. It must move to `has_permission()` in M7, with tests. **Residual risk, medium.**
 
+## 4b. Rollback gap analysis (migrations 031–035)
+
+No rollback scripts exist. `supabase/migrations/rollback/` does not exist. Nothing below is a migration. These are the changes each rollback would have to reverse.
+
+| Migration | Changes made | Rollback needed | Data and governance risk |
+|---|---|---|---|
+| 031 | Drops and re-adds `staff_role_check` (adds `staff`). Creates `permission_catalog`, `position_permissions`, `staff_permissions` with RLS. Creates `current_staff_id()`, `current_position_id()`, `has_permission(text)`. Creates `enforce_project_budget_permission()` and trigger `projects_budget_permission` | Drop trigger and function. Drop the three tables. Drop the three functions. Restore the previous `staff_role_check` (without `staff`) | Drops all grant data. Restoring the old constraint fails if any `staff` rows exist. Those rows must be moved first |
+| 032 | Adds `actor_staff_id`, `actor_position_id`, `actor_department_id` to `audit_log`. Replaces `log_audit_event()`. Adds triggers `audit_log_block_update_delete` and `audit_log_block_truncate`. Revokes EXECUTE on `log_audit_event()` from app roles | Drop the two triggers. Restore the earlier `log_audit_event()` definition and its grants. Drop the three columns | Dropping columns loses actor attribution. Removing append-only protection conflicts with D-16 (audit indefinitely). Needs a separate governance decision, not a silent rollback |
+| 033 | Adds nullable `positions.division_id`. No backfill | Drop the column | Low risk while unused. Any values set later are lost |
+| 034 | Replaces `enforce_project_budget_permission()`. Re-creates trigger `projects_budget_permission`. Drops policy `projects_write_leadership`. Creates `projects_insert_leadership`, `projects_update_leadership`, `projects_delete_admin` | Restore the 031 function body. Restore `projects_write_leadership` (text from `003_company_enterprise.sql` lines ~45–86). Drop the three new policies | Restoring the old policy reopens V1/V2 (loan officers could delete projects). Must be a deliberate, documented decision |
+| 035 | Replaces `enforce_project_budget_permission()`. Adds `enforce_project_update_scope()` and trigger `projects_update_scope`. Adds `bind_permission_grantor()` with triggers on both grant tables. Adds `holds_current_seat()`. Replaces `position_permissions_read`, `staff_permissions_read`, `projects_update_leadership` | Drop the new triggers and functions. Restore the 034 function and policies | Restoring 034 policies reopens V5–V8 (admin budget bypass, grantor spoofing, grant visibility) |
+
+Ordering: rollback must run in reverse order (035, 034, 033, 032, 031). The 032 audit triggers must be dropped before any data cleanup of `audit_log`.
+
+## 4c. Technical verification checklist (read-only)
+
+Status for every item is NOT VERIFIED until the owner returns the output of section 8B. Results of the embedded suite do not count as live verification.
+
+| # | Check | Method | Status |
+|---|---|---|---|
+| 1 | Live migration history vs repo (000–035) | 8B query; explain the 9 remote-only entries and missing 028 | NOT VERIFIED |
+| 2 | `staff_role_check` allowed values | 8B query; compare with 031 | NOT VERIFIED (T23) |
+| 3 | Live RLS policies on `projects`, `staff`, grant tables, `audit_log` | 8B `pg_policies` query; compare with 003, 007, 009, 011, 034, 035 | NOT VERIFIED |
+| 4 | SECURITY DEFINER routines and their execute grants | 8B `prosecdef` query plus `information_schema.routine_privileges` for `anon` and `authenticated` | NOT VERIFIED |
+| 5 | Table grants (`anon` must have no write access to business tables) | 8B grants query | NOT VERIFIED |
+| 6 | Audit triggers present and enabled (`audit_log_block_update_delete`, `audit_log_block_truncate`, `projects_budget_permission`, `projects_update_scope`, grantor binding) | 8B `pg_trigger` query | NOT VERIFIED |
+| 7 | `log_audit_event()` not executable by app roles | `routine_privileges` query | NOT VERIFIED |
+| 8 | Hosted Supabase Auth claims (`auth.uid()`, JWT) used by RLS | Not testable in embedded suite. Needs a supervised test on a non-production project | NOT VERIFIED |
+| 9 | Live is untouched by this work (no migration 031–035 applied) | Migration history (item 1) | NOT VERIFIED |
+
 ## 5. Phase 2 exit checklist
 
 | Area | Requirement | Status |
@@ -135,7 +165,7 @@ Conclusion: no residual routine lets a loan officer change `projects.budget`. Ea
 | Management decisions | D-17, D-18 | PENDING OWNER ACTION |
 | Organisational structure | Architecture defined (section 2). Draft mapping awaits management verification | PENDING MANAGEMENT (D-11 mapping) |
 | Position and appointment architecture | Designed. Positions independent of employees. Appointment catalogue exists | COMPLETED (design). Appointment RPCs NOT BUILT (M5/M9) |
-| Permission architecture | Catalogue, seat grants, person grants, `has_permission()`, budget guard, grantor binding | COMPLETED on branch (031, 035), tested |
+| Permission architecture | Catalogue, seat grants, person grants, `has_permission(text)`, budget guard, grantor binding. Division-scoped grants NOT implemented (D-13 enforcement pending) | PARTIAL. Completed on branch (031, 035), tested. Scope pending |
 | Approval workflow architecture | Design complete. Snapshot tables and RPCs not built | BLOCKED (M8, D-07/D-08/D-15) |
 | Database security | V1–V8 fixed and retested locally. Live state NOT VERIFIED. Residual routines reviewed (4a) | PARTIAL. NOT VERIFIED live |
 | Migration safety | Ordering and history checked locally. Rollback scripts do not exist. Live history discrepancy unexplained | NOT COMPLETED |
@@ -162,7 +192,7 @@ Conclusion: no residual routine lets a loan officer change `projects.budget`. Ea
 1. Decide D-17 (create Myziel Chilambe's login) and D-18 (production backup and sign-off).
 2. Decide D-12 (staging) when convenient. Local-only remains until then.
 3. Authorise a safe live verification method (section 8). Do not repeat the hung full `db dump` without it.
-4. Supply the D-11 mapping file and the D-13 cross-division grants list, or confirm there are none.
+4. Confirm the proposed D-11 mapping (register Part A.3b) and the D-13 enforcement choice (register B.4). The D-13 exceptions list (register Part B) is empty and stays that way unless management authorises an exception.
 
 ## 8. Exact actions required to close Phase 2
 
