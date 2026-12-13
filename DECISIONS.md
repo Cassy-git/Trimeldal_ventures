@@ -115,4 +115,14 @@ Source: `docs/org-architecture-design.md` section 10 (management decisions).
 
 **Data retention:** management approved 10 years. Legal review is pending. This is not legal confirmation.
 
-**Still open:** the `index.html` org chart still uses hardcoded constants. Phase 3 positions, cashiers and Myziel Chilambe are not yet seeded. Acting appointments are not yet raised through the app's request flow.
+**Org chart:** `index.html` reads `v_org_chart` (commit `516b68f`); the hardcoded constants are removed.
+
+**Still open:** Phase 3 positions, cashiers and Myziel Chilambe are not yet seeded. Acting appointments are not yet raised through the app's request flow.
+
+## DEC-007: CEO writes to position assignments; approval authority; management panel (2026-12-13)
+
+- **CEO write access (migration 027, applied to live and merged to `main`):** the CEO may insert, update and delete `position_assignments` through `position_assignments_ceo_write`, using `private.is_ceo()`. Admin write is unchanged. Tested as T22 (manager refused, CEO allowed).
+- **Approval authority (decided, not yet implemented):** approval routing will follow organisational positions (`supervisory_orgs` / `positions` / `position_assignments`), with `staff.role` used only as a fallback where no managerial seat exists. Until that migration is written, approval authority still comes from `staff.role` and the live behaviour is unchanged. The change needs its own migration and test before it is applied to live.
+- **Management approvals panel (Phase 7, commit `d39e68c`):** the dashboard shows requests waiting on the signed-in user's step, overdue requests and recent rejections. It is a read-only view over `management_requests`, and it is subject to the existing RLS. Browser test on the live URL is pending.
+- **Myziel Chilambe:** status **Pending Auth**. No `staff` row is created until his Supabase Auth login exists; the owner will create the login, then the staff record will be linked. Shareholding (20%) is kept separate from employee records.
+- **Phase 10 sign-off:** a production database backup and management approval are required before sign-off. The owner accepts responsibility for both; they are not yet done.

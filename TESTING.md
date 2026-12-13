@@ -83,6 +83,7 @@ Applied from empty (`000_baseline.sql`, then `001`-`011`) on an embedded Postgre
 | T19 | 021 | Signed-in users can only SELECT `v_org_chart` (no write grants) | PASS | Verified locally; 021 applied to live 2026-12-12 |
 | T20 | 022 | `request_approval_rules` has `acting_cap` (25000) and `alternate_ceo_authority` (50000) rules; unknown `rule_type` refused; `APPOINT` audit action allowed | PASS | Verified locally; applied to live 2026-12-12 |
 | T21 | 023 | Tier bands (5,000 / 5,001 / 25,000 / 25,001); two-step approval; one person holding both steps is skipped; same person cannot approve both steps; acting approver refused above 25,000; alternate CEO authority approves up to 50,000 as OVERRIDE and refuses above | PASS | Verified locally; applied to live 2026-12-12 |
+| T22 | 027 | Manager refused a write to `position_assignments`; CEO allowed | PASS | Verified locally; 027 applied to live 2026-12-13 |
 
 Live deployment 2026-12-12: 010, 011, 013 and 014 are applied to trimeldal-loans. After 011 the anon probe still returned 401 on the views, loans and audit_log. Run the 011 smoke checks (TESTING.md section D, if present) with a signed-in user.
 
