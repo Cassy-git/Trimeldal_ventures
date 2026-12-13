@@ -1,15 +1,21 @@
 # Phase 2: Target Architecture Design (for management review)
 
 Date: 2026-12-13
-Status: **DESIGN IMPLEMENTATION IN PROGRESS – TECHNICAL REVIEW OPEN**
+Status: **DEVELOPMENT STAGE – IMPLEMENTATION PAUSED FOR MANAGEMENT REVIEW – NOT FOR PRODUCTION**
 
-The Phase 2 target architecture has been partially implemented on the `org-stage-3` development branch. Migrations 031–033 have been implemented, tested using the embedded PostgreSQL test environment, committed and pushed. Migration 030 has been moved to the superseded directory and is excluded from the active migration path.
+Migrations 031–035 are implemented on the `org-stage-3` development branch and tested in the embedded PostgreSQL suite (43 PASS, 0 FAIL at `48597d3`). Migration 030 is in `supabase/migrations/superseded/` and is not applied.
 
-These changes have NOT been merged into `main`, applied to the live Supabase project, or deployed.
+- 031: permission catalogue, seat and person grants, `has_permission()`.
+- 032: audit accountability fields and append-only protection.
+- 033: nullable `positions.division_id`, no backfill.
+- 034: project write guards for review findings V1–V4.
+- 035: permission grant hardening for review findings V5–V8.
 
-**Technical Review:** [phase2-technical-review.md](./phase2-technical-review.md). The independent technical review identified outstanding security issues involving project INSERT and DELETE permissions, budget enforcement and project-creation RPCs.
+Nothing has been merged into `main`, applied to either Supabase project, or deployed.
 
-**Production restriction:** All high-severity findings must be remediated, independently tested and formally reviewed before any production deployment or live use.
+**Technical review:** [phase2-technical-review.md](./phase2-technical-review.md). All high-severity findings (V1–V4) are fixed on the branch. V5–V8 are fixed on the branch, with D-06 pending approval. See [phase2-security-retest-report.md](./phase2-security-retest-report.md) and the [management review pack](./phase2-management-review-pack.md).
+
+**Production restriction:** No production deployment or live use until management approves D-06 and the open items in the retest report are closed.
 
 The remaining architecture phases, including full RLS replacement, approval workflows, delegation and frontend integration, are still outstanding.
 Input: [phase1-existing-system-audit.md](./phase1-existing-system-audit.md) (findings S1–S13, proposed corrections 1–8).
@@ -385,7 +391,8 @@ Each row records: who (staff), which seat was active (position), which departmen
 
 - `REVOKE UPDATE, DELETE, TRUNCATE` on `audit_log` from `anon`, `authenticated`, `PUBLIC`.
 - A `BEFORE UPDATE OR DELETE` trigger raises an exception as a second control, even for the owner role.
-- No RLS delete policy. Verification is a test that attempts UPDATE and DELETE as `authenticated` and expects rejection. Status: **to be verified first** (the live policy set has not been inspected for this yet).
+- No RLS delete policy. Verification is a test that attempts UPDATE and DELETE as `authenticated` and expects rejection.
+- Status: **implemented in 032 and verified on the embedded suite.** T35 checks that UPDATE and DELETE raise the append-only error. TRUNCATE is checked by T7 (migration 012), which expects `authenticated` to be denied. Live policies and grants have not been inspected against the repo (review S7).
 
 ### 8.3 Writers
 

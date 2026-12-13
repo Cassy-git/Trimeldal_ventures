@@ -8,7 +8,7 @@ Source: `docs/phase2-target-architecture.md` section 12. The owner instructed th
 
 | ID | Decision | Proposed configuration applied locally | Status | Outstanding approval |
 |---|---|---|---|---|
-| D-01 | May loan officers change project budgets? | No. Budget changes need `projects.edit_budget` (a seat grant). Enforced by trigger on `projects` (migration 031). Admin keeps the existing role exemption until D-06 is decided. | Proposed, implemented locally | Management to confirm |
+| D-01 | May loan officers change project budgets? | No. Budget changes need `projects.edit_budget` (a seat grant). Enforced by the `projects` budget guard, now in migrations 031 and 034. Admin exemption removed in 035 (no bypass, pending D-06). | Proposed, implemented on `org-stage-3` | Management to confirm |
 | D-02 | Acting cap (25,000) and alternate CEO authority (50,000) | Values kept as seeded in `approval_rules`. Not changed in this work. | Proposed, unchanged | Management to confirm values |
 | D-03 | Platform role for officers | Generic `staff` platform role added to `staff_role_check` (migration 031). Authority comes only from seats and grants. | Proposed, implemented locally | Management to confirm; live constraint not yet changed |
 | D-04 | Who creates or ends appointments | `org.manage_appointments`: CEO and admin. Recorded in the permission catalogue. | Proposed, catalogue entry only | Management to confirm |

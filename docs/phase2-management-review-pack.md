@@ -1,0 +1,113 @@
+# Phase 2 Management Review Pack
+
+Branch: `org-stage-3` (development only)
+Status: **Implementation paused. Awaiting management decisions.**
+Production: **Not approved.** Nothing has been merged into `main`, applied to either Supabase project, or deployed.
+
+This pack contains no migration, application code, schema or production data changes. It indexes the documents and records the status and decisions needed before implementation resumes.
+
+---
+
+## Part 1. Target architecture
+
+[phase2-target-architecture.md](./phase2-target-architecture.md). Updated to cover migrations 031–035. Design decisions are unchanged. The status block and section 8.2 are corrected.
+
+## Part 2. Existing-system audit (Phase 1)
+
+[phase1-existing-system-audit.md](./phase1-existing-system-audit.md). Unchanged.
+
+## Part 3. Technical review and remediation
+
+- [phase2-technical-review.md](./phase2-technical-review.md). Original findings V1–V8 (sections 3–8). Remediation records (sections 10–11). Consolidated status (section 12).
+- [phase2-security-retest-report.md](./phase2-security-retest-report.md). Retest results for V1–V8 and open items.
+
+### Finding status
+
+| Finding | Severity | Status | Tests |
+|---|---|---|---|
+| V1 INSERT budget bypass | High | Fixed on branch (034) | T37, T38 |
+| V2 DELETE on projects | High | Fixed on branch (034). Admin-only delete. | T39 |
+| V3 RPC budget bypass | High | Fixed on branch (034, 035) | T40, T42 |
+| V4 service_role exemption | High | Fixed on branch (034) | T41 |
+| V5 admin budget bypass | Medium | Fixed on branch (035). **Pending D-06.** | T43 |
+| V6 inert budget grants | Medium | Fixed on branch (035) | T45 |
+| V7 `granted_by` not bound | Medium | Fixed on branch (035) | T44 |
+| V8 permission map readable | Medium | Fixed on branch (035) | T46 |
+
+**Test result:** embedded suite 43 PASS, 0 FAIL at commit `48597d3`. Without 035, T43–T46 fail as expected.
+
+### Outstanding technical risks
+
+1. Residual SECURITY DEFINER routines that update `projects` (migrations 007, 009, 011). Role gating must be reviewed before go-live.
+2. Live policies, grants and migration history (S7) have not been compared with the repo.
+3. Hosted Supabase Auth behaviour (JWT claims, `auth.uid()`) is not verified by the embedded suite.
+4. No rollback scripts for 031–035.
+5. No browser regression tests for loan, project, staff and approval flows.
+6. T23 role value (`staff` or `requester`) to be checked against the live `staff_role_check`.
+7. Full RLS replacement across business tables, approval snapshot tables and RPCs (M8), delegation RPCs (M9) and frontend integration (M10) are not built.
+
+## Part 4. Management decisions D-01 to D-18
+
+Source: [DECISIONS.md](../DECISIONS.md) (DEC-008) and [phase2-target-architecture.md](./phase2-target-architecture.md) section 12.
+
+The recommendations below were applied locally as the **proposed** configuration. **None of these is formal approval.** Items marked *Pending* need a management decision before production.
+
+| ID | Decision | Recommendation | Local status | Pending approval |
+|---|---|---|---|---|
+| D-01 | May loan officers change project budgets? | No. `projects.edit_budget` only | Implemented (031, 034, 035) | Confirm |
+| D-02 | Acting cap (25,000) and alternate CEO authority (50,000) | Confirm values | Unchanged, seeded values | **Pending** |
+| D-03 | Platform role for officers | Add generic `staff` role. Authority from seats | Implemented (031). Live constraint not changed | Confirm; check live constraint |
+| D-04 | Who creates or ends appointments | CEO and admin | Catalogue entry only | Confirm |
+| D-05 | CEO operational rights (former 030) | Yes/no per permission through CEO seat | Migration 030 superseded. Tests T32–T35 | **Pending** (per permission) |
+| D-06 | Does admin bypass business RLS? | No bypass, break-glass with audit | Bypass removed (035, T43). Break-glass not built | **Pending. Owner decision** |
+| D-07 | Approval snapshot: seat or person | Seat | Deferred to M8 | Confirm |
+| D-08 | Vacant seat in approval route | Escalate to parent seat | Deferred to M8 | Confirm |
+| D-09 | `permission_groups` | No, unless needed | Not built | Confirm |
+| D-10 | Delegation length and scope | 30 days; executive tier excluded | Deferred to M9 | Confirm |
+| D-11 | Division and department of existing records | Reviewed mapping file | Nullable `positions.division_id` only (033). No backfill | **Pending. Mapping file needed** |
+| D-12 | Staging project on Supabase | Owner decision (2-project limit) | Not created. Local embedded Postgres used | **Pending. Owner** |
+| D-13 | Cross-division access | None until listed | Explicit grants supported and tested | **Pending. List needed** |
+| D-14 | K50,000 alternative approval rule | Confirm, change or drop | Unchanged from DEC-006 | **Pending** |
+| D-15 | Resubmitted requests | New instance | Deferred to M8 | Confirm |
+| D-16 | Audit and demo data retention | Keep audit indefinitely; remove demo before production | Audit append-only (032). Retention period not set | **Pending. Retention period** |
+| D-17 | Myziel Chilambe login | Pending Auth until owner creates login | No staff record | **Pending. Owner action** |
+| D-18 | Phase 10 sign-off | Owner accepts responsibility | Open | **Pending. Owner** |
+
+## Part 5. Implementation status and security risk
+
+| Migration | Content | Status |
+|---|---|---|
+| 030 | CEO role parity | Superseded. Not applied. Moved to `supabase/migrations/superseded/` |
+| 031 | Permission model, `has_permission()`, grants, budget guard | Implemented, tested, pushed (`7e0f27b`) |
+| 032 | Audit accountability, append-only | Implemented, tested, pushed (`7e0f27b`) |
+| 033 | `positions.division_id` (nullable) | Implemented, pushed (`7e0f27b`) |
+| 034 | Project write guards (V1–V4) | Implemented, pushed (`324d99e`) |
+| 035 | Grant hardening (V5–V8) | Implemented, pushed (`48597d3`) |
+
+Not started: M7–M12 (RLS replacement on business tables, approval routes, delegation, frontend, staging rehearsal, production steps).
+
+### Security risk summary
+
+- **High:** none open on the branch. V1–V4 are fixed and tested. They are still not independently reviewed or approved, which is a production blocker.
+- **Medium:** D-06 decision on V5. Residual project-update RPCs (007, 009, 011). Live drift check (S7). Hosted auth check.
+- **Process:** no staging environment (D-12). No rollback scripts. No browser regression.
+
+## Part 6. Decisions required before implementation resumes
+
+Management must decide these before any further migration is written:
+
+1. **D-06:** Confirm no admin bypass on business RLS (current branch state). Confirm the break-glass design.
+2. **D-02 and D-14:** Confirm the acting cap (25,000), the alternate CEO threshold (50,000) and the K50,000 rule.
+3. **D-05:** Confirm CEO rights per permission.
+4. **Loan-officer project deletion:** Should loan officers ever delete projects? Current branch: admin only.
+5. **Staff project reads:** Should the `staff` platform role read projects? Current branch: admin, manager, loan officer and cashier only.
+6. **D-11 and D-13:** Supply the division and department mapping file, and any approved cross-division grants.
+7. **D-12:** Choose the staging approach (pause a project, upgrade, or wait).
+8. **D-16 and D-17/D-18:** Retention period, Myziel Chilambe login, and Phase 10 sign-off.
+9. **T23 role value:** Confirm `staff` or `requester` against the live constraint, before any live change.
+
+---
+
+## Recommendation
+
+Phase 2 remains a **development-stage** implementation. It is not ready for production. Proceed to the next implementation step only after decisions 1–9 are answered and the live checks in Part 5 are performed. No merge, deployment or Supabase change without written approval.

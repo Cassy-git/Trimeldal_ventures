@@ -150,3 +150,28 @@ Regression found and fixed during this change: the new scope trigger first block
 Residual risk: other RPCs that update `projects` (migrations 007, 009, 011) run as SECURITY DEFINER. A budget-grant holder could reach them if they are callable by that role. Review each one before go-live.
 
 Still open: D-06 sign-off for V5, the live checks in sections 5 and 6, and the consolidated security retest report.
+
+## 12. Consolidated status (as of migration 035)
+
+Section 7 and section 8 describe the findings as raised in the original review. This table gives their current status. Sections 10 and 11 hold the evidence.
+
+| Finding | Severity | Status | Evidence | Remaining action |
+|---|---|---|---|---|
+| V1 INSERT budget bypass | High | Fixed on branch | T37, T38 (034) | Management review |
+| V2 DELETE on projects | High | Fixed on branch | T39 (034) | Decide whether loan officers may delete projects (section 7, item 5). Current code: admin only. |
+| V3 RPC budget bypass | High | Fixed on branch | T40 (034), T42 (035) | None for `create_project_from_template`. `create_project_from_request` is covered by T42. |
+| V4 service_role budget exemption | High | Fixed on branch | T41 (034) | None |
+| V5 admin budget bypass | Medium | Fixed on branch, not approved | T43 (035) | Management decision on D-06 |
+| V6 inert budget grants | Medium | Fixed on branch | T45 (035) | None |
+| V7 `granted_by` not bound | Medium | Fixed on branch | T44 (035) | Server-side service_role path is unbound by design; document it in the runbook |
+| V8 permission map readable by all | Medium | Fixed on branch | T46 (035) | None |
+
+Outstanding, not part of V1–V8:
+
+- Residual SECURITY DEFINER routines that update `projects` (migrations 007, 009, 011). Each needs a role gate review before go-live.
+- Live policies, grants and migration history (S7) have not been checked against the repo.
+- Hosted Supabase Auth (JWT claims, `auth.uid()`) is not verified by the embedded suite.
+- No rollback scripts for 031–035.
+- No browser regression tests for loan, project, staff and approval flows.
+- T23 role value (`staff` or `requester`) is to be checked against the live `staff_role_check`.
+- Open decisions: D-02, D-05, D-06, D-14, the project deletion question and the `staff` project read question (section 7).
