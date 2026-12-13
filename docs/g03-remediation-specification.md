@@ -7,7 +7,9 @@ Related: G-03 in [phase2-final-management-decisions.md](./phase2-final-managemen
 
 ## 1. Purpose
 
-This specification defines the required behaviour for the four G-03 checks that currently fail against the migrated schema: E1, E2, L1 and L3. It also records a schema limitation that prevents one G-03 rule from being tested. Nothing here is implemented. A future migration (proposed number 036, not created) would need separate approval.
+This specification defines the required behaviour for the four G-03 checks that failed against the migrated schema (E1, E2, L1 and L3), and for the approver-not-disburser schema limitation.
+
+Status: implemented locally on `org-stage-3` in migration `036_g03_remediation.sql` with rollback `supabase/rollback/036_rollback_g03_remediation.sql`. Nothing is applied to production. The implementation is not yet committed, and management has not yet ratified the schema change and legacy handling (section 7).
 
 The four failing checks are the expected evidence of the open gaps. They must not be weakened, skipped or edited to pass.
 
@@ -28,6 +30,13 @@ Relevant columns that already exist:
 - `loans.created_by uuid default auth.uid()` (002 line 74).
 
 ## 3. Required controls
+
+### Implementation design (migration 036)
+
+- **Forgeable markers replaced by server-issued tokens.** The earlier writers (010, 016, 035) and the 002/011 paths trusted `set_config('app.<x>_writer')`. Any authenticated user can call `set_config`, so the markers could be forged (probes P1, P6, P7 showed a manager and a cashier activating a loan and overwriting `actual_spend`). In 036, `public.write_tokens` has RLS enabled, no policies and no grants. `issue_write_token(purpose)` (SECURITY DEFINER, executable by no client role) inserts a row and sets `app.write_token.<purpose>` for the transaction only. `write_token_valid(purpose)` (SECURITY DEFINER, executable by `authenticated` and `service_role`, not `anon`) returns true only when the setting matches a row with the same purpose and `issued_at = now()`. Clients can learn whether a token exists in their own transaction, but cannot create one.
+- **Loan approval.** `loans.approved_by_user_id uuid` is written from `auth.uid()` on approval (section 4). Self-approval is refused (SA-1). Direct changes to `status = 'active'` are refused unless a `disburse_loan` token is valid (DA-1, P1, P7).
+- **`created_by` is immutable after insert (CB).** Without this, any staff member could re-attribute a loan to bypass L1. The trigger refuses any change to `created_by` on update.
+- **Expense `actual_spend`.** Only a valid `spend` token permits a change (P6). Under RLS, `project_expenses` has no UPDATE policy, so a direct client update of an expense to `paid` changes nothing (P3).
 
 ### E1 and E2: payer separation (expense payment)
 
@@ -63,21 +72,27 @@ Proposed behaviour (for approval):
 
 Open decision for management: confirm that no current workflow relies on disbursing `submitted`, `assessed` or `draft` loans. This has not been checked against the application screens. Until it is, narrowing the list is a behaviour change.
 
-## 4. Schema limitation: approver-not-disburser (not testable)
+## 4. Schema limitation: approver-not-disburser
 
-The rule "the approver of a loan must not disburse it" cannot be enforced or tested with the current schema:
+The rule "the approver of a loan must not disburse it" could not be enforced with the original schema:
 
-- `loans.approved_by` is `text` (000 line 74; 002 line 118). It holds a name, not a user id.
-- Comparing a name to `auth.uid()` is unreliable (names can be duplicated, changed or typed differently).
-- Enforcing the rule needs a new column (for example `approved_by_user_id uuid`), written by the loan approval path, and a disbursement check against it.
+- `loans.approved_by` is `text` (000 line 74; 002 line 118). It holds a name, not a user id, so comparing it to `auth.uid()` is unreliable.
 
-Status: **unresolved**. Adding the column requires a schema change that management has not approved. The G-03 harness prints a NOTE and does not test this rule. No test has been written or weakened to cover it.
+Implemented in 036 (design pending ratification, section 7):
+- `loans.approved_by_user_id uuid` is added. The guard trigger writes it from `auth.uid()` whenever status changes to `approved`. A client cannot set it: the trigger overwrites any client-supplied value on approval, and a forged approver on insert is refused by RLS (probe P5).
+- `disburse_loan` refuses when `approved_by_user_id` is null or equals `auth.uid()` (AD-1, and fail-closed for null).
+- The legacy `approved_by` text column is kept for display and is not used for any control.
 
-## 5. Tests that must pass before remediation is accepted
+Legacy handling (not yet approved): loans approved before 036 have no `approved_by_user_id`. Their disbursement is refused until an authorised person re-approves them. Rolling back 036 drops the column and therefore the approver record; the rollback refuses without `tvl.confirm_rollback_data_loss = on` when approver values exist (test RB36-1).
 
-These are the existing G-03 checks in `supabase/tests/run-031-035-rollback-g03.js`. They must not be changed to make a failing check pass.
+Unresolved blocker: the division mapping (D-11 / G-06) is pending, so division-scoped permissions are not implemented (`positions.division_id` is null everywhere, migration 033). This is outside G-03 and is not invented here.
 
-| Check | Must become | Notes |
+
+## 5. Tests
+
+Harness: `supabase/tests/run-031-035-rollback-g03.js` (embedded PostgreSQL, not Supabase). Current result: 45 PASS, 0 FAIL. The four original failures are now PASS. The assertions were not changed to achieve this; the setup of L1/L2 changed (loans are created as draft and approved by an authorised user, because approval now records the approver from `auth.uid()`).
+
+| Check | Status | Notes |
 |---|---|---|
 | E1 | PASS | Requester payment refused |
 | E2 | PASS | Approver payment refused |
@@ -85,26 +100,33 @@ These are the existing G-03 checks in `supabase/tests/run-031-035-rollback-g03.j
 | L1 | PASS | Originator disbursement refused |
 | L2 | PASS (keep) | Independent disbursement of approved loan allowed |
 | L3 | PASS | Non-approved loan disbursement refused |
+| E4, E5, L1-null | PASS | Null approver or requester id refused (fail closed) |
+| AP-1, AD-1, SA-1, DA-1 | PASS | Approver recorded from `auth.uid()`; approver cannot disburse; self-approval refused; direct `active` refused |
+| P1, P7, P6 | PASS | Forged `app.loan_writer` / `app.spend_writer` cannot activate a loan or change `actual_spend` |
+| CB | PASS | `created_by` cannot be changed after insert |
+| P3 | PASS | Direct client UPDATE of an expense to `paid` changes nothing |
+| RB36-1 to RB36-6 | PASS | 036 rollback refused without confirmation when approver data exists; rollback with confirmation; reapply succeeds; a legacy approval without an approver id stays fail-closed |
 
-Additional tests to add in the same change (after approval):
-- E2 variant with `decided_by_user_id` null: refused (fail closed).
-- L1 variant with `created_by` null: refused (fail closed).
+`run-010-011.js`: 43 PASS, 0 FAIL. The same commit `48597d3` also gives 43 PASS, 0 FAIL when run in a clean worktree. T1 now checks `app.write_token.spend` (transaction-local) instead of the retired marker.
 
 ## 6. Risks
 
 - Narrowing L3 may stop a live workflow that relies on disbursing non-approved loans. Check the application before implementing.
 - Fail-closed rules may block legacy records. Management must decide on exceptions before implementation.
-- Until the approver-not-disburser column is approved, loan segregation of duties is incomplete (see section 4).
+- Loans approved before 036 and expenses with null user ids cannot be disbursed or paid until re-approved or corrected (section 3 and section 4). This is a deliberate fail-closed choice that needs an operational decision.
+- Rolling back 036 drops `approved_by_user_id`. Approver history is lost unless backed up first. The rollback is guarded by `tvl.confirm_rollback_data_loss`.
 - Rolling back migrations 034 or 035 reopens findings V1–V8 ([phase3-readiness-assessment.md](./phase3-readiness-assessment.md)). Remediation must not depend on those rollbacks.
+- Tests run on embedded PostgreSQL, not Supabase's hosted version. Hosted behaviour (RLS, grants, default privileges) is not yet verified.
 
 ## 7. Approvals
 
 | Item | Approver | Status |
 |---|---|---|
-| Payer separation (E1, E2) | Management (G-03) | PENDING MANAGEMENT APPROVAL |
-| Originator separation (L1) | Management (G-03) | PENDING MANAGEMENT APPROVAL |
-| Status restriction (L3) | Management (G-03) | PENDING MANAGEMENT APPROVAL |
-| Legacy-record exceptions (open decisions in sections 3 and 6) | Management | PENDING MANAGEMENT APPROVAL |
-| `approved_by_user_id` schema change (section 4) | Management | PENDING MANAGEMENT APPROVAL |
+| Payer separation (E1, E2) | Management (G-03) | IMPLEMENTED LOCALLY (036); PENDING MANAGEMENT RATIFICATION |
+| Originator separation (L1) and created_by immutability (CB) | Management (G-03) | IMPLEMENTED LOCALLY (036); PENDING MANAGEMENT RATIFICATION |
+| Status restriction (L3) | Management (G-03) | IMPLEMENTED LOCALLY (036); PENDING MANAGEMENT RATIFICATION |
+| Token-based write authorisation (replaces forgeable markers) | Management (G-03) | IMPLEMENTED LOCALLY (036); PENDING MANAGEMENT RATIFICATION |
+| Legacy-record exceptions (open decisions in sections 3 and 6) | Management | PENDING MANAGEMENT DECISION |
+| `approved_by_user_id` schema change (section 4) | Management | IMPLEMENTED LOCALLY (036); PENDING MANAGEMENT RATIFICATION |
 
-Phase 2 remains OPEN. Phase 3 remains NOT AUTHORISED. No remediation may start before the approvals above are recorded.
+Phase 2 remains OPEN. Phase 3 remains NOT AUTHORISED. Nothing here is applied to production.

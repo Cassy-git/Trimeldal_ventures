@@ -62,7 +62,7 @@ Applied from empty (`000_baseline.sql`, then `001`-`011`) on an embedded Postgre
 
 | ID | Migration | Test | Status | Result / notes |
 |---|---|---|---|---|
-| T1 | 010 | Flag `app.spend_writer` is transaction-local (does not leak past commit) | PASS | Empty after commit |
+| T1 | 010 | Spend-write token is single-use and transaction-bound; not readable after commit (replaces the retired `app.spend_writer` flag, see 036) | PASS | `run-010-011.js`: token empty after commit |
 | T2 | 010 | Flag survives `SECURITY DEFINER` call to `mark_project_expense_paid` | PASS | actual_spend became 100 after paying a 100 expense |
 | T3 | 010 | Direct UPDATE of `projects.actual_spend` rejected for `authenticated` and `service_role` | PASS | Also rejected for postgres |
 | T4 | 011 | APPROVE/REJECT/PAY/VERIFY write audit rows with `reason` | PASS | Rows written for each action, with the reason |
@@ -106,6 +106,11 @@ Applied from empty (`000_baseline.sql`, then `001`-`011`) on an embedded Postgre
 | T44 | 035 | `granted_by` must equal the caller; cashier cannot grant (review V7) | PASS | Embedded DB only. FAIL before 035 |
 | T45 | 035 | Budget-only grant: budget change allowed, other field changes refused (review V6) | PASS | Embedded DB only. FAIL before 035 |
 | T46 | 035 | Seat and staff grants visible only to admins and the holder (review V8) | PASS | Embedded DB only. FAIL before 035 |
+| P1, P7, P6, CB, P3 | 036 | G-03 remediation: forged `set_config` markers cannot authorise spend, loan approval guard, disbursement and expense payment controls (L1, L3, E1, E2), `approved_by_user_id` set from `auth.uid()` | PASS | `run-031-035-rollback-g03.js` (Phase A). Remediation of the G-03 spec |
+| RB36-0 to RB36-6 | 036 | Rollback refused without confirmation when approvals exist; applied with confirmation; reapply succeeds | PASS | `run-031-035-rollback-g03.js` (Phase C) |
+| RB-031 to RB-037, RT-1, RT-2 | 031-037 | Rollback chain 037 to 033, 032 refusal without confirmation, 031 refused while a `staff` role exists, round-trip reapply | PASS | `run-031-035-rollback-g03.js` (Phase B). Total harness: 46 PASS, 0 FAIL |
+| D1 to D13 | 037 | Delegations: delegator must hold the permission and `approvals.delegate`; no self-delegation; explicit end date; RLS on insert and revoke; expired delegation confers nothing; revocation final; terms immutable; no delete; audited | PASS | `run-037-delegations.js`. Embedded DB only. Not wired into `has_permission()` (management decision pending) |
+| RB1 to RB3 | 037 | Rollback refused without confirmation when delegation rows exist; applied with confirmation; reapply succeeds | PASS | `run-037-delegations.js` |
 
 ### Phase 9 Demo Testing Report (embedded database, not browser)
 

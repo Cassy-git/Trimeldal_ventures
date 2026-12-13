@@ -3,13 +3,15 @@
 Date: 2026-12-13
 Status: **DEVELOPMENT STAGE – IMPLEMENTATION PAUSED FOR MANAGEMENT REVIEW – NOT FOR PRODUCTION**
 
-Migrations 031–035 are implemented on the `org-stage-3` development branch and tested in the embedded PostgreSQL suite (43 PASS, 0 FAIL at `48597d3`). Migration 030 is in `supabase/migrations/superseded/` and is not applied.
+Migrations 031–037 are implemented on the `org-stage-3` development branch and tested in the embedded PostgreSQL suite. Current results: `run-031-035-rollback-g03.js` 46 PASS, 0 FAIL; `run-010-011.js` exit 0; `run-037-delegations.js` 13 tests plus 3 rollback tests, all PASS. The earlier "43 PASS at `48597d3`" figure was verified against Git history in a temporary worktree (43 PASS, 0 FAIL) and is superseded by the current run. Migration 030 is in `supabase/migrations/superseded/` and is not applied.
 
 - 031: permission catalogue, seat and person grants, `has_permission()`.
 - 032: audit accountability fields and append-only protection.
 - 033: nullable `positions.division_id`, no backfill.
 - 034: project write guards for review findings V1–V4.
 - 035: permission grant hardening for review findings V5–V8.
+- 036: G-03 remediation (server-issued write tokens, loan approval guard, `disburse_loan`, token-based expense payment, `approved_by_user_id`). See [g03-remediation-specification.md](./g03-remediation-specification.md).
+- 037: delegations of authority (`delegations` table, guard trigger, RLS, `has_delegated_permission()`). Not yet wired into `has_permission()`; that is a management decision.
 
 Migrations 031–035 have not been merged into `main`, applied to either Supabase project, or deployed. Migrations 027–029 are on `main` (028 applied live per DEC-007).
 

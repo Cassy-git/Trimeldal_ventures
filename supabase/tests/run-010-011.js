@@ -84,11 +84,11 @@ async function as(c, uid, role, fn) {
     await as(c, M, 'authenticated', () => c.query('select public.decide_project_expense($1,$2,$3)', [e1, 'approved', 'ok to spend']));
     const pay = await as(c, C, 'authenticated', async () => {
       await c.query('select public.mark_project_expense_paid($1,$2)', [e1, 'rcpt.pdf']);
-      const inTx = (await c.query(`select current_setting('app.spend_writer', true) v`)).rows[0].v;
+      const inTx = (await c.query(`select current_setting('app.write_token.spend', true) v`)).rows[0].v;
       return inTx;
     });
-    const after = (await c.query(`select current_setting('app.spend_writer', true) v`)).rows[0].v;
-    rec('T1', pay.ok && pay.r === 'mark_project_expense_paid' && !after, `in-tx=${pay.r} after-commit=${JSON.stringify(after)}${pay.e ? ' err=' + pay.e : ''}`);
+    const after = (await c.query(`select current_setting('app.write_token.spend', true) v`)).rows[0].v;
+    rec('T1', pay.ok && /^[0-9a-f-]{36}$/.test(pay.r || '') && !after, `in-tx token issued=${!!pay.r} after-commit=${JSON.stringify(after)}${pay.e ? ' err=' + pay.e : ''}`);
     const spend = Number((await proj()).actual_spend);
     rec('T2', pay.ok && spend === 100, `actual_spend=${spend}`);
 
