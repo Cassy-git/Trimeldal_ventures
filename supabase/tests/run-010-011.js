@@ -388,6 +388,42 @@ async function as(c, uid, role, fn) {
     const ceoOverride = await as(c, F, 'authenticated', () => c.query('select public.admin_override_expense($1,$2)', [otherExp, 'long enough reason here']));
     rec('T27', !ceoOverride.ok && /Only an admin/.test(ceoOverride.e), `ceoOverrideRefused=${!ceoOverride.ok}`);
 
+    // T28-T31 (Phase 9 demo): demo staff use the reserved TRI-EMP-901..910 range (the format check only allows TRI-EMP-###); each has its own auth identity and staff record; an approver seat and
+    // self-approval block; cross-role isolation enforced by RLS and RPC checks; audit rows show actor, role and before/after state
+    const demoUid = (n) => '00000000-0000-0000-0000-' + ('e' + String(n).padStart(11, '0'));
+    const demoRoles = { 1: 'ceo', 2: 'manager', 3: 'manager', 4: 'loan_officer', 5: 'cashier', 6: 'loan_officer', 7: 'loan_officer', 8: 'loan_officer', 9: 'cashier', 10: 'loan_officer' };
+    for (let n = 1; n <= 10; n++) {
+      await c.query(`insert into auth.users(id,email) values ($1,$2)`, [demoUid(n), `demo${n}@test`]);
+      await c.query(`insert into public.staff(user_id,full_name,role,employee_no) values ($1,$2,$3,$4)`,
+        [demoUid(n), `Demo ${n}`, demoRoles[n], `TRI-EMP-${900 + n}`]);
+    }
+    const demoOrg = (await c.query(`insert into public.supervisory_orgs(name) values ('Demo Business Development') returning id`)).rows[0].id;
+    const demoSeat = (await c.query(`insert into public.positions(title,supervisory_org_id,is_approver) values ('Demo BD Manager',$1,true) returning id`, [demoOrg])).rows[0].id;
+    await c.query(`insert into public.position_assignments(position_id,staff_id,kind,effective_end,authorised_by) values ($1,$2,'acting',current_date+30,$3)`,
+      [demoSeat, await sid(demoUid(2)), await sid(demoUid(1))]);
+    const demoCount = (await c.query(`select count(*)::int n, count(distinct user_id)::int u from public.staff where full_name like 'Demo %'`)).rows[0];
+    rec('T28', demoCount.n === 10 && demoCount.u === 10, `demoStaff=${demoCount.n} distinctAuthIds=${demoCount.u}`);
+
+    const dReq = await mk(10000, demoUid(10));
+    await c.query(`update public.management_requests set required_role='manager', second_required_role=null where id=$1`, [dReq]);
+    const dApprove = await decide(demoUid(2), dReq);
+    const dOwn = await mk(10000, demoUid(2));
+    await c.query(`update public.management_requests set required_role='manager', second_required_role=null where id=$1`, [dOwn]);
+    const dSelf = await decide(demoUid(2), dOwn);
+    rec('T29', dApprove.ok && (await reqRow(dReq)).status === 'approved' && !dSelf.ok && /own request/.test(dSelf.e),
+      `seatApprovesOthers=${dApprove.ok} selfRefused=${!dSelf.ok}`);
+
+    const dExp = (await c.query(`insert into public.project_expenses(project_id,description,amount,requested_by_user_id) values ($1,'demo spend',10,$2) returning id`, [pid26, R])).rows[0].id;
+    const cashierDecides = await as(c, demoUid(5), 'authenticated', () => c.query('select public.decide_project_expense($1,$2,$3)', [dExp, 'approved', 'try']));
+    const loUpdates = await as(c, demoUid(4), 'authenticated', () => c.query(`update public.projects set budget = 1 where id = 'P26'`));
+    const budgetNow = (await c.query(`select budget from public.projects where id='P26'`)).rows[0].budget;
+    rec('T30', !cashierDecides.ok && loUpdates.ok && loUpdates.r.rowCount === 0 && Number(budgetNow) === 1000,
+      `cashierDecidesExpense=${cashierDecides.ok ? 'allowed' : 'refused'} loanOfficerProjectUpdateRows=${loUpdates.ok ? loUpdates.r.rowCount : 'error'} budget=${budgetNow}`);
+
+    const aud = (await c.query(`select actor_id, actor_role, old_data, new_data from public.audit_log where table_name='management_requests' and record_id=$1`, [dReq])).rows;
+    rec('T31', aud.some(r => r.actor_id === demoUid(2) && r.actor_role === 'manager' && r.old_data && r.new_data),
+      `auditRows=${aud.length} actorRole=${aud.map(r => r.actor_role).join('|')}`);
+
     // T19 (021): signed-in users can only read the org chart view
     const vg = (await c.query(`select privilege_type from information_schema.role_table_grants where table_name='v_org_chart' and grantee='authenticated'`)).rows.map(r => r.privilege_type);
     rec('T19', vg.length === 1 && vg[0] === 'SELECT', `authenticatedGrants=${vg.join(',')}`);

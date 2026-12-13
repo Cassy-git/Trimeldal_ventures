@@ -89,6 +89,25 @@ Applied from empty (`000_baseline.sql`, then `001`-`011`) on an embedded Postgre
 | T25 | 030 | CEO can read a project (manager-parity read policy). Fails without 030 | PASS | Verified locally; 030 not yet applied to live |
 | T26 | 030 | CEO can submit and approve another person's project expense, but is refused approving their own. Fails without 030 | PASS | Verified locally; self-approval guard unchanged in `decide_project_expense` |
 | T27 | 030 | CEO is refused `admin_override_expense` (admin-only budget override) | PASS | Verified locally; passes with and without 030 |
+| T28 | Phase 9 | Ten demo staff (TRI-EMP-901..910) each have a distinct auth identity | PASS | Embedded DB only; no hosted demo Auth users yet |
+| T29 | Phase 9 | Acting approver seat holder approves a manager-tier request; self-approval refused | PASS | Embedded DB only |
+| T30 | Phase 9 | Cashier refused `decide_project_expense`; loan officer's project UPDATE changes 0 rows (budget unchanged) | **FAIL** | Open defect D-01: `projects_write_leadership` (003) allows `loan_officer` to write projects. Needs owner decision |
+| T31 | Phase 9 | Audit row for approval records actor, role `manager`, old and new data | PASS | Embedded DB only |
+
+### Phase 9 Demo Testing Report (embedded database, not browser)
+
+| Area | Result | Notes |
+|---|---|---|
+| Demo staff and auth identities (9.2, 9.3) | Pass (T28) | Demo IDs use `TRI-EMP-901..910` because `staff_employee_no_format_check` only allows `TRI-EMP-###`. Reserve 900+ for demo. Hosted demo Auth users not created. |
+| Approval routing with seat holder and self-approval (9.6 items 3, 8) | Pass (T29) | Covered by T21/T23/T29. Not yet covered: K50,000 band with a demo employee, rejection history, resubmission by demo users. |
+| Cross-department isolation (9.7) | **Fail (D-01)** | Loan officers can write projects and budgets. Cashier cannot decide expenses (pass). Technology, Finance, Agro and Estate officers are not roles; the demo maps them to `loan_officer`/`cashier`, so department-level RLS does not exist. |
+| Audit (9.8) | Pass (T31) | Previous and new state recorded for approval. Previous state for ordinary-user edits not yet tested. |
+| Frontend and browser E2E (9.9) | Not done | No browser test, no dashboard or sidebar checks against demo users. |
+| Organisational chart and acting appointments (9.4) | Partly (T15, T17, T18, T20) | Vacancies, acting appointments and overlap covered in embedded DB. Chart display and transfer history not browser-tested. |
+| Staging environment (9.1) | Not done | Hosted `trimeldal-staging` blocked by free-plan project limit. Demo data exists only during a test run. |
+| Management demonstration (9.11) | Not done | Requires browser environment and owner. |
+
+Outstanding defects: **D-01** (above); missing officer roles for Technology, Finance, Agro and Estate; no staging; no browser E2E; K50,000 alternate rule and acting overlap rule still awaiting management decisions.
 
 Live deployment 2026-12-12: 010, 011, 013 and 014 are applied to trimeldal-loans. After 011 the anon probe still returned 401 on the views, loans and audit_log. Run the 011 smoke checks (TESTING.md section D, if present) with a signed-in user.
 
