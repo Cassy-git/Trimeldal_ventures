@@ -86,13 +86,16 @@ Applied from empty (`000_baseline.sql`, then `001`-`011`) on an embedded Postgre
 | T22 | 027 | Manager refused a write to `position_assignments`; CEO allowed | PASS | Verified locally; 027 applied to live 2026-12-13 |
 | T23 | 028 | Approver-position holder (loan_officer role) approves a manager step; a manager with no position is refused once the seat is filled | PASS | Verified locally; 028 applied to live 2026-12-13 |
 | T24 | 029 | CEO can read and submit management requests (fixes Castrol's REQ-2026-010 not showing for Fridah) | PASS | Verified locally; 029 applied to live 2026-12-13 |
-| T25 | 030 | CEO can read a project (manager-parity read policy). Fails without 030 | PASS | Verified locally; 030 not yet applied to live |
-| T26 | 030 | CEO can submit and approve another person's project expense, but is refused approving their own. Fails without 030 | PASS | Verified locally; self-approval guard unchanged in `decide_project_expense` |
-| T27 | 030 | CEO is refused `admin_override_expense` (admin-only budget override) | PASS | Verified locally; passes with and without 030 |
+| T25–T27 | 030 (retired) | Former CEO role-parity tests. Migration 030 is superseded (`supabase/migrations/superseded/`, DEC-008). CEO project access now comes from a seat grant (see T32–T36) | Retired | Not applied to live; never applied |
 | T28 | Phase 9 | Ten demo staff (TRI-EMP-901..910) each have a distinct auth identity | PASS | Embedded DB only; no hosted demo Auth users yet |
 | T29 | Phase 9 | Acting approver seat holder approves a manager-tier request; self-approval refused | PASS | Embedded DB only |
-| T30 | Phase 9 | Cashier refused `decide_project_expense`; loan officer's project UPDATE changes 0 rows (budget unchanged) | **FAIL** | Open defect D-01: `projects_write_leadership` (003) allows `loan_officer` to write projects. Needs owner decision |
+| T30 | 031 | Cashier refused `decide_project_expense`; loan officer refused a budget change (`projects.edit_budget` required, D-01); budget unchanged | PASS | Embedded DB only. Was FAIL before 031 (open defect D-01) |
 | T31 | Phase 9 | Audit row for approval records actor, role `manager`, old and new data | PASS | Embedded DB only |
+| T32 | 031 | `has_permission('projects.edit_budget')`: true for seat holder with seat grant, false without; true for active acting seat, false for expired; true for active dated grant, false for expired | PASS | Embedded DB only |
+| T33 | 031 | Seat holder can change budget; holder of an expired grant cannot (budget ends at 1200) | PASS | Embedded DB only |
+| T34 | 032 | Budget audit row records `actor_staff_id`, `actor_position_id` (the seat), `actor_role` | PASS | Embedded DB only |
+| T35 | 032 | `audit_log` UPDATE and DELETE are refused with "append-only", even for the superuser | PASS | Embedded DB only |
+| T36 | 032 | `log_audit_event()` not executable by anon, authenticated or PUBLIC | PASS | Embedded DB only |
 
 ### Phase 9 Demo Testing Report (embedded database, not browser)
 

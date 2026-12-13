@@ -370,23 +370,9 @@ async function as(c, uid, role, fn) {
     rec('T24', ceoSees.ok && ceoSees.r.rows[0].n === 1 && ceoSubmits.ok,
       `ceoReads=${ceoSees.ok ? ceoSees.r.rows[0].n : 'error'} ceoSubmits=${ceoSubmits.ok}`);
 
-    // T25-T27 (030): the CEO gets manager-level operational access, but not self-approval or the admin-only budget override
-    const seeProj = await as(c, F, 'authenticated', () => c.query(`select count(*)::int as n from public.projects where id=$1`, [pid]));
-    rec('T25', seeProj.ok && seeProj.r.rows[0].n === 1, `ceoReadsProject=${seeProj.ok ? seeProj.r.rows[0].n : seeProj.e}`);
-    // fresh project so earlier budget overrides do not affect the CEO approval test
+    // T25-T27 (030) were retired with migration 030, which is superseded (DEC-008, D-05). CEO project access now comes from a seat grant; see T32-T36.
+    // fresh project so earlier budget overrides do not affect later tests
     const pid26 = (await c.query(`insert into public.projects(id,name,division_id,owner_name,budget) values ('P26','Proj26','DIV1','Owner',1000) returning id`)).rows[0].id;
-    const ownIns = await as(c, F, 'authenticated', () => c.query(
-      `insert into public.project_expenses(project_id,description,amount,requested_by_user_id) values ($1,'ceo own',10,$2) returning id`, [pid26, F]));
-    const selfDecide = ownIns.ok
-      ? await as(c, F, 'authenticated', () => c.query('select public.decide_project_expense($1,$2,$3)', [ownIns.r.rows[0].id, 'approved', 'self']))
-      : { ok: false, e: 'insert failed' };
-    const otherExp = (await c.query(
-      `insert into public.project_expenses(project_id,description,amount,requested_by_user_id) values ($1,'other',10,$2) returning id`, [pid26, R])).rows[0].id;
-    const otherDecide = await as(c, F, 'authenticated', () => c.query('select public.decide_project_expense($1,$2,$3)', [otherExp, 'approved', 'ceo ok']));
-    rec('T26', ownIns.ok && !selfDecide.ok && /own expenditure/.test(selfDecide.e) && otherDecide.ok,
-      `ceoSubmits=${ownIns.ok} selfApprovalRefused=${!selfDecide.ok} otherApproved=${otherDecide.ok}`);
-    const ceoOverride = await as(c, F, 'authenticated', () => c.query('select public.admin_override_expense($1,$2)', [otherExp, 'long enough reason here']));
-    rec('T27', !ceoOverride.ok && /Only an admin/.test(ceoOverride.e), `ceoOverrideRefused=${!ceoOverride.ok}`);
 
     // T28-T31 (Phase 9 demo): demo staff use the reserved TRI-EMP-901..910 range (the format check only allows TRI-EMP-###); each has its own auth identity and staff record; an approver seat and
     // self-approval block; cross-role isolation enforced by RLS and RPC checks; audit rows show actor, role and before/after state
@@ -417,12 +403,52 @@ async function as(c, uid, role, fn) {
     const cashierDecides = await as(c, demoUid(5), 'authenticated', () => c.query('select public.decide_project_expense($1,$2,$3)', [dExp, 'approved', 'try']));
     const loUpdates = await as(c, demoUid(4), 'authenticated', () => c.query(`update public.projects set budget = 1 where id = 'P26'`));
     const budgetNow = (await c.query(`select budget from public.projects where id='P26'`)).rows[0].budget;
-    rec('T30', !cashierDecides.ok && loUpdates.ok && loUpdates.r.rowCount === 0 && Number(budgetNow) === 1000,
-      `cashierDecidesExpense=${cashierDecides.ok ? 'allowed' : 'refused'} loanOfficerProjectUpdateRows=${loUpdates.ok ? loUpdates.r.rowCount : 'error'} budget=${budgetNow}`);
+    rec('T30', !cashierDecides.ok && !loUpdates.ok && /budget permission/.test(loUpdates.e) && Number(budgetNow) === 1000,
+      `cashierDecidesExpense=${cashierDecides.ok ? 'allowed' : 'refused'} loanOfficerBudgetChange=${loUpdates.ok ? 'allowed' : 'refused'} budget=${budgetNow}`);
 
     const aud = (await c.query(`select actor_id, actor_role, old_data, new_data from public.audit_log where table_name='management_requests' and record_id=$1`, [dReq])).rows;
     rec('T31', aud.some(r => r.actor_id === demoUid(2) && r.actor_role === 'manager' && r.old_data && r.new_data),
       `auditRows=${aud.length} actorRole=${aud.map(r => r.actor_role).join('|')}`);
+
+    // T32-T36 (031-032, Phase 2): authority comes from seats and explicit grants; budget changes need a permission (D-01);
+    // audit rows carry the actor's seat; the audit log is append-only; the audit trigger function is not executable by app roles
+    const orgP2 = (await c.query(`insert into public.supervisory_orgs(name) values ('Phase 2 Test Org') returning id`)).rows[0].id;
+    const seatBudget = (await c.query(`insert into public.positions(title,supervisory_org_id) values ('Phase 2 Project Lead',$1) returning id`, [orgP2])).rows[0].id;
+    const seatPlain = (await c.query(`insert into public.positions(title,supervisory_org_id) values ('Phase 2 Desk Clerk',$1) returning id`, [orgP2])).rows[0].id;
+    await c.query(`insert into public.position_permissions(position_id,permission_code,granted_by,reason) values ($1,'projects.edit_budget',$2,'test seat grant')`, [seatBudget, await sid(demoUid(1))]);
+    await c.query(`insert into public.position_assignments(position_id,staff_id,kind,effective_start) values ($1,$2,'substantive',current_date-30)`, [seatBudget, await sid(demoUid(3))]);
+    await c.query(`insert into public.position_assignments(position_id,staff_id,kind,effective_start) values ($1,$2,'substantive',current_date-30)`, [seatPlain, await sid(demoUid(4))]);
+    await c.query(`insert into public.position_assignments(position_id,staff_id,kind,effective_start,effective_end,authorised_by) values ($1,$2,'acting',current_date-1,current_date+10,$3)`, [seatBudget, await sid(demoUid(7)), await sid(demoUid(1))]);
+    await c.query(`insert into public.position_assignments(position_id,staff_id,kind,effective_start,effective_end,authorised_by) values ($1,$2,'acting',current_date-20,current_date-2,$3)`, [seatBudget, await sid(demoUid(6)), await sid(demoUid(1))]);
+    await c.query(`insert into public.staff_permissions(staff_id,permission_code,granted_by,reason,effective_start,effective_end) values ($1,'projects.edit_budget',$2,'Temporary cover for budget review',current_date-1,current_date+5)`, [await sid(demoUid(8)), await sid(demoUid(1))]);
+    await c.query(`insert into public.staff_permissions(staff_id,permission_code,granted_by,reason,effective_start,effective_end) values ($1,'projects.edit_budget',$2,'Expired cover for budget review',current_date-20,current_date-1)`, [await sid(demoUid(9)), await sid(demoUid(1))]);
+    const hasBudget = async (uid) => {
+      const x = await as(c, uid, 'authenticated', () => c.query(`select public.has_permission('projects.edit_budget') as ok`));
+      return x.ok && x.r.rows[0].ok === true;
+    };
+    const perm = { seat: await hasBudget(demoUid(3)), seatWithoutGrant: await hasBudget(demoUid(4)), activeActing: await hasBudget(demoUid(7)),
+      expiredActing: await hasBudget(demoUid(6)), activeGrant: await hasBudget(demoUid(8)), expiredGrant: await hasBudget(demoUid(9)) };
+    rec('T32', perm.seat && !perm.seatWithoutGrant && perm.activeActing && !perm.expiredActing && perm.activeGrant && !perm.expiredGrant, JSON.stringify(perm));
+
+    const budgetOk = await as(c, demoUid(3), 'authenticated', () => c.query(`update public.projects set budget = 1200 where id = 'P26'`));
+    const budgetDenied = await as(c, demoUid(9), 'authenticated', () => c.query(`update public.projects set budget = 1 where id = 'P26'`));
+    const budgetAfter = Number((await c.query(`select budget from public.projects where id='P26'`)).rows[0].budget);
+    rec('T33', budgetOk.ok && budgetOk.r.rowCount === 1 && (!budgetDenied.ok || budgetDenied.r.rowCount === 0) && budgetAfter === 1200,
+      `seatHolderBudgetChange=${budgetOk.ok ? 'allowed' : 'refused: ' + budgetOk.e} expiredGrantBudgetChange=${budgetDenied.ok ? 'rows=' + budgetDenied.r.rowCount : 'refused'} budget=${budgetAfter}`);
+
+    const aud34 = (await c.query(`select actor_staff_id, actor_position_id, actor_role from public.audit_log
+      where table_name='projects' and record_id='P26' and (new_data->>'budget')::numeric = 1200 limit 1`)).rows[0];
+    rec('T34', !!aud34 && aud34.actor_staff_id === (await sid(demoUid(3))) && aud34.actor_position_id === seatBudget && aud34.actor_role === 'manager',
+      `actorPosition=${aud34 ? aud34.actor_position_id : 'none'}`);
+
+    const updAudit = await c.query('update public.audit_log set actor_email = actor_email').then(() => 'ALLOWED', e => e.message);
+    const delAudit = await c.query('delete from public.audit_log').then(() => 'ALLOWED', e => e.message);
+    rec('T35', /append-only/.test(updAudit) && /append-only/.test(delAudit), `update=${updAudit.slice(0, 60)} delete=${delAudit.slice(0, 60)}`);
+
+    const execAudit = (await c.query(`select has_function_privilege('anon','public.log_audit_event()','EXECUTE') a,
+      has_function_privilege('authenticated','public.log_audit_event()','EXECUTE') b,
+      exists (select 1 from pg_proc p, aclexplode(p.proacl) x where p.oid='public.log_audit_event()'::regprocedure and x.grantee=0) pub`)).rows[0];
+    rec('T36', !execAudit.a && !execAudit.b && !execAudit.pub, `anon=${execAudit.a} authenticated=${execAudit.b} public=${execAudit.pub}`);
 
     // T19 (021): signed-in users can only read the org chart view
     const vg = (await c.query(`select privilege_type from information_schema.role_table_grants where table_name='v_org_chart' and grantee='authenticated'`)).rows.map(r => r.privilege_type);
