@@ -629,3 +629,10 @@ Audit coverage for authority tables (migration `043_audit_authority_tables.sql`,
 - Known weakness: `log_audit_event` takes `record_id` from `id`, so composite-key tables (`position_permissions`, `staff_permissions`) log a null `record_id`. Old and new row values are still recorded.
 - Other tables without an audit trigger (`repayment_schedule`, project templates and notifications, `client_communications`, `notification_reads`, `people_processes`, `policy`) are not changed. Scope needs a management decision.
 - Tested in `supabase/tests/run-043-audit.js` (A1–A4): all seven triggers attached, Admin insert audited with the correct actor, update audited as UPDATE, and rollback removes the triggers while keeping audit rows, with reapplication restoring them.
+
+Step 3 closing audit (catalog check on the full migration set, local PostgreSQL 19):
+- All 46 public tables have RLS enabled. No table gives `anon` any privilege. `authenticated` has no TRUNCATE. `write_tokens` and `audit_log` have no client DML. `policy` has RLS with no policies, so it is default-deny.
+- No SECURITY DEFINER function is executable by `anon`. 41 definer functions exist, and their internal role and position checks are unchanged.
+- No critical gap found. Medium gaps recorded as deferred: `repayment_schedule` (financial, writable by staff roles), `client_communications`, `notification_reads`, `project_notifications`, `project_task_comments`, `project_templates` family and `people_processes`, which have no audit trigger. `people_processes` also matches staff to rows by `full_name` text, not by staff id. The fix is a future audit migration and an identity review. Neither is a Step 3 blocker.
+
+Step 3 status: **CLOSED FOR DEVELOPMENT** with the deferrals above. D-11 mapping and division-specific RLS remain pending management approval. No hosted Supabase test has been run.
