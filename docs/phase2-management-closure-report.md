@@ -56,21 +56,23 @@ Source: `DECISIONS.md` (recorded 2026-12-13).
 
 ## 3. What remains outstanding
 
-### 3a. Management decisions (PENDING MANAGEMENT)
+### 3a. Management decisions (APPROVED unless stated)
+
+Approval source: management decision instruction "Phase 2 Management Decision" (recorded in `DECISIONS.md`, DEC-008). The approval date was not stated and is not invented here. Approved wording is the Part 4 recommendation of the review pack. Full mapping and exceptions register: [phase2-d11-d13-registers.md](./phase2-d11-d13-registers.md).
 
 | ID | Item | Recommendation (from review pack) | Status |
 |---|---|---|---|
-| D-01 | Loan officer project budget edits | No. Budget changes need `projects.edit_budget` seat grant only. Implemented in 031/034/035 | PENDING MANAGEMENT (implemented on branch; formal confirmation needed) |
-| D-03 | Generic `staff` platform role | Add. Authority from seats only. Present in 031 | PENDING MANAGEMENT (live constraint NOT VERIFIED) |
-| D-04 | Who creates or ends appointments | CEO and admin (`org.manage_appointments`) | PENDING MANAGEMENT (catalogue entry only) |
-| D-07 | Approval route: seat or named person | Seat (holder checked at decision time) | PENDING MANAGEMENT (deferred to M8) |
-| D-08 | Vacant approval seat | Escalate to parent seat | PENDING MANAGEMENT (deferred to M8) |
-| D-09 | `permission_groups` | Not built. Seat-level grants only | PENDING MANAGEMENT |
-| D-10 | Delegation limits | 30 days maximum; executive tier excluded | PENDING MANAGEMENT (deferred to M9) |
-| D-11 | Department and division mapping | Reviewed mapping file per record type and staff member. Schema only (033), no backfill | PENDING MANAGEMENT. Mapping file not supplied |
-| D-13 | Cross-division access | None until listed. Explicit grants supported and tested | PENDING MANAGEMENT. Grants list not supplied |
-| D-15 | Resubmitted approval requests | New instance | PENDING MANAGEMENT (deferred to M8) |
-| D-16 | Audit retention | Audit indefinitely (append-only, 032). Demo data removed before production | PENDING MANAGEMENT. Retention period not set |
+| D-01 | Loan officer project budget edits | No. Budget changes need `projects.edit_budget` seat grant only. Implemented in 031/034/035 | APPROVED. Implemented on branch. Live NOT VERIFIED |
+| D-03 | Generic `staff` platform role | Add. Authority from seats only. Present in 031 | APPROVED. Live constraint NOT VERIFIED (T23) |
+| D-04 | Who creates or ends appointments | CEO and admin (`org.manage_appointments`) | APPROVED. Catalogue entry only |
+| D-07 | Approval route: seat or named person | Seat (holder checked at decision time) | APPROVED. Implementation deferred to M8 |
+| D-08 | Vacant approval seat | Escalate to parent seat | APPROVED. Implementation deferred to M8 |
+| D-09 | `permission_groups` | Not built. Seat-level grants only | APPROVED |
+| D-10 | Delegation limits | 30 days maximum; executive tier excluded | APPROVED. Implementation deferred to M9 |
+| D-11 | Department and division mapping | Principle: reviewed mapping per record type and staff member. Schema only (033), no backfill | Principle APPROVED. Draft mapping PENDING MANAGEMENT verification (register Part A) |
+| D-13 | Cross-division access | None until listed. Explicit grants supported and tested | APPROVED. Exceptions register empty (register Part B) |
+| D-15 | Resubmitted approval requests | New instance | APPROVED. Implementation deferred to M8 |
+| D-16 | Audit retention | Audit indefinitely (append-only, 032). Demo data removed before production | APPROVED. Retention period for other records not set |
 | D-18 | Phase 10 sign-off | Owner accepts responsibility | PENDING OWNER ACTION |
 
 ### 3b. Owner actions (PENDING OWNER ACTION)
@@ -128,15 +130,16 @@ Conclusion: no residual routine lets a loan officer change `projects.budget`. Ea
 | Area | Requirement | Status |
 |---|---|---|
 | Management decisions | D-02, D-05, D-06, D-12 (interim), D-14, and the loan officer delete and staff read answers recorded | COMPLETED |
-| Management decisions | D-01, D-03, D-04, D-07–D-11, D-13, D-15, D-16 approved | PENDING MANAGEMENT |
+| Management decisions | D-01, D-03, D-04, D-07–D-10, D-13, D-15, D-16 approved (D-11 principle approved) | APPROVED |
+| Management decisions | D-11 draft mapping; D-16 non-audit retention period | PENDING MANAGEMENT |
 | Management decisions | D-17, D-18 | PENDING OWNER ACTION |
-| Organisational structure | Architecture defined (section 2). Division mapping not supplied | PENDING MANAGEMENT (D-11) |
+| Organisational structure | Architecture defined (section 2). Draft mapping awaits management verification | PENDING MANAGEMENT (D-11 mapping) |
 | Position and appointment architecture | Designed. Positions independent of employees. Appointment catalogue exists | COMPLETED (design). Appointment RPCs NOT BUILT (M5/M9) |
 | Permission architecture | Catalogue, seat grants, person grants, `has_permission()`, budget guard, grantor binding | COMPLETED on branch (031, 035), tested |
 | Approval workflow architecture | Design complete. Snapshot tables and RPCs not built | BLOCKED (M8, D-07/D-08/D-15) |
 | Database security | V1–V8 fixed and retested locally. Live state NOT VERIFIED. Residual routines reviewed (4a) | PARTIAL. NOT VERIFIED live |
 | Migration safety | Ordering and history checked locally. Rollback scripts do not exist. Live history discrepancy unexplained | NOT COMPLETED |
-| Audit architecture | Append-only triggers, accountability fields, tested | COMPLETED on branch. Live NOT VERIFIED. Retention period PENDING (D-16) |
+| Audit architecture | Append-only triggers, accountability fields, tested | COMPLETED on branch. Live NOT VERIFIED. Audit retention APPROVED (D-16); non-audit period not set |
 | Testing | 43 PASS, 0 FAIL locally. No browser or hosted Auth tests | PARTIAL |
 | Production protection | No production change, no merge, no deployment, no live migration applied | COMPLETED (protection held) |
 | Final management approval | Not requested. Requires the items above | NOT REACHED |
@@ -166,8 +169,8 @@ Conclusion: no residual routine lets a loan officer change `projects.budget`. Ea
 **A. Management (decisions only; no approval is assumed)**
 
 1. Approve or amend D-01, D-03, D-04, D-07, D-08, D-09, D-10, D-15, D-16 using the recommendations in the review pack, and record in `DECISIONS.md`.
-2. Confirm the D-11 mapping file (or instruct its preparation) and the D-13 grants list.
-3. Confirm the D-16 audit retention period.
+2. Verify the D-11 draft mapping (register Part A). The D-13 grants list (register Part B) is empty and stays that way unless management authorises an exception.
+3. Confirm the non-audit retention period for D-16. Audit retention itself is approved as indefinite.
 
 **B. Owner (live verification, read-only)**
 

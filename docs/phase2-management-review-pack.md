@@ -54,22 +54,22 @@ The recommendations below were applied locally as the **proposed** configuration
 
 | ID | Decision | Recommendation | Local status | Pending approval |
 |---|---|---|---|---|
-| D-01 | May loan officers change project budgets? | No. `projects.edit_budget` only | Implemented (031, 034, 035) | Confirm |
+| D-01 | Project budget editing: loan officers may not change budgets | "No. `projects.edit_budget` only" | Implemented (031, 034, 035). Live NOT VERIFIED | **APPROVED** (Phase 2 management decision) |
 | D-02 | Acting cap (25,000) and alternate CEO authority (50,000) | Confirm values | Seeded values kept | **APPROVED** (2026-12-13) |
-| D-03 | Platform role for officers | Add generic `staff` role. Authority from seats | Implemented (031). Live constraint NOT VERIFIED | PENDING MANAGEMENT (confirm); T23 live check |
-| D-04 | Who creates or ends appointments | CEO and admin | Catalogue entry only | PENDING MANAGEMENT |
+| D-03 | Platform role for officers | Add generic `staff` role. Authority from seats | Implemented (031). Live constraint NOT VERIFIED | **APPROVED** (Phase 2 management decision). Live T23 check NOT VERIFIED |
+| D-04 | Who creates or ends appointments | CEO and admin | Catalogue entry only | **APPROVED** (Phase 2 management decision) |
 | D-05 | CEO operational rights (former 030) | Yes/no per permission through CEO seat | Migration 030 superseded. Tests T32–T35 | **APPROVED** (2026-12-13): per permission through CEO seat. Per-permission list pending M7 |
 | D-06 | Does admin bypass business RLS? | No bypass, break-glass with audit | Bypass removed (035, T43). Break-glass seat not built | **APPROVED** (2026-12-13). Break-glass seat to build in M7 |
-| D-07 | Approval snapshot: seat or person | Seat | Deferred to M8 | Confirm |
-| D-08 | Vacant seat in approval route | Escalate to parent seat | Deferred to M8 | Confirm |
-| D-09 | `permission_groups` | No, unless needed | Not built | Confirm |
-| D-10 | Delegation length and scope | 30 days; executive tier excluded | Deferred to M9 | Confirm |
-| D-11 | Division and department of existing records | Reviewed mapping file | Nullable `positions.division_id` only (033). No backfill | **Pending. Mapping file needed** |
+| D-07 | Approval snapshot: seat or person | Seat | Deferred to M8 | **APPROVED** (Phase 2 management decision) |
+| D-08 | Vacant approval positions | Escalate to parent seat | Deferred to M8 | **APPROVED** (Phase 2 management decision) |
+| D-09 | `permission_groups` | No, unless needed | Not built | **APPROVED** (Phase 2 management decision) |
+| D-10 | Delegation length and scope | 30 days; executive tier excluded | Deferred to M9 | **APPROVED** (Phase 2 management decision) |
+| D-11 | Division and department of existing records | Reviewed mapping file | Nullable `positions.division_id` only (033). No backfill | **APPROVED** principle. Draft mapping **PENDING MANAGEMENT** verification ([register](./phase2-d11-d13-registers.md) Part A) |
 | D-12 | Staging project on Supabase | Owner decision (2-project limit) | Not created. Local embedded Postgres used | **Pending. Owner** |
-| D-13 | Cross-division access | None until listed | Explicit grants supported and tested | **Pending. List needed** |
+| D-13 | Cross-division access | None until listed | Explicit grants supported and tested | **APPROVED** (Phase 2 management decision). Register empty ([register](./phase2-d11-d13-registers.md) Part B) |
 | D-14 | K50,000 alternative approval rule | Confirm, change or drop | Unchanged from DEC-006 | **APPROVED** (2026-12-13) |
-| D-15 | Resubmitted requests | New instance | Deferred to M8 | Confirm |
-| D-16 | Audit and demo data retention | Keep audit indefinitely; remove demo before production | Audit append-only (032). Retention period not set | **Pending. Retention period** |
+| D-15 | Resubmitted requests | New instance | Deferred to M8 | **APPROVED** (Phase 2 management decision) |
+| D-16 | Audit and demo data retention | Keep audit indefinitely; remove demo before production | Audit append-only (032). Retention period for other records not set | **APPROVED** (Phase 2 management decision). Demo removal is an owner action under D-18 |
 | D-17 | Myziel Chilambe login | Pending Auth until owner creates login | No staff record | **Pending. Owner action** |
 | D-18 | Phase 10 sign-off | Owner accepts responsibility | Open | **Pending. Owner** |
 

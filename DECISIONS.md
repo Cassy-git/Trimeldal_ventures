@@ -2,28 +2,28 @@
 
 ## DEC-008: Phase 2 target architecture, proposed configuration (2026-12-14)
 
-Source: `docs/phase2-target-architecture.md` section 12. The owner instructed that the recommended values below be used as the **proposed target configuration** for local implementation. **This is not management approval.** Nothing here is applied to production. Production changes wait for the owner's approval of the implementation and testing report.
+Source: `docs/phase2-target-architecture.md` section 12. The owner instructed that the recommended values below be used as the **proposed target configuration** for local implementation. Management approvals are recorded in the Status column and in the approval block below the table. A recommendation not marked **APPROVED** is still a proposal. Nothing here is applied to production. Production changes wait for the owner's approval of the implementation and testing report.
 
 **Implementation rules set by the owner:** no change to or deletion of existing production records; Spectra Reliability Hub untouched; no paid Supabase upgrade; work only in the embedded local Postgres suite; migration 030 is **not applied** (superseded by the permission model, moved to `supabase/migrations/superseded/`); thresholds stay in the database; permissions come from positions, assignments and explicit grants; approvals, delegations, appointments and sensitive admin actions are audited; automated tests are written before RLS is replaced.
 
 | ID | Decision | Proposed configuration applied locally | Status | Outstanding approval |
 |---|---|---|---|---|
-| D-01 | May loan officers change project budgets? | No. Budget changes need `projects.edit_budget` (a seat grant). Enforced by the `projects` budget guard, now in migrations 031 and 034. Admin exemption removed in 035 (no bypass, pending D-06). | Proposed, implemented on `org-stage-3` | Management to confirm |
+| D-01 | May loan officers change project budgets? | No. Budget changes need `projects.edit_budget` (a seat grant). Enforced by the `projects` budget guard, now in migrations 031 and 034. Admin exemption removed in 035 (no bypass, pending D-06). | **APPROVED** (management, Part 4 wording): "No. `projects.edit_budget` only". Implemented locally (031, 034, 035) | None. Live check NOT VERIFIED |
 | D-02 | Acting cap (25,000) and alternate CEO authority (50,000) | Values kept as seeded in `approval_rules`. | **Approved** (management, 2026-12-13): acting cap K25,000, alternate CEO K50,000. Higher amounts escalate. No splitting, no self-approval, audited, enforced in the database. | None. Amend only by management |
-| D-03 | Platform role for officers | Generic `staff` platform role added to `staff_role_check` (migration 031). Authority comes only from seats and grants. | Proposed, implemented locally | Management to confirm; live constraint not yet changed |
-| D-04 | Who creates or ends appointments | `org.manage_appointments`: CEO and admin. Recorded in the permission catalogue. | Proposed, catalogue entry only | Management to confirm |
+| D-03 | Platform role for officers | Generic `staff` platform role added to `staff_role_check` (migration 031). Authority comes only from seats and grants. | **APPROVED** (management, Part 4 wording): "Add generic `staff` role. Authority from seats". Implemented locally (031) | Live `staff_role_check` NOT VERIFIED (T23 check) |
+| D-04 | Who creates or ends appointments | `org.manage_appointments`: CEO and admin. Recorded in the permission catalogue. | **APPROVED** (management, Part 4 wording): "CEO and admin". Catalogue entry only; not yet enforced by a built appointment RPC | None |
 | D-05 | CEO operational rights (former migration 030) | Not granted by a role. Must be granted per permission through the CEO seat. The role-parity tests (T25–T27) are retired and replaced by seat-based tests (T32–T35). | **Approved** (management, 2026-12-13): granted per permission through the CEO seat, not by role. 030 superseded | Per-permission grants to be listed when M7 is built |
 | D-06 | Does admin bypass business RLS? | Migration 035 removes the admin budget exemption (no bypass, per the recommended configuration). Break-glass seat is designed, not built. | **Approved** (management, 2026-12-13): no admin bypass of business RLS. Emergency access only through a dedicated break-glass seat or permission, requiring a reason and recorded in the append-only audit trail. Implemented by 035 (T43). Break-glass seat not yet built | Build break-glass seat in M7 |
-| D-07 | Approval snapshot: seat or named person | Seat (holder checked at decision time). | Proposed, deferred to M8 | Management to confirm |
-| D-08 | Vacant seat in an approval route | Escalate to parent seat. | Proposed, deferred to M8 | Management to confirm |
-| D-09 | `permission_groups` | Not built. Position-level grants are used. | Proposed | Management to confirm |
-| D-10 | Delegation length and scope | 30 days maximum; executive tier excluded. | Proposed, deferred to M9 | Management to confirm |
-| D-11 | Division and department of existing records | `positions.division_id` added as nullable, no backfill. | Proposed, schema only (migration 031) | Mapping file needed from management |
+| D-07 | Approval snapshot: seat or named person | Seat (holder checked at decision time). | **APPROVED** (management, Part 4 wording): "Seat". Build deferred to M8 | None |
+| D-08 | Vacant seat in an approval route | Escalate to parent seat. | **APPROVED** (management, Part 4 wording): "Escalate to parent seat". Build deferred to M8 | None |
+| D-09 | `permission_groups` | Not built. Position-level grants are used. | **APPROVED** (management, Part 4 wording): "No, unless needed". No permission groups initially | None |
+| D-10 | Delegation length and scope | 30 days maximum; executive tier excluded. | **APPROVED** (management, Part 4 wording): "30 days; executive tier excluded". Build deferred to M9 | None |
+| D-11 | Division and department of existing records | `positions.division_id` added as nullable, no backfill. | **APPROVED** principle (management, Part 4 wording): "Reviewed mapping file". Draft mapping and gap list in [phase2-d11-d13-registers.md](./docs/phase2-d11-d13-registers.md) Part A. Schema only (033), no backfill | **PENDING MANAGEMENT**: verify the draft mapping and resolve the missing divisions (Business Development, Finance, Mobile Money, Prime Finance) |
 | D-12 | Staging project on Supabase | Not created. Local embedded Postgres is used instead. | **Open** (free plan limit of 2 projects). Management: keep local-only until the owner decides | Owner decision |
-| D-13 | Cross-division access | None granted. Explicit grants in `staff_permissions` are supported and tested. | Proposed | Management list needed |
+| D-13 | Cross-division access | None granted. Explicit grants in `staff_permissions` are supported and tested. | **APPROVED** (management, Part 4 wording): "None until listed". Exceptions register empty (see [phase2-d11-d13-registers.md](./docs/phase2-d11-d13-registers.md) Part B) | None. Any exception needs a named management authorisation |
 | D-14 | K50,000 alternative approval rule | Unchanged from DEC-006. | **Approved** (management, 2026-12-13): confirmed as recorded in DEC-006 | None |
-| D-15 | Resubmitted requests | New instance (recommended). Not changed in this work. | Proposed, deferred to M8 | Management to confirm |
-| D-16 | Audit log and demo data retention | Audit log is append-only (migration 032). Demo data removed before production. | Proposed, implemented locally | Retention period to confirm |
+| D-15 | Resubmitted requests | **APPROVED** (management, Part 4 wording): "New instance". Build deferred to M8 | None |
+| D-16 | Audit log and demo data retention | **APPROVED** (management, Part 4 wording): "Keep audit indefinitely; remove demo before production". Append-only (032) | Demo data removal before production (owner, via D-18). Other retention periods not set |
 | D-17 | Myziel Chilambe login | Status **Pending Auth**. No staff record until the owner creates the login. | Open, owner action | Owner |
 | D-18 | Phase 10 sign-off | Owner accepts responsibility for backup and approval. | Open | Owner |
 
@@ -33,6 +33,24 @@ Source: `docs/phase2-target-architecture.md` section 12. The owner instructed th
 - The `staff` platform role does not read projects. Project access comes from seats and grants (review section 7, item 6).
 - T23 role value: check against the live `staff_role_check` before any live change. Not yet checked (review section 7, item 7). Repo finding (2026-12-13): migrations 020 and 031 allow `staff` but no migration uses `requester`. Live constraint NOT VERIFIED.
 - Live migration history (read-only check, 2026-12-13): no remote match for local 000–035, and nine remote-only entries. Unexplained. NOT VERIFIED. See [phase2-management-closure-report.md](./docs/phase2-management-closure-report.md) section 4.
+
+**Management approval of Part 4 recommendations (Phase 2 management decision; the instruction gives no date):** management confirmed the recommended options in Part 4 of [phase2-management-review-pack.md](./docs/phase2-management-review-pack.md), using the exact wording:
+
+- **D-01 APPROVED:** "No. `projects.edit_budget` only."
+- **D-03 APPROVED:** "Add generic `staff` role. Authority from seats." Live `staff_role_check` NOT VERIFIED.
+- **D-04 APPROVED:** "CEO and admin."
+- **D-07 APPROVED:** "Seat."
+- **D-08 APPROVED:** "Escalate to parent seat."
+- **D-09 APPROVED:** "No, unless needed." No permission groups initially.
+- **D-10 APPROVED:** "30 days; executive tier excluded."
+- **D-11 APPROVED (principle):** "Reviewed mapping file." The draft mapping in [phase2-d11-d13-registers.md](./docs/phase2-d11-d13-registers.md) Part A is **PENDING MANAGEMENT** verification. Business Development, Finance, Mobile Money and Prime Finance have no division row.
+- **D-13 APPROVED:** "None until listed." The exceptions register is empty.
+- **D-15 APPROVED:** "New instance."
+- **D-16 APPROVED:** "Keep audit indefinitely; remove demo before production."
+
+Owner actions, not approved by this decision: **D-17** (Myziel Chilambe login) and **D-18** (production backup and final owner sign-off). Both stay open.
+
+Approval does not authorise Phase 3, any migration, any live change, or any deployment. The live checks listed above remain NOT VERIFIED.
 
 **Migration 030 (CEO role parity):** not applied to any database. Moved to `supabase/migrations/superseded/030_ceo_role_parity.sql` so it stays in history but is not run. It was never applied live.
 

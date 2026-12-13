@@ -84,15 +84,16 @@ No probe failed against its expected result. The following probes confirm a gap,
 
 ## 7. Production risks and management decisions
 
-Decisions needed before live:
+Decision status (recorded in `DECISIONS.md`; see [phase2-management-closure-report.md](./phase2-management-closure-report.md)):
 
-1. **D-02:** acting cap (25,000) and alternate CEO approval threshold (50,000). Not confirmed.
-2. **D-05:** CEO and manager budget rights. Not confirmed.
-3. **D-06:** admin bypass on budget changes. The current implementation allows it (V5); D-06 says no bypass. Decide which applies.
-4. **D-14:** K50,000 alternative approval rule. Not confirmed.
-5. Whether loan officers should be able to delete projects (V2).
-6. Whether the `staff` role should read projects.
-7. Correct role value for the T23 setup, against the live `staff_role_check`.
+1. **D-02:** APPROVED. Acting cap K25,000 and alternate CEO threshold K50,000.
+2. **D-05:** APPROVED. CEO authority granted per permission through the CEO position.
+3. **D-06:** APPROVED. No admin business-RLS bypass. Break-glass access requires a reason and an audit record. Finding V5 (admin bypass on budget changes) is addressed in migration 035 per section 13. Live state NOT VERIFIED.
+4. **D-14:** APPROVED. K50,000 alternative approval rule.
+5. Loan officers cannot delete projects (V2). Recorded in `DECISIONS.md`. Live policy NOT VERIFIED.
+6. The `staff` platform role does not read projects. Recorded in `DECISIONS.md`. Live policy NOT VERIFIED.
+7. T23 role value: still OPEN. Must be checked against the live `staff_role_check` before any live change. NOT VERIFIED.
+8. D-01, D-03, D-04, D-07 to D-10, D-13, D-15, D-16: APPROVED per Part 4 recommendations. D-11 draft mapping PENDING MANAGEMENT verification.
 
 Other production risks:
 
@@ -105,9 +106,9 @@ Other production risks:
 1. Fix V1 and V2 (INSERT budget guard; split project write policy so DELETE is restricted).
 2. Fix V3 (template and request RPCs must check `projects.edit_budget` when budget is set). Probe `create_project_from_request` too.
 3. Fix V4 (narrow the `auth.uid() is null` exemption).
-4. Resolve V5 with the owner's decision on D-06.
-5. Fix V7 (bind `granted_by` to the caller).
-6. Decide V6 and V8.
+4. V5 remediated in 035 (T43). D-06 approved (no admin bypass). Live verification NOT VERIFIED.
+5. V7 remediated in 035 (T44).
+6. V6 and V8 remediated in 035 (T45, T46).
 7. Add probes for the fixes, then rerun the full suite and the harness.
 8. Write a rollback script for 031â€“033.
 9. Confirm the live constraint, live policies and migration history (S7) before applying anything.
@@ -132,7 +133,7 @@ Implemented on `org-stage-3` in `034_project_write_guards.sql`, with tests T37â€
 Behaviour changes to review:
 - Managers creating a project from an approved request, or from a template with a budget, now need `projects.edit_budget`. Confirm this against D-05.
 - Only admins can delete projects. Confirm this against the open question on loan officer deletes (section 7).
-- Active admins keep budget rights (V5). This remains open until management decides D-06.
+- Active admins no longer keep budget rights (V5 remediated, D-06 approved). Live state NOT VERIFIED.
 
 ## 11. Remediation status (migration 035)
 
@@ -140,7 +141,7 @@ Implemented on `org-stage-3` in `035_permission_grant_hardening.sql`, with tests
 
 | Finding | Status | Change |
 |---|---|---|
-| V5 admin budget bypass | Fixed on the branch, pending D-06 approval (T43) | Admin exemption removed from the budget guard. Owner sessions with no API role are still exempt. |
+| V5 admin budget bypass | Fixed on the branch. D-06 APPROVED (no admin bypass) (T43) | Admin exemption removed from the budget guard. Owner sessions with no API role are still exempt. |
 | V6 inert budget grants | Fixed (T45) | Budget-grant holders outside the leadership roles can update the budget only. `mark_project_expense_paid` remains the controlled spend path. |
 | V7 `granted_by` not bound (T44) | Fixed | Trigger requires `granted_by` = caller's staff id on insert and blocks changes on update. The service_role path is unbound and documented as a server-side path. |
 | V8 readable permission map (T46) | Fixed | Position grants are visible to admins and seat holders. Staff grants are visible to admins and the grant's own staff member. |
@@ -149,7 +150,7 @@ Regression found and fixed during this change: the new scope trigger first block
 
 Residual risk: other RPCs that update `projects` (migrations 007, 009, 011) run as SECURITY DEFINER. A budget-grant holder could reach them if they are callable by that role. Review each one before go-live.
 
-Still open: D-06 sign-off for V5, the live checks in sections 5 and 6, and the consolidated security retest report.
+Still open: the live checks in sections 5 and 6, and the consolidated security retest report. D-06 sign-off is received.
 
 ## 12. Consolidated status (as of migration 035)
 
