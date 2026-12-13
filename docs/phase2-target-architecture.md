@@ -1,9 +1,11 @@
 # Phase 2: Target Architecture Design (for management review)
 
 Date: 2026-12-13
-Status: **DEVELOPMENT STAGE – IMPLEMENTATION PAUSED FOR MANAGEMENT REVIEW – NOT FOR PRODUCTION**
+Status: **DEVELOPMENT STAGE – PHASE 2 CLOSED, PHASE 3 CLOSED (VERIFIED ITEMS; DEFERRED ITEMS RECORDED), PHASE 4 IN PROGRESS – NOT FOR PRODUCTION**
 
-Migrations 031–037 are implemented on the `org-stage-3` development branch and tested in the embedded PostgreSQL suite. Current results: `run-031-035-rollback-g03.js` 46 PASS, 0 FAIL; `run-010-011.js` exit 0; `run-037-delegations.js` 13 tests plus 3 rollback tests, all PASS. The earlier "43 PASS at `48597d3`" figure was verified against Git history in a temporary worktree (43 PASS, 0 FAIL) and is superseded by the current run. Migration 030 is in `supabase/migrations/superseded/` and is not applied.
+Migrations 031–037 are implemented on the `org-stage-3` development branch and tested in the embedded PostgreSQL suite (local PostgreSQL 19 only; no hosted Supabase). Current results: `run-031-035-rollback-g03.js` 46 PASS, 0 FAIL; `run-010-011.js` 43 PASS, exit 0; `run-037-delegations.js` 30 PASS, 0 FAIL; `run-integrity.js` 19 PASS, 0 FAIL.
+
+Phase 3 deferred (not completed): division-scoped RLS isolation (requires a management decision on the no-seat policy and D-11 position-to-division mapping); staging deployment (blocked by D-12); hosted Supabase verification of RLS, grants and default privileges. Verified in Phase 3: loans without a recorded approver are refused by `disburse_loan` (tests L1-null and RB36-6); missing position division grants no access because no division-based grant exists yet. The earlier "43 PASS at `48597d3`" figure was verified against Git history in a temporary worktree (43 PASS, 0 FAIL) and is superseded by the current run. Migration 030 is in `supabase/migrations/superseded/` and is not applied.
 
 - 031: permission catalogue, seat and person grants, `has_permission()`.
 - 032: audit accountability fields and append-only protection.
