@@ -98,11 +98,11 @@ async function as(c, uid, fn) {
     check('R2', !directWrite.ok && !mgrChanged && nrcAfter === '111111/11/1',
       `adminDirectSalary=${directWrite.ok ? 'WROTE' : 'BLOCKED'} managerRows=${mgrWrite.ok ? mgrWrite.r.rowCount : 'error'} nrcUnchanged=${nrcAfter === '111111/11/1'}`);
 
-    // R3: confidential read. Self gets contact, marital and birthplace, never pay or IDs.
     const selfRead = (await as(c, E, async () => (await c.query('select public.get_staff_confidential($1) as v', [sE])).rows[0].v)).r;
+    // R3: self reads contact, marital, birthplace, pay and IDs read-only (approved 2026-12-14).
     check('R3', selfRead && selfRead.phone === '0970000003' && selfRead.email === 'staff@t' && selfRead.marital === 'Single' &&
-      selfRead.pob === 'Ndola' && selfRead.salary === undefined && selfRead.freq === undefined &&
-      selfRead.nrc === undefined && selfRead.passport === undefined && selfRead.tpin === undefined,
+      selfRead.pob === 'Ndola' && selfRead.salary === 9000 && selfRead.freq === 'Monthly' &&
+      selfRead.nrc === '111111/11/1' && selfRead.passport === 'P1' && selfRead.tpin === 'T1',
       `keys=${selfRead ? Object.keys(selfRead).sort().join(',') : 'none'}`);
 
     // R4: manager and administrator, with no grant, get no confidential data (titles grant nothing).

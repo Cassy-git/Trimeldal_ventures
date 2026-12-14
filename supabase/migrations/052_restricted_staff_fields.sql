@@ -7,8 +7,8 @@
 -- 1. Columns added to public.staff (all nullable; no existing rows change).
 -- 2. Writes to those columns are only allowed through update_staff_profile(). A trigger rejects any direct
 --    UPDATE that changes them, because a table-level UPDATE grant would otherwise bypass the function.
--- 3. get_staff_confidential(): contact, marital status and place of birth for own record or
---    people.read_confidential. Compensation and IDs for people.read_confidential ONLY (no self access).
+-- 3. get_staff_confidential(): contact, marital status, place of birth, compensation and IDs for the
+--    employee's own record (read-only) or for people.read_confidential. Other callers are denied.
 -- 4. update_staff_profile(): marital status and place of birth follow the contact rule. Compensation and IDs
 --    require BOTH people.read_confidential and people.edit_profile, and the caller's own record does not qualify.
 -- Titles grant nothing: only permissions in permission_catalog are checked.
@@ -68,6 +68,7 @@ begin
     return jsonb_build_object('denied', true, 'reason', 'people.read_confidential required');
   end if;
 
+  -- Pay and IDs: the employee may read their own record (read-only). Everyone else needs people.read_confidential.
   select jsonb_build_object(
     'staff_id', s.staff_id,
     'email', s.email,
@@ -81,7 +82,7 @@ begin
     'em_phone', s.em_phone,
     'marital', s.marital_status,
     'pob', s.place_of_birth)
-    || case when v_conf then jsonb_build_object(
+    || case when v_own or v_conf then jsonb_build_object(
          'salary', s.salary,
          'freq', s.pay_frequency,
          'nrc', s.nrc,

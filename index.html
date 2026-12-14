@@ -1200,7 +1200,7 @@ function renderProfile(id){
  scrubPfCache();
  var self=!!(n.sid&&ACCESS.staff_id===n.sid),canEdit=!!(n.sid&&(self||ACCESS.edit_profile)),canConf=!!(n.sid&&(self||ACCESS.read_confidential));
  /* Compensation and IDs need people.read_confidential only. Self access and job titles do not grant them. */
- var canPay=!!ACCESS.read_confidential,canPayEdit=!!(canPay&&n.sid&&ACCESS.edit_profile);
+ var canPay=!!(self||ACCESS.read_confidential),canPayEdit=!!(n.sid&&ACCESS.read_confidential&&ACCESS.edit_profile);
  var D=pfLoad(n),tab='summary',sub={job:'details',contact:'contact',personal:'info',more:'history'},ed=false,msg='',menu=false,PR,conf=null,dr=null,tlf='all';
  /* A viewer who may not read confidential fields must not see values cached on this device by someone else. */
  if(!canConf)CONF_KEYS.forEach(function(k){delete D[k]});
@@ -1275,11 +1275,11 @@ function renderProfile(id){
    return h;
   }
   if(tab==='comp'){
-   if(!ed||!canPayEdit)return h+'<h2>Compensation</h2><p class="hint">Restricted. Saved on the server and visible only to authorised HR users.</p>'+(canPayEdit?'<button class="ib" id="ed">Edit</button>':'')+'<dl class="dl">'+f('Base salary (ZMW)',D.salary)+f('Pay frequency',D.freq)+'</dl>';
+   if(!ed||!canPayEdit)return h+'<h2>Compensation</h2><p class="hint">Restricted. Visible to the employee and authorised HR users. Edits need HR permission.</p>'+(canPayEdit?'<button class="ib" id="ed">Edit</button>':'')+'<dl class="dl">'+f('Base salary (ZMW)',D.salary)+f('Pay frequency',D.freq)+'</dl>';
    return h+'<h2>Compensation</h2><p class="hint">Restricted. Saved on the server and visible only to authorised HR users.</p>'+form('',inp('Base salary (ZMW)','salary','number',D.salary)+inp('Pay frequency','freq','text',D.freq));
   }
   if(tab==='ids'){
-   if(!ed||!canPayEdit)return h+'<h2>IDs</h2><p class="hint">Restricted. Saved on the server and visible only to authorised HR users.</p>'+(canPayEdit?'<button class="ib" id="ed">Edit</button>':'')+'<dl class="dl">'+f('NRC number',D.nrc)+f('Passport number',D.passport)+f('Tax number (TPIN)',D.tpin)+'</dl>';
+   if(!ed||!canPayEdit)return h+'<h2>IDs</h2><p class="hint">Restricted. Visible to the employee and authorised HR users. Edits need HR permission.</p>'+(canPayEdit?'<button class="ib" id="ed">Edit</button>':'')+'<dl class="dl">'+f('NRC number',D.nrc)+f('Passport number',D.passport)+f('Tax number (TPIN)',D.tpin)+'</dl>';
    return h+'<h2>IDs</h2><p class="hint">Restricted. Saved on the server and visible only to authorised HR users.</p>'+form('',inp('NRC number','nrc','text',D.nrc)+inp('Passport number','passport','text',D.passport)+inp('Tax number (TPIN)','tpin','text',D.tpin));
   }
   if(tab==='more'){
