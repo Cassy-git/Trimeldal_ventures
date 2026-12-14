@@ -87,7 +87,7 @@ const gatePassed = (res) => !res.ok && !res.e.includes('Permission denied') && !
       await c.query(`insert into auth.users(id,email) values ($1,$2)`, [uid, `${name.toLowerCase()}@test`]);
       await c.query(`insert into public.staff(user_id,full_name,role) values ($1,$2,$3)`, [uid, name, role]);
     }
-    const org = (await c.query(`insert into public.supervisory_orgs(name) values ('Finance Test Org') returning id`)).rows[0].id;
+    const org = (await c.query(`insert into public.supervisory_orgs(name,is_executive) values ('Finance Test Org',true) returning id`)).rows[0].id;
     const seat = (await c.query(`insert into public.positions(title,supervisory_org_id,is_approver) values ('Finance Approver',$1,true) returning id`, [org])).rows[0].id;
     const pStaff = (await c.query(`select staff_id from public.staff where user_id=$1`, [P])).rows[0].staff_id;
     await c.query(`insert into public.position_assignments(position_id,staff_id,kind) values ($1,$2,'substantive')`, [seat, pStaff]);

@@ -23,7 +23,7 @@ begin
     (f, 'ZZ Second Manager', 'manager', 'zz-f@test.invalid');
 
   -- Test-only organisation and seats. No real organisational mapping is implied.
-  insert into public.supervisory_orgs(name) values ('ZZ Test Org') returning id into org;
+  insert into public.supervisory_orgs(name,is_executive) values ('ZZ Test Org',true) returning id into org;
   insert into public.positions(title, supervisory_org_id, is_approver) values ('ZZ Test Approver One', org, true), ('ZZ Test Approver Two', org, true);
   insert into public.position_assignments(position_id, staff_id, kind)
     select p.id, (select staff_id from public.staff where user_id = m), 'substantive' from public.positions p where p.title = 'ZZ Test Approver One';

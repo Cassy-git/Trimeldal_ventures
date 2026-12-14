@@ -85,7 +85,7 @@ const applyMigrations = async (c, files) => {
     const sid = async (uid) => (await c.query('select staff_id from public.staff where user_id=$1', [uid])).rows[0].staff_id;
     const sH = await sid(H), sU = await sid(U), sX = await sid(X), sP = await sid(P);
     await c.query(`insert into public.divisions(id,name) values ('corporate','Corporate'),('financial','Financial') on conflict do nothing`);
-    const org = (await c.query(`insert into public.supervisory_orgs(name) values ('Division Test Org') returning id`)).rows[0].id;
+    const org = (await c.query(`insert into public.supervisory_orgs(name,is_executive) values ('Division Test Org',true) returning id`)).rows[0].id;
     const mkPos = async (title, division) => (await c.query(
       `insert into public.positions(title,supervisory_org_id,is_approver,division_id) values ($1,$2,true,$3) returning id`,
       [title, org, division])).rows[0].id;

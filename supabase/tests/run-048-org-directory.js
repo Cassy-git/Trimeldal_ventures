@@ -87,7 +87,7 @@ const rows = (c, sql, params) => async () => (await c.query(sql, params)).rows;
     const sid = async (uid) => (await c.query('select staff_id from public.staff where user_id=$1', [uid])).rows[0].staff_id;
     const sC = await sid(C), sM = await sid(M), sH = await sid(H), sA = await sid(A), sI = await sid(I), sE = await sid(E);
 
-    const org = (await c.query(`insert into public.supervisory_orgs(name) values ('Executive Org') returning id`)).rows[0].id;
+    const org = (await c.query(`insert into public.supervisory_orgs(name,is_executive) values ('Executive Org',true) returning id`)).rows[0].id;
     const mkPos = async (title, reportsTo) => (await c.query(
       `insert into public.positions(title,supervisory_org_id,is_approver,reports_to_position_id) values ($1,$2,true,$3) returning id`,
       [title, org, reportsTo])).rows[0].id;

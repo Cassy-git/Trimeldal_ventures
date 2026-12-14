@@ -85,7 +85,7 @@ async function as(c, uid, fn) {
       ('${K}','Control Approver','manager'),('${N}','Plain Manager','manager'),('${Q}','Requester','staff')`);
     const sid = async (uid) => (await c.query('select staff_id from public.staff where user_id=$1', [uid])).rows[0].staff_id;
     const sS = await sid(S), sT = await sid(T), sK = await sid(K);
-    const org = (await c.query(`insert into public.supervisory_orgs(name) values ('Executive Office') returning id`)).rows[0].id;
+    const org = (await c.query(`insert into public.supervisory_orgs(name,is_executive) values ('Executive Office',true) returning id`)).rows[0].id;
     const pos = async (title) => (await c.query(
       `insert into public.positions(title,supervisory_org_id,is_approver) values ($1,$2,true) returning id`, [title, org])).rows[0].id;
     const pS = await pos('Suspend Approver'), pT = await pos('Terminate Approver'), pK = await pos('Control Approver Seat');
@@ -205,6 +205,7 @@ async function as(c, uid, fn) {
     });
     const before = await snap();
     let rbOk = true, rbErr = '';
+    try { await c.query(fs.readFileSync(path.join(repo, 'supabase', 'rollback', '048_rollback_org_directory_visibility.sql'), 'utf8')); } catch (e) { rbOk = false; rbErr = 'rollback 048 first: ' + e.message; }
     try { await c.query(rollbackSql); } catch (e) { rbOk = false; rbErr = e.message; }
     const rbStatusGone = (await c.query(`select count(*)::int n from information_schema.columns where table_schema='public' and table_name='staff' and column_name='status'`)).rows[0].n === 0;
     const rbDeleteBack = (await c.query(`select count(*)::int n from pg_policies where tablename='staff' and policyname='staff_admin_delete'`)).rows[0].n === 1;

@@ -75,7 +75,7 @@ async function as(c, uid, fn) {
       await c.query(`insert into auth.users(id,email) values ($1,$2)`, [uid, `${name.toLowerCase()}@test`]);
       await c.query(`insert into public.staff(user_id,full_name,role) values ($1,$2,$3)`, [uid, name, role]);
     }
-    const org = (await c.query(`insert into public.supervisory_orgs(name) values ('Finance Test Org') returning id`)).rows[0].id;
+    const org = (await c.query(`insert into public.supervisory_orgs(name,is_executive) values ('Finance Test Org',true) returning id`)).rows[0].id;
     const cashSeat = (await c.query(`insert into public.positions(title,supervisory_org_id,is_approver) values ('Cashier Seat',$1,false) returning id`, [org])).rows[0].id;
     const cStaff = (await c.query(`select staff_id from public.staff where user_id=$1`, [C])).rows[0].staff_id;
     const aStaff = (await c.query(`select staff_id from public.staff where user_id=$1`, [A])).rows[0].staff_id;

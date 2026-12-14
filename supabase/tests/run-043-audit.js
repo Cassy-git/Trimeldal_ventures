@@ -88,7 +88,7 @@ const auditRows = async (c, table) => (await c.query(
 
     // A2: Admin keeps organisational write access, and the write is audited with the actor recorded
     const before = await auditRows(c, 'supervisory_orgs');
-    const ins = await as(c, A, () => c.query(`insert into public.supervisory_orgs(name) values ('Audit Test Org')`));
+    const ins = await as(c, A, () => c.query(`insert into public.supervisory_orgs(name,is_executive) values ('Audit Test Org',true)`));
     const after = await auditRows(c, 'supervisory_orgs');
     const row = (await c.query(`select action, actor_id from public.audit_log
       where table_name='supervisory_orgs' order by id desc limit 1`)).rows[0];

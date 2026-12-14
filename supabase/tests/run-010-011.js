@@ -77,7 +77,7 @@ async function as(c, uid, role, fn) {
     // Approvals now require a current approver-position seat (038). P holds one from the start.
     await c.query(`insert into auth.users(id,email) values ('${P}','p@t')`);
     await c.query(`insert into public.staff(user_id,full_name,role) values ('${P}','Approver','manager')`);
-    const finOrg = (await c.query(`insert into public.supervisory_orgs(name) values ('Early Finance Org') returning id`)).rows[0].id;
+    const finOrg = (await c.query(`insert into public.supervisory_orgs(name,is_executive) values ('Early Finance Org',true) returning id`)).rows[0].id;
     const finPos = (await c.query(`insert into public.positions(title,supervisory_org_id,is_approver) values ('Finance Approver',$1,true) returning id`, [finOrg])).rows[0].id;
     await c.query(`insert into public.position_assignments(position_id,staff_id,kind) values ($1,(select staff_id from public.staff where user_id=$2),'substantive')`, [finPos, P]);
     // Two more seat holders for the reversal checks (039): each on its own position.
@@ -176,7 +176,9 @@ async function as(c, uid, role, fn) {
     rec('T7', t7.every(x => !x.includes('ALLOWED') && !x.includes('DENIED')), t7.join('; '));
 
     // T8 (013, regression guard): anon holds no privilege on any public table, view or sequence,
-    // and every view runs with the caller's rights
+    // and every view runs with the caller's rights, except v_staff_directory (048). It is owner-run on purpose
+    // so employees can read approved directory fields without widening staff RLS; it is guarded by private.is_staff()
+    // and security_barrier, and anon has no privilege on it.
     const anonPriv = (await c.query(`
       select c.relname, c.relkind from pg_class c join pg_namespace n on n.oid = c.relnamespace
       where n.nspname = 'public' and c.relkind in ('r','v','m','p','S')
@@ -185,7 +187,8 @@ async function as(c, uid, role, fn) {
     const badViews = (await c.query(`
       select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
       where n.nspname = 'public' and c.relkind = 'v'
-        and coalesce((select option_value from pg_options_to_table(c.reloptions) where option_name = 'security_invoker'), 'false') <> 'true'`)).rows;
+        and coalesce((select option_value from pg_options_to_table(c.reloptions) where option_name = 'security_invoker'), 'false') <> 'true'
+        and c.relname <> 'v_staff_directory'`)).rows;
     rec('T8', anonPriv.length === 0 && badViews.length === 0,
       `anon-privileged=${anonPriv.map(r => r.relname).join(',') || 'none'} views-without-security_invoker=${badViews.map(r => r.relname).join(',') || 'none'}`);
 
@@ -263,8 +266,8 @@ async function as(c, uid, role, fn) {
       `numbers=${nos.join(',')} editEmployeeNo=${!editNo.ok} editStaffId=${!editSid.ok}`);
 
     // T15 (019): org hierarchy and assignment rules
-    const exec = (await c.query(`insert into public.supervisory_orgs(name) values ('Executive Office') returning id`)).rows[0].id;
-    const ops = (await c.query(`insert into public.supervisory_orgs(name,parent_org_id) values ('Operations',$1) returning id`, [exec])).rows[0].id;
+    const exec = (await c.query(`insert into public.supervisory_orgs(name,is_executive) values ('Executive Office',true) returning id`)).rows[0].id;
+    const ops = (await c.query(`insert into public.supervisory_orgs(name,parent_org_id,is_executive) values ('Operations',$1,true) returning id`, [exec])).rows[0].id;
     const ceo = (await c.query(`insert into public.positions(title,supervisory_org_id,is_approver) values ('CEO',$1,true) returning id`, [exec])).rows[0].id;
     const bom = (await c.query(`insert into public.positions(title,supervisory_org_id,is_approver) values ('Business Operations Manager',$1,true) returning id`, [ops])).rows[0].id;
     const sid = async (u) => (await c.query(`select staff_id from public.staff where user_id=$1`, [u])).rows[0].staff_id;
@@ -425,7 +428,7 @@ async function as(c, uid, role, fn) {
       await c.query(`insert into public.staff(user_id,full_name,role,employee_no) values ($1,$2,$3,$4)`,
         [demoUid(n), `Demo ${n}`, demoRoles[n], `TRI-EMP-${900 + n}`]);
     }
-    const demoOrg = (await c.query(`insert into public.supervisory_orgs(name) values ('Demo Business Development') returning id`)).rows[0].id;
+    const demoOrg = (await c.query(`insert into public.supervisory_orgs(name,is_executive) values ('Demo Business Development',true) returning id`)).rows[0].id;
     const demoSeat = (await c.query(`insert into public.positions(title,supervisory_org_id,is_approver) values ('Demo BD Manager',$1,true) returning id`, [demoOrg])).rows[0].id;
     await c.query(`insert into public.position_assignments(position_id,staff_id,kind,effective_end,authorised_by) values ($1,$2,'acting',current_date+30,$3)`,
       [demoSeat, await sid(demoUid(2)), await sid(demoUid(1))]);
@@ -454,7 +457,7 @@ async function as(c, uid, role, fn) {
 
     // T32-T36 (031-032, Phase 2): authority comes from seats and explicit grants; budget changes need a permission (D-01);
     // audit rows carry the actor's seat; the audit log is append-only; the audit trigger function is not executable by app roles
-    const orgP2 = (await c.query(`insert into public.supervisory_orgs(name) values ('Phase 2 Test Org') returning id`)).rows[0].id;
+    const orgP2 = (await c.query(`insert into public.supervisory_orgs(name,is_executive) values ('Phase 2 Test Org',true) returning id`)).rows[0].id;
     const seatBudget = (await c.query(`insert into public.positions(title,supervisory_org_id) values ('Phase 2 Project Lead',$1) returning id`, [orgP2])).rows[0].id;
     const seatPlain = (await c.query(`insert into public.positions(title,supervisory_org_id) values ('Phase 2 Desk Clerk',$1) returning id`, [orgP2])).rows[0].id;
     await c.query(`insert into public.position_permissions(position_id,permission_code,granted_by,reason) values ($1,'projects.edit_budget',$2,'test seat grant')`, [seatBudget, await sid(demoUid(1))]);

@@ -70,7 +70,7 @@ async function runRollback(c, confirm) {
 async function seed(c) {
   await c.query(`insert into auth.users(id,email) values ('${A}','a@t'),('${M}','b@t'),('${C}','c@t'),('${R}','d@t'),('${F}','f@t')`);
   await c.query(`insert into public.staff(user_id,full_name,role) values ('${A}','Admin','admin'),('${M}','Manager','manager'),('${C}','Cashier','cashier'),('${R}','Requester','loan_officer'),('${F}','Second Manager','manager')`);
-  const org = (await c.query(`insert into public.supervisory_orgs(name) values ('Executive Office') returning id`)).rows[0].id;
+  const org = (await c.query(`insert into public.supervisory_orgs(name,is_executive) values ('Executive Office',true) returning id`)).rows[0].id;
   // Test-only seats (no organisational mapping implied). M and F approve; C holds the payment permission.
   for (const [title, uid] of [['Approver One', M], ['Approver Two', F]]) {
     const pid = (await c.query(`insert into public.positions(title,supervisory_org_id,is_approver) values ($1,$2,true) returning id`, [title, org])).rows[0].id;

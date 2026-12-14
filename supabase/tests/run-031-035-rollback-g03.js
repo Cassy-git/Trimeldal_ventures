@@ -80,7 +80,7 @@ async function seed(c) {
   await c.query(`insert into auth.users(id,email) values ('${A}','a@t'),('${M}','b@t'),('${C}','c@t'),('${R}','d@t'),('${F}','f@t')`);
   await c.query(`insert into public.staff(user_id,full_name,role) values ('${A}','Admin','admin'),('${M}','Manager','manager'),('${C}','Cashier','cashier'),('${R}','Requester','loan_officer'),('${F}','Second Manager','manager')`);
   // Approval authority comes from positions (028/038): M and F hold approver seats; Admin holds none.
-  const org = (await c.query(`insert into public.supervisory_orgs(name) values ('Executive Office') returning id`)).rows[0].id;
+  const org = (await c.query(`insert into public.supervisory_orgs(name,is_executive) values ('Executive Office',true) returning id`)).rows[0].id;
   for (const [title, uid] of [['Approver One', M], ['Approver Two', F]]) {
     const pid = (await c.query(`insert into public.positions(title,supervisory_org_id,is_approver) values ($1,$2,true) returning id`, [title, org])).rows[0].id;
     const sid = (await c.query('select staff_id from public.staff where user_id=$1', [uid])).rows[0].staff_id;
@@ -328,7 +328,7 @@ async function phaseB() {
     // 037 depends on 031 objects (permission_catalog, has_permission), so it must roll back first.
     // 035, 034, 033 have no data guard; 032 must refuse without confirmation.
     // 039 sits on 036 (approval RPC, reversal columns) and must roll back first.
-    for (const f of ['039_rollback_financial_authority.sql', '037_rollback_delegations_of_authority.sql', '036_rollback_g03_remediation.sql',  '035_rollback_permission_grant_hardening.sql', '034_rollback_project_write_guards.sql', '033_rollback_position_division.sql']) {
+    for (const f of ['048_rollback_org_directory_visibility.sql', '039_rollback_financial_authority.sql', '037_rollback_delegations_of_authority.sql', '036_rollback_g03_remediation.sql',  '035_rollback_permission_grant_hardening.sql', '034_rollback_project_write_guards.sql', '033_rollback_position_division.sql']) {
       const r = await runRollback(c, f, false);
       rec(`RB-${f.slice(0, 3)}`, r.ok, r.ok ? 'applied' : r.e);
     }
