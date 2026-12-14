@@ -1052,7 +1052,7 @@ function buildOrgTree(rows){
  rows.forEach(function(r){
   var m=meta[r.position_id];
   if(!m){
-   m=meta[r.position_id]={sub:null,act:null,parent:r.reports_to_position_id||null,node:{id:'p'+r.position_id,t:r.position_title,d:r.supervisory_org_name,dep:r.department_name||null,div:r.division_name||null,h:null,a:null,acting:false,inh:true,k:[],p:null}};
+   m=meta[r.position_id]={sub:null,act:null,parent:r.reports_to_position_id||null,node:{id:'p'+r.position_id,t:r.position_title,d:r.supervisory_org_name,dep:r.department_name||null,div:r.division_name||null,unap:r.approval_status==='unapproved',h:null,a:null,acting:false,inh:true,k:[],p:null}};
    list.push(m);
   }
   if(r.is_vacant||!r.full_name)return;
@@ -1107,7 +1107,7 @@ function renderPeople(ROOT,UN){
  function nm(n){var h=pref(n.h);return n.inh?'('+h+', inherited)':h}
  function card(n,big){
   var ks=kids(n);
-  return '<article class="oc'+(n.inh?' inh':'')+(big?' big':'')+'"><div class="pf">'+photo(30)+(st.cnt&&ks.length?'<span class="bdg" title="'+ks.length+' direct reports">'+ks.length+'</span>':'')+'</div><button class="nmb" data-sel="'+n.id+'">'+esc(nm(n))+'</button><div class="tt">'+esc(n.t)+'</div>'+(st.dept?'<div class="pin">'+PIN+esc(n.d)+'</div>':'')+(ks.length&&!big?'<button class="exp" data-go="'+n.id+'" aria-label="Show team of '+esc(n.t)+'">'+CH+'</button>':'')+'</article>';
+  return '<article class="oc'+(n.inh?' inh':'')+(big?' big':'')+'"'+(n.unap?' style="border-style:dashed"':'')+'><div class="pf">'+photo(30)+(st.cnt&&ks.length?'<span class="bdg" title="'+ks.length+' direct reports">'+ks.length+'</span>':'')+'</div><button class="nmb" data-sel="'+n.id+'">'+esc(nm(n))+'</button><div class="tt">'+esc(n.t)+'</div>'+(n.unap?'<div class="pin" style="color:#8a5a00;font-weight:700">Unapproved (no authority)</div>':'')+(st.dept?'<div class="pin">'+PIN+esc(n.d)+'</div>':'')+(ks.length&&!big?'<button class="exp" data-go="'+n.id+'" aria-label="Show team of '+esc(n.t)+'">'+CH+'</button>':'')+'</article>';
  }
  function draw(){
   var cur=st.path[st.path.length-1],ks=kids(cur),h='';
@@ -1119,7 +1119,7 @@ function renderPeople(ROOT,UN){
   var n=NODES[id];if(!n)return;st.sel=id;
   var ks=kids(n),par=n.p;
   $('#dr').innerHTML='<button class="dclose" id="dx" aria-label="Close">×</button><div class="eyebrow" style="font-size:11px">'+(n.inh?'INHERITED POSITION':'APPOINTED')+'</div><h2 id="dn" style="margin-top:8px">'+esc(nm(n))+'</h2><p style="margin:6px 0 0;color:#5E4E70">'+esc(n.t)+'</p>'+
-   '<dl class="dl"><dt>Organization</dt><dd>'+esc(n.d)+'</dd><dt>Department</dt><dd>'+esc(n.dep||'—')+'</dd><dt>Division</dt><dd>'+esc(n.div||'—')+'</dd><dt>Business title</dt><dd>'+esc(n.t)+'</dd><dt>Holder</dt><dd>'+esc(n.h)+(n.inh?' (inherited, no one appointed yet)':n.acting?' (acting)':'')+(n.a?' · acting: '+esc(n.a):'')+'</dd><dt>Reports to</dt><dd>'+(par?'<button data-sel="'+par.id+'">'+esc(par.t)+' ('+esc(par.h)+')</button>':'—')+'</dd><dt>Direct reports</dt><dd>'+ks.length+'</dd></dl>'+
+   '<dl class="dl"><dt>Organization</dt><dd>'+esc(n.d)+'</dd><dt>Department</dt><dd>'+esc(n.dep||'—')+'</dd><dt>Division</dt><dd>'+esc(n.div||'—')+'</dd>'+(n.unap?'<dt>Approval</dt><dd>Unapproved: shown for planning only; grants no authority until approved</dd>':'')+'<dt>Business title</dt><dd>'+esc(n.t)+'</dd><dt>Holder</dt><dd>'+esc(n.h)+(n.inh?' (inherited, no one appointed yet)':n.acting?' (acting)':'')+(n.a?' · acting: '+esc(n.a):'')+'</dd><dt>Reports to</dt><dd>'+(par?'<button data-sel="'+par.id+'">'+esc(par.t)+' ('+esc(par.h)+')</button>':'—')+'</dd><dt>Direct reports</dt><dd>'+ks.length+'</dd></dl>'+
    (ks.length?'<div class="dsec">Direct reports</div>'+ks.map(function(k){return '<button class="drow" data-sel="'+k.id+'"><div class="pf" style="width:40px;height:40px;margin:0;border-radius:14px">'+photo(18)+'</div><div><div style="font-weight:800;font-size:13px">'+esc(k.t)+'</div><div style="font-size:12px;color:#5E4E70">'+esc(nm(k))+'</div></div></button>'}).join('')+'<button class="btn p" style="margin-top:12px" data-view="'+n.id+'">View team</button>':'')+'<a class="btn o" style="margin-top:12px;width:100%;text-decoration:none" href="#/people/'+n.id+'">View profile</a>';
   $('#dr').classList.add('open');$('#sc').hidden=false;$('#dx').focus();
  }

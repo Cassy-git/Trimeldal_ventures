@@ -73,11 +73,11 @@ async function seed(c) {
   const org = (await c.query(`insert into public.supervisory_orgs(name,is_executive) values ('Executive Office',true) returning id`)).rows[0].id;
   // Test-only seats (no organisational mapping implied). M and F approve; C holds the payment permission.
   for (const [title, uid] of [['Approver One', M], ['Approver Two', F]]) {
-    const pid = (await c.query(`insert into public.positions(title,supervisory_org_id,is_approver) values ($1,$2,true) returning id`, [title, org])).rows[0].id;
+    const pid = (await c.query(`insert into public.positions(title,supervisory_org_id,is_approver,approval_status) values ($1,$2,true,'approved') returning id`, [title, org])).rows[0].id;
     const sid = (await c.query('select staff_id from public.staff where user_id=$1', [uid])).rows[0].staff_id;
     await c.query(`insert into public.position_assignments(position_id,staff_id,kind) values ($1,$2,'substantive')`, [pid, sid]);
   }
-  const finSeat = (await c.query(`insert into public.positions(title,supervisory_org_id) values ('Test Finance Officer',$1) returning id`, [org])).rows[0].id;
+  const finSeat = (await c.query(`insert into public.positions(title,supervisory_org_id,approval_status) values ('Test Finance Officer',$1,'approved') returning id`, [org])).rows[0].id;
   const adminStaff = (await c.query('select staff_id from public.staff where user_id=$1', [A])).rows[0].staff_id;
   const cStaff = (await c.query('select staff_id from public.staff where user_id=$1', [C])).rows[0].staff_id;
   await c.query(`insert into public.position_permissions(position_id,permission_code,granted_by,reason) values ($1,'finance.expenses.pay',$2,'Test fixture: finance seat for rollback history test')`, [finSeat, adminStaff]);

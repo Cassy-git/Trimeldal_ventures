@@ -89,7 +89,7 @@ const rows = (c, sql, params) => async () => (await c.query(sql, params)).rows;
 
     const org = (await c.query(`insert into public.supervisory_orgs(name,is_executive) values ('Executive Org',true) returning id`)).rows[0].id;
     const mkPos = async (title, reportsTo) => (await c.query(
-      `insert into public.positions(title,supervisory_org_id,is_approver,reports_to_position_id) values ($1,$2,true,$3) returning id`,
+      `insert into public.positions(title,supervisory_org_id,is_approver,reports_to_position_id,approval_status) values ($1,$2,true,$3,'approved') returning id`,
       [title, org, reportsTo])).rows[0].id;
     const pCEO = await mkPos('Chief Executive Officer', null);
     const pMgr = await mkPos('Operations Manager', pCEO);

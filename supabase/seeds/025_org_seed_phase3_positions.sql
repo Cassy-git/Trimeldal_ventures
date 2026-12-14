@@ -19,8 +19,8 @@ insert into public.supervisory_orgs (name) values ('Insurance'), ('Mobile Money 
 on conflict (name) do nothing;
 
 -- 3. Proposed positions (plan 3.C). Inactive until approved.
-insert into public.positions (title, supervisory_org_id, department_id, is_approver, status)
-select v.title, o.id, d.id, false, 'inactive'
+insert into public.positions (title, supervisory_org_id, department_id, is_approver, status, approval_status)
+select v.title, o.id, d.id, false, 'inactive', 'unapproved'
 from (values
   ('Technology Officer',            'Technology'),
   ('Insurance Manager',             'Insurance'),

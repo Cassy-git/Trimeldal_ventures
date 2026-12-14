@@ -82,7 +82,7 @@ async function seed(c) {
   // Approval authority comes from positions (028/038): M and F hold approver seats; Admin holds none.
   const org = (await c.query(`insert into public.supervisory_orgs(name,is_executive) values ('Executive Office',true) returning id`)).rows[0].id;
   for (const [title, uid] of [['Approver One', M], ['Approver Two', F]]) {
-    const pid = (await c.query(`insert into public.positions(title,supervisory_org_id,is_approver) values ($1,$2,true) returning id`, [title, org])).rows[0].id;
+    const pid = (await c.query(`insert into public.positions(title,supervisory_org_id,is_approver,approval_status) values ($1,$2,true,'approved') returning id`, [title, org])).rows[0].id;
     const sid = (await c.query('select staff_id from public.staff where user_id=$1', [uid])).rows[0].staff_id;
     await c.query(`insert into public.position_assignments(position_id,staff_id,kind) values ($1,$2,'substantive')`, [pid, sid]);
   }
@@ -114,7 +114,7 @@ async function phaseA() {
     await seed(c);
     // Phase 4 Step 2 (FA2): payment needs finance.expenses.pay. Test fixtures only, not organisational mappings:
     // a finance seat held by the cashier, and a dated staff grant to the manager.
-    const finSeat = (await c.query(`insert into public.positions(title,supervisory_org_id) values ('Test Finance Officer', (select id from public.supervisory_orgs where name='Executive Office')) returning id`)).rows[0].id;
+    const finSeat = (await c.query(`insert into public.positions(title,supervisory_org_id,approval_status) values ('Test Finance Officer', (select id from public.supervisory_orgs where name='Executive Office'),'approved') returning id`)).rows[0].id;
     await c.query(`insert into public.position_permissions(position_id,permission_code,granted_by,reason) values ($1,'finance.expenses.pay',(select staff_id from public.staff where user_id=$2),'Test fixture: finance seat for payment checks')`, [finSeat, A]);
     await c.query(`insert into public.position_assignments(position_id,staff_id,kind) values ($1,(select staff_id from public.staff where user_id=$2),'substantive')`, [finSeat, C]);
     await c.query(`insert into public.staff_permissions(staff_id,permission_code,granted_by,reason) values ((select staff_id from public.staff where user_id=$1),'finance.expenses.pay',(select staff_id from public.staff where user_id=$2),'Test fixture: dated grant for payment checks')`, [M, A]);

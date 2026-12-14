@@ -87,7 +87,7 @@ async function as(c, uid, fn) {
     const sS = await sid(S), sT = await sid(T), sK = await sid(K);
     const org = (await c.query(`insert into public.supervisory_orgs(name,is_executive) values ('Executive Office',true) returning id`)).rows[0].id;
     const pos = async (title) => (await c.query(
-      `insert into public.positions(title,supervisory_org_id,is_approver) values ($1,$2,true) returning id`, [title, org])).rows[0].id;
+      `insert into public.positions(title,supervisory_org_id,is_approver,approval_status) values ($1,$2,true,'approved') returning id`, [title, org])).rows[0].id;
     const pS = await pos('Suspend Approver'), pT = await pos('Terminate Approver'), pK = await pos('Control Approver Seat');
     await c.query(`insert into public.position_assignments(position_id,staff_id,kind) values ($1,$2,'substantive'),($3,$4,'substantive'),($5,$6,'substantive')`,
       [pS, sS, pT, sT, pK, sK]);
@@ -176,10 +176,10 @@ async function as(c, uid, fn) {
 
     // 12. Acting cap applies to expense approval and budget override for every holder (Admin included), not to permanent holders
     const sN = await sid(N);
-    const pAct = (await c.query(`insert into public.positions(title,supervisory_org_id,is_approver) values ('Acting Seat',$1,true) returning id`, [org])).rows[0].id;
+    const pAct = (await c.query(`insert into public.positions(title,supervisory_org_id,is_approver,approval_status) values ('Acting Seat',$1,true,'approved') returning id`, [org])).rows[0].id;
     await c.query(`insert into public.position_assignments(position_id,staff_id,kind,effective_end,authorised_by) values ($1,$2,'acting',current_date+30,$3)`,
       [pAct, sN, await sid(A)]);
-    const pActA = (await c.query(`insert into public.positions(title,supervisory_org_id,is_approver) values ('Acting Admin Seat',$1,true) returning id`, [org])).rows[0].id;
+    const pActA = (await c.query(`insert into public.positions(title,supervisory_org_id,is_approver,approval_status) values ('Acting Admin Seat',$1,true,'approved') returning id`, [org])).rows[0].id;
     await c.query(`insert into public.position_assignments(position_id,staff_id,kind,effective_end,authorised_by) values ($1,$2,'acting',current_date+30,$3)`,
       [pActA, await sid(A), sN]);
     await c.query(`insert into public.divisions(id,name) values ('DIV1','Div 1') on conflict do nothing`);

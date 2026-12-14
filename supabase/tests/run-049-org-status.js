@@ -113,19 +113,36 @@ const attempt = async (c, sql, params) => {
     const chartBefore = (await c.query(`select count(*)::int n from public.v_org_chart where position_id in ($1,$2,$3)`, [pos.ceo, pos.fo, pos.ops])).rows[0].n;
     check('B4', chartBefore === 3, `chartRowsForLegacySeats=${chartBefore}`);
 
-    // S1: a new seat defaults to approved and active, and is shown.
+    // Migration 050: new seats default to unapproved; the chart shows unapproved seats with their status.
+    await c.query(fs.readFileSync(path.join(repo, 'supabase', 'migrations', '050_position_unapproved_default_and_chart_label.sql'), 'utf8'));
+
+    // S1: a new seat defaults to unapproved and active, is inactive (not authoritative), and has a department.
     await c.query(`insert into public.positions(title,supervisory_org_id) values ('Default Seat',$1)`, [orgs['Business Operations']]);
     const dflt = (await c.query(`select approval_status, lifecycle_status, status, department_id from public.positions where title='Default Seat'`)).rows[0];
-    check('S1', dflt.approval_status === 'approved' && dflt.lifecycle_status === 'active' && dflt.status === 'active' &&
+    check('S1', dflt.approval_status === 'unapproved' && dflt.lifecycle_status === 'active' && dflt.status === 'inactive' &&
       dflt.department_id !== null, JSON.stringify(dflt));
 
-    // S2: an unapproved seat is inactive and hidden from the chart and authority views; approving it shows it.
+    // S2: an unapproved seat is shown on the chart with status unapproved; approving it makes it operational.
     const uid = (await c.query(`insert into public.positions(title,supervisory_org_id,approval_status) values ('Proposed Seat',$1,'unapproved') returning id`, [orgs['Business Operations']])).rows[0].id;
-    const hiddenWhileUnapproved = (await c.query(`select count(*)::int n from public.v_org_chart where position_id=$1`, [uid])).rows[0].n === 0 &&
-      (await c.query(`select status from public.positions where id=$1`, [uid])).rows[0].status === 'inactive';
+    const shownUnapproved = (await c.query(`select approval_status from public.v_org_chart where position_id=$1`, [uid])).rows;
+    const statusWhileUnapproved = (await c.query(`select status from public.positions where id=$1`, [uid])).rows[0].status;
     await c.query(`update public.positions set approval_status='approved' where id=$1`, [uid]);
-    const shownAfterApproval = (await c.query(`select count(*)::int n from public.v_org_chart where position_id=$1`, [uid])).rows[0].n === 1;
-    check('S2', hiddenWhileUnapproved && shownAfterApproval, `hiddenWhileUnapproved=${hiddenWhileUnapproved} shownAfterApproval=${shownAfterApproval}`);
+    const shownAfterApproval = (await c.query(`select approval_status from public.v_org_chart where position_id=$1`, [uid])).rows;
+    check('S2', shownUnapproved.length === 1 && shownUnapproved[0].approval_status === 'unapproved' && statusWhileUnapproved === 'inactive' &&
+      shownAfterApproval.length === 1 && shownAfterApproval[0].approval_status === 'approved',
+      `shownUnapproved=${JSON.stringify(shownUnapproved)} statusWhileUnapproved=${statusWhileUnapproved} shownAfterApproval=${JSON.stringify(shownAfterApproval)}`);
+
+    // S9: an unapproved seat with a holder grants no authority: not in current-org views, no approver seat, no division access.
+    const holderUser = '00000000-0000-0000-0000-0000000000a3';
+    await c.query(`insert into auth.users(id,email) values ($1,'proposed@t')`, [holderUser]);
+    await c.query(`insert into public.staff(user_id,full_name,role) values ($1,'Proposed Holder','staff')`, [holderUser]);
+    const apSeat = (await c.query(`insert into public.positions(title,supervisory_org_id,is_approver,division_id,approval_status)
+      values ('Unapproved Approver',$1,true,null,'unapproved') returning id`, [orgs['Business Operations']])).rows[0].id;
+    await c.query(`insert into public.position_assignments(position_id,staff_id,kind,effective_start)
+      select $1, staff_id, 'substantive', current_date - 1 from public.staff where user_id=$2`, [apSeat, holderUser]);
+    const inCurrentOrg = (await c.query(`select count(*)::int n from public.v_current_staff_org where position_id=$1`, [apSeat])).rows[0].n;
+    const holdsApprover = (await c.query(`select private.holds_approver_seat('manager', $1) a`, [holderUser])).rows[0].a;
+    check('S9', inCurrentOrg === 0 && holdsApprover === false, `inCurrentOrg=${inCurrentOrg} holdsApproverSeat=${holdsApprover}`);
 
     // S3: retiring a seat removes it from the chart and keeps the row for history.
     await c.query(`update public.positions set lifecycle_status='retired' where id=$1`, [uid]);

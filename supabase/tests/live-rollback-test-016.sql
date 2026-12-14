@@ -24,13 +24,13 @@ begin
 
   -- Test-only organisation and seats. No real organisational mapping is implied.
   insert into public.supervisory_orgs(name,is_executive) values ('ZZ Test Org',true) returning id into org;
-  insert into public.positions(title, supervisory_org_id, is_approver) values ('ZZ Test Approver One', org, true), ('ZZ Test Approver Two', org, true);
+  insert into public.positions(title, supervisory_org_id, is_approver, approval_status) values ('ZZ Test Approver One', org, true, 'approved'), ('ZZ Test Approver Two', org, true, 'approved');
   insert into public.position_assignments(position_id, staff_id, kind)
     select p.id, (select staff_id from public.staff where user_id = m), 'substantive' from public.positions p where p.title = 'ZZ Test Approver One';
   insert into public.position_assignments(position_id, staff_id, kind)
     select p.id, (select staff_id from public.staff where user_id = f), 'substantive' from public.positions p where p.title = 'ZZ Test Approver Two';
   -- Payment needs finance.expenses.pay through a position (not through the cashier role).
-  insert into public.positions(title, supervisory_org_id) values ('ZZ Test Finance Officer', org);
+  insert into public.positions(title, supervisory_org_id, approval_status) values ('ZZ Test Finance Officer', org, 'approved');
   insert into public.position_permissions(position_id, permission_code, granted_by, reason)
     select p.id, 'finance.expenses.pay', (select staff_id from public.staff where user_id = a), 'ZZ live test: finance seat for payment check'
     from public.positions p where p.title = 'ZZ Test Finance Officer';

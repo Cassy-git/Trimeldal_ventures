@@ -70,8 +70,8 @@ const check = (id, ok, note) => {
       insert into auth.users(id,email) values ('${U1}','u1@t'),('${U2}','u2@t'),('${U3}','u3@t');
       insert into public.staff(user_id,full_name,role) values ('${U1}','Staff One','staff'),('${U2}','Staff Two','staff'),('${U3}','Staff Three','staff');
       insert into public.supervisory_orgs(name,is_executive) values ('Test Org A',true),('Test Org B',true);
-      insert into public.positions(title,supervisory_org_id) select 'Test Seat 1', id from public.supervisory_orgs where name='Test Org A';
-      insert into public.positions(title,supervisory_org_id) select 'Test Seat 2', id from public.supervisory_orgs where name='Test Org A';
+      insert into public.positions(title,supervisory_org_id,approval_status) select 'Test Seat 1', id, 'approved' from public.supervisory_orgs where name='Test Org A';
+      insert into public.positions(title,supervisory_org_id,approval_status) select 'Test Seat 2', id, 'approved' from public.supervisory_orgs where name='Test Org A';
       insert into public.clients(name,phone) values ('Test Client','0970000000');
       insert into public.projects(id,name,division_id,owner_name,due_date) values ('PRJ-TEST-1','Test Project','financial','Owner',current_date + 30);
       insert into public.loans(id,client_id,principal,weeks,status,created_by,approved_by_user_id)

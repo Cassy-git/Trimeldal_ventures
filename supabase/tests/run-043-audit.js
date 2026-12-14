@@ -98,7 +98,7 @@ const auditRows = async (c, table) => (await c.query(
     // A3: an UPDATE to a position is audited as UPDATE
     const org = (await c.query(`select id from public.supervisory_orgs where name='Audit Test Org'`)).rows[0].id;
     const pos = await as(c, A, async () => (await c.query(
-      `insert into public.positions(title,supervisory_org_id,is_approver) values ('Audit Seat',$1,true) returning id`, [org])).rows[0].id);
+      `insert into public.positions(title,supervisory_org_id,is_approver,approval_status) values ('Audit Seat',$1,true,'approved') returning id`, [org])).rows[0].id);
     const upd = await as(c, A, () => c.query(`update public.positions set title='Audit Seat 2' where title='Audit Seat'`));
     const posUpd = (await c.query(`select action from public.audit_log where table_name='positions' order by id desc limit 1`)).rows[0];
     check('A3', pos.ok && upd.ok && posUpd && posUpd.action === 'UPDATE',

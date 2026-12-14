@@ -87,7 +87,7 @@ const applyMigrations = async (c, files) => {
     await c.query(`insert into public.divisions(id,name) values ('corporate','Corporate'),('financial','Financial') on conflict do nothing`);
     const org = (await c.query(`insert into public.supervisory_orgs(name,is_executive) values ('Division Test Org',true) returning id`)).rows[0].id;
     const mkPos = async (title, division) => (await c.query(
-      `insert into public.positions(title,supervisory_org_id,is_approver,division_id) values ($1,$2,true,$3) returning id`,
+      `insert into public.positions(title,supervisory_org_id,is_approver,division_id,approval_status) values ($1,$2,true,$3,'approved') returning id`,
       [title, org, division])).rows[0].id;
     const pH = await mkPos('Corporate Seat', 'corporate');
     const pU = await mkPos('Unmapped Seat', null);
