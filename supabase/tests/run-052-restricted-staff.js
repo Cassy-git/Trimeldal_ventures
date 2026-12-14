@@ -139,6 +139,14 @@ async function as(c, uid, fn) {
     const personalNow = (await c.query('select marital_status, place_of_birth from public.staff where staff_id=$1', [sE])).rows[0];
     check('W3', selfPersonal.denied === false && mgrPersonal.denied === true && personalNow.marital_status === 'Married' &&
       personalNow.place_of_birth === 'Kitwe', `self=${selfPersonal.denied} manager=${mgrPersonal.denied} marital=${personalNow.marital_status}`);
+
+    // W4: holding both confidential permissions does not allow editing your own pay or IDs.
+    const hBefore = (await c.query('select salary, nrc from public.staff where staff_id=$1', [sH])).rows[0];
+    const hSelf = (await as(c, H, async () => (await c.query(`select public.update_staff_profile($1,$2::jsonb) as v`,
+      [sH, JSON.stringify({ salary: '99999', nrc: '000000/00/0' })])).rows[0].v)).r;
+    const hAfter = (await c.query('select salary, nrc from public.staff where staff_id=$1', [sH])).rows[0];
+    check('W4', hSelf.denied === true && String(hAfter.salary) === String(hBefore.salary) && hAfter.nrc === hBefore.nrc,
+      `selfBothPerms=${hSelf.denied} salaryUnchanged=${String(hAfter.salary) === String(hBefore.salary)}`);
   } catch (e) {
     failures++;
     console.log('FAIL unexpected', e.message);

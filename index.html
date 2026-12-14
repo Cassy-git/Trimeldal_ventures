@@ -486,6 +486,7 @@ function shell(active,body,hero){
  var lead=hasRole(['admin','manager']);
  var nav='<a href="#/workplaces"'+(active==='w'?' aria-current="page"':'')+'>Workplaces</a>'+
   (s&&s.role!=='client'?'<a href="#/company"'+(active==='c'?' aria-current="page"':'')+'>Company</a>':'')+
+  (s&&s.role!=='client'?'<a href="#/divisions"'+(active==='div'?' aria-current="page"':'')+'>Divisions</a>':'')+
   (lead?'<a href="#/shareholders"'+(active==='sh'?' aria-current="page"':'')+'>Shareholders</a><a href="#/finance"'+(active==='cf'?' aria-current="page"':'')+'>Finance</a>':'')+
   (s&&s.role!=='client'?'<a href="#/projects"'+(active==='prj'?' aria-current="page"':'')+'>Projects</a><a href="#/requests"'+(active==='req'?' aria-current="page"':'')+'>Requests</a><a href="#/reports"'+(active==='rep'?' aria-current="page"':'')+'>Reports</a><a href="#/people"'+(active==='p'?' aria-current="page"':'')+'>People</a>':'');
  app.innerHTML=(navigator.onLine?'':'<div class="offbar" role="status">Offline mode — financial records require an active connection.</div>')+
@@ -1088,6 +1089,59 @@ function loadAccess(){
  return rpc('my_people_access').catch(function(){return {}});
 }
 function orgError(e){shell('p','<div class="err" role="alert">'+esc(e.message)+'</div>')}
+/* Division Management (#/divisions). The page only decides what to show. Every write goes through create_division, update_division or set_division_active, which check org.manage_divisions on the server. Divisions are deactivated, never deleted. */
+function divisionsPage(opt){
+ opt=opt||{};
+ Promise.all([rpc('has_permission',{p_code:'org.manage_divisions'}).catch(function(){return false}),api('v_division_structure','?order=division_name.asc')])
+  .then(function(r){renderDivisions(r[0]===true,r[1]||[],opt)}).catch(orgError);
+}
+function renderDivisions(canManage,rows,opt){
+ var editing=opt.editId?rows.filter(function(d){return d.division_id===opt.editId})[0]:null;
+ function list(a){return (a||[]).join(', ')||'—'}
+ function fv(f,k){return f.elements.namedItem(k).value.trim()}
+ var tbl=table([['Division'],['Manager'],['Status'],['Active positions',1],['Departments'],['Supervisory orgs'],['Actions']],rows.map(function(d){
+  var id=esc(d.division_id);
+  var acts=canManage?'<button class="btn o sm" data-div-edit="'+id+'">Edit</button> <button class="btn o sm" data-div-active="'+id+'" data-to="'+(d.is_active?'false':'true')+'">'+(d.is_active?'Deactivate':'Activate')+'</button>':'<span class="mut">View only</span>';
+  return [esc(d.division_name)+'<div class="mut" style="font-size:12px;margin:0">'+id+'</div>',esc(d.manager_name||'—'),d.is_active?'<span class="pillst c">Active</span>':'<span class="pillst o">Inactive</span>',d.active_position_count||0,esc(list(d.department_names)),esc(list(d.supervisory_org_names)),acts];
+ }),'No divisions have been created yet.');
+ function form(id,v,isEdit){
+  return '<form id="'+id+'"'+(isEdit?' data-id="'+esc(editing.division_id)+'"':'')+'>'+
+   '<label for="'+id+'n">Division name</label><input class="in" id="'+id+'n" name="name" required minlength="2" maxlength="80" value="'+esc(v.name)+'">'+
+   '<label for="'+id+'m">Manager name</label><input class="in" id="'+id+'m" name="manager_name" maxlength="120" value="'+esc(v.manager)+'">'+
+   '<label for="'+id+'d">Description</label><textarea class="in" id="'+id+'d" name="description" rows="3" maxlength="500">'+esc(v.description)+'</textarea>'+
+   '<div class="dacts" style="margin-top:14px"><button class="btn p sm" type="submit">'+(isEdit?'Save changes':'Create division')+'</button>'+(isEdit?'<button class="btn o sm" type="button" data-div-cancel>Cancel</button>':'')+'</div></form>';
+ }
+ var note=opt.msg?'<div class="'+(opt.err?'err':'okmsg')+'" role="status">'+esc(opt.msg)+'</div>':'';
+ var side=!canManage?'<p class="mut">You can view divisions. Changing them requires the Manage divisions permission.</p>':
+  editing?'<section class="box" style="margin-bottom:20px" aria-labelledby="dEd"><h2 id="dEd">Edit '+esc(editing.division_name)+'</h2>'+form('divEdit',{name:editing.division_name,manager:editing.manager_name||'',description:editing.description||''},true)+'</section>':
+  '<section class="box" style="margin-bottom:20px" aria-labelledby="dNew"><h2 id="dNew">New division</h2>'+form('divNew',opt.draft||{name:'',manager:'',description:''},false)+'</section>';
+ var body='<div class="crumb"><a href="#/workplaces">Workplaces</a><span aria-hidden="true">/</span><span>Divisions</span></div>'+note+
+  '<section class="box" style="margin-bottom:20px" aria-labelledby="dList"><h2 id="dList">Divisions</h2><p class="mut">Deactivated divisions keep their history. No new positions can be linked to an inactive division.</p>'+tbl+'</section>'+side;
+ shell('div',body,'<section class="hero"><div class="eyebrow">ORGANISATION</div><h1>Divisions.</h1><p>Create, edit, activate or deactivate the divisions of Trimeldal Ventures Limited. Departments and supervisory organisations are shown from the positions that belong to each division.</p></section>');
+ var main=$('#main');
+ main.addEventListener('click',function(e){
+  if(e.target.closest('[data-div-cancel]')){divisionsPage({});return}
+  var ed=e.target.closest('[data-div-edit]');
+  if(ed){divisionsPage({editId:ed.getAttribute('data-div-edit')});return}
+  var ac=e.target.closest('[data-div-active]');
+  if(!ac)return;
+  var id=ac.getAttribute('data-div-active'),to=ac.getAttribute('data-to')==='true';
+  var d=rows.filter(function(x){return x.division_id===id})[0],label=d?d.division_name:id;
+  if(!to&&!confirm('Deactivate '+label+'? Its history and existing position links are kept. No new positions can be linked to it.'))return;
+  rpc('set_division_active',{p_id:id,p_active:to}).then(function(){divisionsPage({msg:(to?'Activated ':'Deactivated ')+label+'.'})})
+   .catch(function(err){divisionsPage({err:true,msg:err.message})});
+ });
+ main.addEventListener('submit',function(e){
+  var f=e.target;
+  if(f.id!=='divNew'&&f.id!=='divEdit')return;
+  e.preventDefault();
+  var name=fv(f,'name'),manager=fv(f,'manager_name'),description=fv(f,'description');
+  var isNew=f.id==='divNew';
+  var call=isNew?rpc('create_division',{p_name:name,p_manager_name:manager,p_description:description}).then(function(){divisionsPage({msg:'Division created.'})})
+   :rpc('update_division',{p_id:f.getAttribute('data-id'),p_patch:{name:name,manager_name:manager,description:description}}).then(function(){divisionsPage({msg:'Division updated.'})});
+  call.catch(function(err){divisionsPage(isNew?{err:true,msg:err.message,draft:{name:name,manager:manager,description:description}}:{err:true,msg:err.message,editId:f.getAttribute('data-id')})});
+ });
+}
 function people(){
  Promise.all([loadOrg(),loadAccess()]).then(function(res){
   var root=res[0],acc=res[1]||{};
@@ -1109,7 +1163,7 @@ function renderPeople(ROOT,UN){
  var UP='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>';
  var PIN='<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0114 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>';
  var body='<div class="crumb" style="margin-bottom:0"><a href="#/workplaces">Workplaces</a><span aria-hidden="true">/</span><span>People Management</span></div>'+
- '<div class="otools"><button class="cust" id="cb" aria-expanded="false" aria-controls="cm">Customize chart view '+CH+'</button><div class="menu" id="cm" hidden><label><input type="checkbox" id="o1" checked> Inherited positions</label><label><input type="checkbox" id="o2" checked> Show department</label><label><input type="checkbox" id="o3" checked> Show direct report counts</label></div><div class="legend"><span><i class="dot"></i>Appointed</span><span><i class="dot d"></i>(Name) inherited, not filled yet</span></div><div class="sp"></div><button class="pill" id="pr">Print</button></div>'+
+ '<div class="otools"><button class="cust" id="cb" aria-expanded="false" aria-controls="cm">Customize chart view '+CH+'</button><div class="menu" id="cm" hidden><label><input type="checkbox" id="o1" checked> Inherited positions</label><label><input type="checkbox" id="o2" checked> Show department</label><label><input type="checkbox" id="o3" checked> Show direct report counts</label></div><div class="legend"><span><i class="dot"></i>Appointed</span><span><i class="dot d"></i>(Name) inherited, not filled yet</span></div><div class="sp"></div><a class="pill" href="#/me" style="text-decoration:none">My profile</a><button class="pill" id="pr">Print</button></div>'+
  '<section class="stage" id="stage" aria-label="Organisation chart"></section>'+renderUnassigned(UN)+
  '<div class="scrim" id="sc" hidden></div><aside class="drawer" id="dr" role="dialog" aria-modal="true" aria-labelledby="dn" tabindex="-1"></aside>';
  shell('p',body,'<section class="hero">'+mark(300,'#52396F','#43386B','class="bg"')+'<div class="eyebrow">PEOPLE MANAGEMENT</div><h1>Organisation chart.</h1><p>Everything about your people in one place: each worker\u2019s profile, job details, reporting line, contact information and emergency contacts, and the organisation chart for every department. Select a card to open a profile, or use the arrow under a card to open that team. A name in brackets means the position is not filled yet and is inherited by the manager above it.</p></section>');
@@ -1195,12 +1249,29 @@ function pref(name){try{var d=JSON.parse(ls('tv.pf.'+name)||'{}');return d.pref&
 function profile(id){
  Promise.all([loadOrg(),loadAccess()]).then(function(res){ACCESS=res[1]||{};renderProfile(id)}).catch(orgError);
 }
-function renderProfile(id){
- var n=NODES[id];if(!n){location.hash='#/people';return}
+/* #/me: the caller's own record. The staff_id comes only from my_people_access (auth.uid() on the server), never from the URL, and the record works without a position. */
+function myProfile(){
+ Promise.all([loadOrg(),loadAccess()]).then(function(res){
+  ACCESS=res[1]||{};
+  var sid=ACCESS.staff_id;
+  if(!sid)throw new Error('This account does not have a staff record.');
+  var mine=null;Object.keys(NODES).forEach(function(k){if(NODES[k].sid===sid)mine=NODES[k]});
+  if(mine)return renderProfile(null,mine);
+  return api('staff','?select=full_name&staff_id=eq.'+encodeURIComponent(sid)+'&limit=1').then(function(rows){
+   var r=(rows||[])[0];
+   if(!r)throw new Error('This account does not have a staff record.');
+   renderProfile(null,{id:'me',t:'No current position assigned',d:'',dep:null,div:null,unap:false,h:r.full_name,sid:sid,a:null,acting:false,inh:false,none:true,k:[],p:null});
+  });
+ }).catch(orgError);
+}
+function renderProfile(id,override){
+ var n=override||NODES[id];if(!n){location.hash='#/people';return}
+ /* The hash that shows this profile, used to decide whether a late load should re-render. */
+ var here=override?'#/me':'#/people/'+n.id;
  scrubPfCache();
  var self=!!(n.sid&&ACCESS.staff_id===n.sid),canEdit=!!(n.sid&&(self||ACCESS.edit_profile)),canConf=!!(n.sid&&(self||ACCESS.read_confidential));
- /* Compensation and IDs need people.read_confidential only. Self access and job titles do not grant them. */
- var canPay=!!(self||ACCESS.read_confidential),canPayEdit=!!(n.sid&&ACCESS.read_confidential&&ACCESS.edit_profile);
+ /* Compensation and IDs need people.read_confidential only. Self access and job titles do not grant them. Nobody can edit their own pay or IDs in the UI, matching update_staff_profile. */
+ var canPay=!!(self||ACCESS.read_confidential),canPayEdit=!!(n.sid&&!self&&ACCESS.read_confidential&&ACCESS.edit_profile);
  var D=pfLoad(n),tab='summary',sub={job:'details',contact:'contact',personal:'info',more:'history'},ed=false,msg='',menu=false,PR,conf=null,dr=null,tlf='all';
  /* A viewer who may not read confidential fields must not see values cached on this device by someone else. */
  if(!canConf)CONF_KEYS.forEach(function(k){delete D[k]});
@@ -1259,7 +1330,7 @@ function renderProfile(id){
   var ch=chain(),par=n.p,ks=n.k;
   if((tab==='comp'||tab==='ids')&&!canPay)tab='summary';
   if(tab==='summary'){
-   return '<h2>Summary</h2><p class="hint">Overview of this position and its holder.</p><dl class="dl">'+f('Name',disp())+f('Business title',n.t)+f('Organization',n.d)+f('Status',n.inh?'Inherited, no one appointed yet':'Appointed')+f('Manager',par?pref(par.h)+' ('+par.t+')':'')+f('Direct reports',String(ks.length))+f('Phone',D.phone)+f('Email',D.email)+'</dl>'+(ks.length?'<div class="dsec">Team</div>'+ks.map(function(k){return '<a class="drow" href="#/people/'+k.id+'" style="text-decoration:none;color:inherit"><div class="pf" style="width:40px;height:40px;margin:0;border-radius:14px">'+photo(18)+'</div><div><div style="font-weight:800;font-size:13px">'+esc(k.t)+'</div><div style="font-size:12px;color:#5E4E70">'+esc(k.inh?'('+k.h+', inherited)':k.h)+'   </div></div></a>'}).join(''):'')+inbox();
+   return '<h2>Summary</h2><p class="hint">Overview of this position and its holder.</p><dl class="dl">'+f('Name',disp())+f('Business title',n.t)+f('Organization',n.d)+f('Status',n.none?'Active employee, no position':n.inh?'Inherited, no one appointed yet':'Appointed')+f('Manager',par?pref(par.h)+' ('+par.t+')':'')+f('Direct reports',String(ks.length))+f('Phone',D.phone)+f('Email',D.email)+'</dl>'+(ks.length?'<div class="dsec">Team</div>'+ks.map(function(k){return '<a class="drow" href="#/people/'+k.id+'" style="text-decoration:none;color:inherit"><div class="pf" style="width:40px;height:40px;margin:0;border-radius:14px">'+photo(18)+'</div><div><div style="font-weight:800;font-size:13px">'+esc(k.t)+'</div><div style="font-size:12px;color:#5E4E70">'+esc(k.inh?'('+k.h+', inherited)':k.h)+'   </div></div></a>'}).join(''):'')+inbox();
   }
   var subs,cur;
   if(tab==='job'){subs=[['details','Job Details'],['orgs','Organizations'],['history','Manager History'],['chain','Management Chain']];cur=sub.job}
@@ -1268,6 +1339,7 @@ function renderProfile(id){
   if(tab==='more'){subs=[['history','Worker History'],['timeline','Timeline'],['support','Support Roles']];cur=sub.more}
   var h='<div class="stabs" role="tablist">'+(subs||[]).map(function(x){return '<button data-sub="'+x[0]+'" aria-current="'+(x[0]===cur)+'">'+x[1]+'</button>'}).join('')+'</div>'+(msg?'<div class="toast" role="status">'+esc(msg)+'</div>':'');
   if(tab==='job'){
+   if(n.none)return h+'<p class="hint">No current position assigned.</p>';
    if(cur==='details')h+='<h2>Job Details</h2><dl class="dl">'+f('Job title',n.t)+f('Business title',n.t)+f('Description',POS_DESC[n.t])+f('Position status',n.inh?'Inherited':'Filled')+f('Worker',n.h)+f('Organization',n.d)+f('Company','Trimeldal Ventures Limited')+f('Supervisory org',par?par.t:'Board')+'</dl>';
    if(cur==='orgs')h+='<h2>Organizations</h2><p class="hint">Organizations this position belongs to.</p>'+table([['Type'],['Organization']],[['Company','Trimeldal Ventures Limited']].concat(n.d!=='Trimeldal Ventures Limited'?[['Department',esc(n.d)]]:[]).concat(par?[['Supervisory',esc(par.t)]]:[]),'None.');
    if(cur==='history')h+='<h2>Manager History</h2><p class="hint">Current and prior managers.</p>'+table([['Manager'],['Title'],['Status']],par?[[esc(pref(par.h)),esc(par.t),'<span class="pillst">Current</span>']]:[],'No manager. This is the top position.');
@@ -1351,7 +1423,7 @@ function renderProfile(id){
   });var fi=ef.querySelector('input.in');if(fi)fi.focus();}
  }
  render();
- loadPR().then(function(){if(!ed&&!conf&&location.hash==='#/people/'+n.id)render()});
+ loadPR().then(function(){if(!ed&&!conf&&location.hash===here)render()});
  /* Confidential values come from get_staff_confidential (only for own record or people.read_confidential); work details come from the directory columns. Server values win when present. */
  if(!n.sid)return;
  Promise.all([
@@ -1365,7 +1437,7 @@ function renderProfile(id){
   PAY_KEYS.concat(['marital','pob']).forEach(function(k){if(r[k]!==undefined)D[k]=r[k]==null?undefined:String(r[k])});
   if(r.pref_name){D.pref=r.pref_name;D.useLegal=false}
   ls(pfKey(n),JSON.stringify(pfLocal(D)));
-  if(!ed&&location.hash==='#/people/'+n.id)render();
+  if(!ed&&location.hash===here)render();
  }).catch(function(){});
 }
 
@@ -1489,12 +1561,14 @@ function route(){
  else if(parts[0]==='project'&&parts[1]&&typeof projectDetailPage==='function')projectDetailPage(parts.slice(1).join('/'));
  else if(h==='reports'&&typeof companyReportsPage==='function')companyReportsPage();
  else if(h==='people')people();
+ else if(h==='me')myProfile();
+ else if(h==='divisions')divisionsPage();
  else if(parts[0]==='people')profile(parts.slice(1).join('/'));
  else if(parts[0]==='w'&&parts[1]==='financial')finance(parts[2]||'dashboard');
  else if(parts[0]==='w')workplace(parts[1]);
  else location.hash='#/workplaces';
  if(typeof mountBell==='function')mountBell();
- document.title=(h==='login'?'Sign in':h==='forgot'?'Forgot password':h==='reset'?'Reset password':h==='company'?'Company Overview':h==='shareholders'?'Shareholders':h==='finance'?'Company Finance':h==='projects'?'Projects':h==='requests'?'Requests & Approvals':h==='reports'?'Company Reports':h==='people'?'People Management':parts[0]==='notifications'?'Notifications':parts[0]==='project'?'Project':parts[1]==='financial'?'Trimeldal Loans':'Workplaces')+' | Trimeldal Ventures Limited';
+ document.title=(h==='login'?'Sign in':h==='forgot'?'Forgot password':h==='reset'?'Reset password':h==='company'?'Company Overview':h==='shareholders'?'Shareholders':h==='finance'?'Company Finance':h==='projects'?'Projects':h==='requests'?'Requests & Approvals':h==='reports'?'Company Reports':h==='people'?'People Management':h==='me'?'My Profile':h==='divisions'?'Divisions':parts[0]==='notifications'?'Notifications':parts[0]==='project'?'Project':parts[1]==='financial'?'Trimeldal Loans':'Workplaces')+' | Trimeldal Ventures Limited';
 }
 window.addEventListener('hashchange',route);
 document.addEventListener('keydown',function(e){
