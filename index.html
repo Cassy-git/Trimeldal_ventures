@@ -1169,26 +1169,42 @@ function renderPeople(ROOT,UN){
 /* ---------- Worker profile (Workday-style) ---------- */
 function pfKey(n){return 'tv.pf.'+n.h}
 function pfLoad(n){try{return JSON.parse(ls(pfKey(n))||'{}')}catch(e){return{}}}
+/* D-01: restricted values (contact, marital, birthplace, pay, IDs) are held in memory and on the server only. The device keeps just the display preferences. */
+var PAY_KEYS=['salary','freq','nrc','passport','tpin'];
+var CONF_KEYS=['phone','email','addr','dob','gender','nat','em_name','em_rel','em_phone','marital','pob'].concat(PAY_KEYS);
+function pfLocal(d){var o=Object.assign({},d);CONF_KEYS.forEach(function(k){delete o[k]});return o}
+/* Removes restricted values cached by earlier builds from every profile entry on this device. */
+function scrubPfCache(){try{for(var i=localStorage.length-1;i>=0;i--){var k=localStorage.key(i);if(k&&k.indexOf('tv.pf.')===0){var d=JSON.parse(localStorage.getItem(k)||'{}');if(CONF_KEYS.some(function(c){return d[c]!==undefined})){localStorage.setItem(k,JSON.stringify(pfLocal(d)))}}}}catch(e){}}
 function pfSave(n,d){
- ls(pfKey(n),JSON.stringify(d));
- /* Server save goes through update_staff_profile (051), which checks own-record or people.edit_profile. Only keys that are set are sent, so a value that was not loaded cannot overwrite the server copy. */
+ ls(pfKey(n),JSON.stringify(pfLocal(d)));
+ /* Server save goes through update_staff_profile (051/052), which checks own-record or people.edit_profile. Only keys that are set are sent, so a value that was not loaded cannot overwrite the server copy. Pay and ID keys are saved by pfSaveRestricted. */
  if(!n.sid)return Promise.resolve();
- var map={phone:'phone',email:'email',addr:'address',dob:'dob',gender:'gender',nat:'nationality',em_name:'em_name',em_rel:'em_rel',em_phone:'em_phone',wphone:'work_phone',wemail:'work_email',waddr:'work_address'},patch={};
+ var map={phone:'phone',email:'email',addr:'address',dob:'dob',gender:'gender',nat:'nationality',em_name:'em_name',em_rel:'em_rel',em_phone:'em_phone',marital:'marital_status',pob:'place_of_birth',wphone:'work_phone',wemail:'work_email',waddr:'work_address'},patch={};
  Object.keys(map).forEach(function(k){if(d[k]!==undefined)patch[map[k]]=d[k]===''?null:d[k]});
  if(d.useLegal!==undefined)patch.pref_name=d.useLegal===false&&d.pref?d.pref:null;
  return rpc('update_staff_profile',{p_staff:n.sid,p_patch:patch}).catch(function(){});
+}
+/* Pay and ID values. The database also requires people.read_confidential and people.edit_profile, so this only saves when the caller has both. */
+function pfSaveRestricted(n,d){
+ if(!n.sid)return Promise.resolve({denied:true});
+ var map={salary:'salary',freq:'pay_frequency',nrc:'nrc',passport:'passport_no',tpin:'tax_tpin'},patch={};
+ Object.keys(map).forEach(function(k){if(d[k]!==undefined)patch[map[k]]=d[k]===''?null:d[k]});
+ return rpc('update_staff_profile',{p_staff:n.sid,p_patch:patch}).catch(function(){return {denied:true}});
 }
 function pref(name){try{var d=JSON.parse(ls('tv.pf.'+name)||'{}');return d.pref&&!d.useLegal?d.pref:name}catch(e){return name}}
 function profile(id){
  Promise.all([loadOrg(),loadAccess()]).then(function(res){ACCESS=res[1]||{};renderProfile(id)}).catch(orgError);
 }
-var CONF_KEYS=['phone','email','addr','dob','gender','nat','em_name','em_rel','em_phone'];
 function renderProfile(id){
  var n=NODES[id];if(!n){location.hash='#/people';return}
+ scrubPfCache();
  var self=!!(n.sid&&ACCESS.staff_id===n.sid),canEdit=!!(n.sid&&(self||ACCESS.edit_profile)),canConf=!!(n.sid&&(self||ACCESS.read_confidential));
+ /* Compensation and IDs need people.read_confidential only. Self access and job titles do not grant them. */
+ var canPay=!!ACCESS.read_confidential,canPayEdit=!!(canPay&&n.sid&&ACCESS.edit_profile);
  var D=pfLoad(n),tab='summary',sub={job:'details',contact:'contact',personal:'info',more:'history'},ed=false,msg='',menu=false,PR,conf=null,dr=null,tlf='all';
  /* A viewer who may not read confidential fields must not see values cached on this device by someone else. */
  if(!canConf)CONF_KEYS.forEach(function(k){delete D[k]});
+ if(!canPay)PAY_KEYS.forEach(function(k){delete D[k]});
  var disp=function(){return D.useLegal===false&&D.pref?D.pref:n.h};
  function chain(){var c=[],x=n;while(x){c.push(x);x=x.p}return c}
  var TLF={all:'View All',job:'Job and Assignments',talent:'Talent and Performance'};
@@ -1238,9 +1254,10 @@ function renderProfile(id){
  function f(l,v){return '<dt>'+l+'</dt><dd>'+(v?esc(v):'—')+'</dd>'}
  function inp(l,k,type,val){return '<label for="f_'+k+'">'+l+'</label><input class="in" id="f_'+k+'" type="'+(type||'text')+'" value="'+esc(val||'')+'">'}
  function form(title,fields,onSave){return '<form id="ef" novalidate>'+fields+'<div class="frow"><button class="btn p" type="submit">Submit</button><button class="btn o" type="button" id="cx">Cancel</button></div></form>'}
- var TABS=[['summary','Summary','<path d="M4 6h16M4 12h16M4 18h10"/>'],['job','Job','<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V4h6v3"/>'],['contact','Contact','<rect x="4" y="3" width="16" height="18" rx="2"/><circle cx="12" cy="10" r="2.5"/><path d="M7.5 17c.7-2 2.4-3 4.5-3s3.8 1 4.5 3"/>'],['personal','Personal','<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>'],['comp','Compensation','<path d="M12 3v18M16 7H10a2.5 2.5 0 000 5h4a2.5 2.5 0 010 5H7"/>'],['ids','IDs','<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="12" r="2"/><path d="M14 10h4M14 14h3"/>'],['more','More','<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>']];
+ var TABS=[['summary','Summary','<path d="M4 6h16M4 12h16M4 18h10"/>'],['job','Job','<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V4h6v3"/>'],['contact','Contact','<rect x="4" y="3" width="16" height="18" rx="2"/><circle cx="12" cy="10" r="2.5"/><path d="M7.5 17c.7-2 2.4-3 4.5-3s3.8 1 4.5 3"/>'],['personal','Personal','<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>'],['comp','Compensation','<path d="M12 3v18M16 7H10a2.5 2.5 0 000 5h4a2.5 2.5 0 010 5H7"/>'],['ids','IDs','<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="12" r="2"/><path d="M14 10h4M14 14h3"/>'],['more','More','<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>']].filter(function(t){return canPay||(t[0]!=='comp'&&t[0]!=='ids')});
  function body(){
   var ch=chain(),par=n.p,ks=n.k;
+  if((tab==='comp'||tab==='ids')&&!canPay)tab='summary';
   if(tab==='summary'){
    return '<h2>Summary</h2><p class="hint">Overview of this position and its holder.</p><dl class="dl">'+f('Name',disp())+f('Business title',n.t)+f('Organization',n.d)+f('Status',n.inh?'Inherited, no one appointed yet':'Appointed')+f('Manager',par?pref(par.h)+' ('+par.t+')':'')+f('Direct reports',String(ks.length))+f('Phone',D.phone)+f('Email',D.email)+'</dl>'+(ks.length?'<div class="dsec">Team</div>'+ks.map(function(k){return '<a class="drow" href="#/people/'+k.id+'" style="text-decoration:none;color:inherit"><div class="pf" style="width:40px;height:40px;margin:0;border-radius:14px">'+photo(18)+'</div><div><div style="font-weight:800;font-size:13px">'+esc(k.t)+'</div><div style="font-size:12px;color:#5E4E70">'+esc(k.inh?'('+k.h+', inherited)':k.h)+'   </div></div></a>'}).join(''):'')+inbox();
   }
@@ -1258,12 +1275,12 @@ function renderProfile(id){
    return h;
   }
   if(tab==='comp'){
-   if(!ed)return h+'<h2>Compensation</h2><p class="hint">Stored on this device only.</p><button class="ib" id="ed">Edit</button><dl class="dl">'+f('Base salary (ZMW)',D.salary)+f('Pay frequency',D.freq)+'</dl>';
-   return h+'<h2>Compensation</h2><p class="hint">Stored on this device only.</p>'+form('',inp('Base salary (ZMW)','salary','number',D.salary)+inp('Pay frequency','freq','text',D.freq));
+   if(!ed||!canPayEdit)return h+'<h2>Compensation</h2><p class="hint">Restricted. Saved on the server and visible only to authorised HR users.</p>'+(canPayEdit?'<button class="ib" id="ed">Edit</button>':'')+'<dl class="dl">'+f('Base salary (ZMW)',D.salary)+f('Pay frequency',D.freq)+'</dl>';
+   return h+'<h2>Compensation</h2><p class="hint">Restricted. Saved on the server and visible only to authorised HR users.</p>'+form('',inp('Base salary (ZMW)','salary','number',D.salary)+inp('Pay frequency','freq','text',D.freq));
   }
   if(tab==='ids'){
-   if(!ed)return h+'<h2>IDs</h2><p class="hint">Stored on this device only.</p><button class="ib" id="ed">Edit</button><dl class="dl">'+f('NRC number',D.nrc)+f('Passport number',D.passport)+f('Tax number (TPIN)',D.tpin)+'</dl>';
-   return h+'<h2>IDs</h2><p class="hint">Stored on this device only.</p>'+form('',inp('NRC number','nrc','text',D.nrc)+inp('Passport number','passport','text',D.passport)+inp('Tax number (TPIN)','tpin','text',D.tpin));
+   if(!ed||!canPayEdit)return h+'<h2>IDs</h2><p class="hint">Restricted. Saved on the server and visible only to authorised HR users.</p>'+(canPayEdit?'<button class="ib" id="ed">Edit</button>':'')+'<dl class="dl">'+f('NRC number',D.nrc)+f('Passport number',D.passport)+f('Tax number (TPIN)',D.tpin)+'</dl>';
+   return h+'<h2>IDs</h2><p class="hint">Restricted. Saved on the server and visible only to authorised HR users.</p>'+form('',inp('NRC number','nrc','text',D.nrc)+inp('Passport number','passport','text',D.passport)+inp('Tax number (TPIN)','tpin','text',D.tpin));
   }
   if(tab==='more'){
    if(PR===undefined)return h+'<div class="empty">Loading...</div>';
@@ -1329,6 +1346,7 @@ function renderProfile(id){
    Array.prototype.forEach.call(ef.querySelectorAll('input.in'),function(i){D[i.id.slice(2)]=i.value.trim()});
    var ul=$('#f_ul');if(ul){D.useLegal=ul.checked?undefined:false;if(ul.checked)delete D.pref}
    if(D.useLegal===undefined)delete D.useLegal;
+   if(tab==='comp'||tab==='ids'){pfSaveRestricted(n,D).then(function(r){ed=false;msg=r&&r.denied?'Not saved. You do not have permission to change this information.':'Saved.';render()});return}
    pfSave(n,D);ed=false;msg='Saved on this device.';render();
   });var fi=ef.querySelector('input.in');if(fi)fi.focus();}
  }
@@ -1343,8 +1361,10 @@ function renderProfile(id){
   var r=Object.assign({},res[0]||{},(res[1]||[])[0]||{});
   var map={phone:'phone',email:'email',addr:'address',dob:'dob',gender:'gender',nat:'nationality',em_name:'em_name',em_rel:'em_rel',em_phone:'em_phone',wphone:'work_phone',wemail:'work_email',waddr:'work_address'};
   Object.keys(map).forEach(function(k){if(r[map[k]]!==undefined)D[k]=r[map[k]]==null?undefined:String(r[map[k]])});
+  /* Restricted values from get_staff_confidential: in memory only, never written to localStorage. */
+  PAY_KEYS.concat(['marital','pob']).forEach(function(k){if(r[k]!==undefined)D[k]=r[k]==null?undefined:String(r[k])});
   if(r.pref_name){D.pref=r.pref_name;D.useLegal=false}
-  ls(pfKey(n),JSON.stringify(D));
+  ls(pfKey(n),JSON.stringify(pfLocal(D)));
   if(!ed&&location.hash==='#/people/'+n.id)render();
  }).catch(function(){});
 }
