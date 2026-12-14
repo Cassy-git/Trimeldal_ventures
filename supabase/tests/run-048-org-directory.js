@@ -127,11 +127,10 @@ const rows = (c, sql, params) => async () => (await c.query(sql, params)).rows;
       JSON.stringify(vacant) === JSON.stringify(['Department Head Seat', 'Ghost Seat']),
       `named=${named.join('|')} vacant=${vacant.join('|')} err=${chart.e || ''}`);
 
-    // D4: unassigned active employees are listed (no seat); seated and inactive employees are not.
+    // D4: ordinary employees see no Unassigned list (gated by people.view_unassigned in 051).
     const un = await as(c, E, rows(c, 'select full_name from public.v_unassigned_staff order by full_name'));
     const unNames = un.ok ? un.r.map(x => x.full_name) : [];
-    check('D4', un.ok && JSON.stringify(unNames) === JSON.stringify(['HR Officer', 'Ordinary Staff', 'System Admin']),
-      `unassigned=${unNames.join('|')} err=${un.e || ''}`);
+    check('D4', un.ok && unNames.length === 0, `unassigned=${unNames.join('|')} err=${un.e || ''}`);
 
     // D5: restricted read. Only the granted HR account receives data. Others get DENIED and each attempt is audited.
     const expect = { employee: E, manager: M, ceo: C, admin: A };

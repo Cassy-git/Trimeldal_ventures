@@ -332,6 +332,7 @@ var BIZ=[
 ];
 var POS_DESC={'Mobile Money Supervisor':'Supervises daily activities, transactions and staff.','Mobile Money Cashier/Teller':'Handles deposits, withdrawals, transfers and customer transactions.'};
 var USER='';
+var ACCESS={};
 var $=function(s,r){return (r||document).querySelector(s)};
 var app=$('#app');
 
@@ -347,7 +348,8 @@ function signIn(email,pw){
  .then(function(j){
   var s={access_token:j.access_token,expires_at:j.expires_at||Math.floor(Date.now()/1000)+(j.expires_in||3600),email:j.user&&j.user.email,user_id:j.user&&j.user.id,name:null,role:null};
   var q=s.user_id?('&user_id=eq.'+encodeURIComponent(s.user_id)):'';
-  return fetch(SB+'/rest/v1/staff?select=*'+q+'&limit=1',{headers:{'apikey':KEY,'Authorization':'Bearer '+j.access_token}})
+  /* Only non-confidential columns: confidential staff data is read through get_staff_confidential (051). */
+  return fetch(SB+'/rest/v1/staff?select=user_id,staff_id,full_name,role,is_active,status'+q+'&limit=1',{headers:{'apikey':KEY,'Authorization':'Bearer '+j.access_token}})
    .then(function(r){return r.ok?r.json():[]}).catch(function(){return[]})
    .then(function(rows){
     if(!rows.length)throw new Error('This account does not have staff access.');
@@ -1052,17 +1054,18 @@ function buildOrgTree(rows){
  rows.forEach(function(r){
   var m=meta[r.position_id];
   if(!m){
-   m=meta[r.position_id]={sub:null,act:null,parent:r.reports_to_position_id||null,node:{id:'p'+r.position_id,t:r.position_title,d:r.supervisory_org_name,dep:r.department_name||null,div:r.division_name||null,unap:r.approval_status==='unapproved',h:null,a:null,acting:false,inh:true,k:[],p:null}};
+   m=meta[r.position_id]={sub:null,subSid:null,act:null,actSid:null,parent:r.reports_to_position_id||null,node:{id:'p'+r.position_id,t:r.position_title,d:r.supervisory_org_name,dep:r.department_name||null,div:r.division_name||null,unap:r.approval_status==='unapproved',h:null,sid:null,a:null,acting:false,inh:true,k:[],p:null}};
    list.push(m);
   }
   if(r.is_vacant||!r.full_name)return;
-  if(r.holder_kind==='acting')m.act=r.full_name;else m.sub=r.full_name;
+  if(r.holder_kind==='acting'){m.act=r.full_name;m.actSid=r.staff_id}else{m.sub=r.full_name;m.subSid=r.staff_id}
  });
  var roots=[];
  list.forEach(function(m){
   var n=m.node;
-  if(m.sub){n.h=m.sub;n.a=m.act;n.inh=false}
-  else if(m.act){n.h=m.act;n.acting=true;n.inh=false}
+  /* sid is the holder's staff_id. Vacant seats keep sid null, so no profile action can reach an inherited person's record. */
+  if(m.sub){n.h=m.sub;n.sid=m.subSid;n.a=m.act;n.inh=false}
+  else if(m.act){n.h=m.act;n.sid=m.actSid;n.acting=true;n.inh=false}
   NODES[n.id]=n;
   var par=meta[m.parent];
   if(par){n.p=par.node;par.node.k.push(n)}else roots.push(n);
@@ -1080,15 +1083,22 @@ function buildOrgTree(rows){
 function loadOrg(){
  return api('v_org_chart','').then(function(rows){return buildOrgTree(rows||[])});
 }
+/* The caller's people permissions. Used only to decide what to show; the database enforces every action. */
+function loadAccess(){
+ return rpc('my_people_access').catch(function(){return {}});
+}
 function orgError(e){shell('p','<div class="err" role="alert">'+esc(e.message)+'</div>')}
 function people(){
- Promise.all([loadOrg(),api('v_unassigned_staff','')]).then(function(res){
-  var root=res[0];
+ Promise.all([loadOrg(),loadAccess()]).then(function(res){
+  var root=res[0],acc=res[1]||{};
   if(!root)throw new Error('No organisation positions are set up yet.');
-  renderPeople(root,res[1]||[]);
+  if(!acc.view_unassigned)return renderPeople(root,null);
+  return api('v_unassigned_staff','').then(function(un){renderPeople(root,un||[])});
  }).catch(orgError);
 }
+/* Unassigned is shown only to people.view_unassigned holders (null means the section is hidden). */
 function renderUnassigned(rows){
+ if(!rows)return '';
  if(!rows.length)return '<section class="unassigned" aria-labelledby="ua"><h2 id="ua">Unassigned</h2><p class="muted">Every active employee has a current position.</p></section>';
  return '<section class="unassigned" aria-labelledby="ua"><h2 id="ua">Unassigned ('+rows.length+')</h2><p class="muted">Active employees without a current position assignment.</p><ul class="ulist">'+rows.map(function(r){return '<li><strong>'+esc(r.full_name)+'</strong>'+(r.employee_no?' <span class="muted">'+esc(r.employee_no)+'</span>':'')+(r.branch?' <span class="muted">· '+esc(r.branch)+'</span>':'')+'</li>'}).join('')+'</ul></section>';
 }
@@ -1161,19 +1171,24 @@ function pfKey(n){return 'tv.pf.'+n.h}
 function pfLoad(n){try{return JSON.parse(ls(pfKey(n))||'{}')}catch(e){return{}}}
 function pfSave(n,d){
  ls(pfKey(n),JSON.stringify(d));
- var patch={phone:d.phone||null,email:d.email||null,address:d.addr||null,dob:d.dob||null,gender:d.gender||null,nationality:d.nat||null,em_name:d.em_name||null,em_rel:d.em_rel||null,em_phone:d.em_phone||null,pref_name:d.useLegal===false&&d.pref?d.pref:null};
- api('staff','?full_name=eq.'+encodeURIComponent(n.h),{method:'PATCH',headers:{'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify(patch)}).catch(function(){});
- /* Sent separately so a missing work_* column (migration 004 not yet run) cannot block the home-contact sync. */
- var wpatch={work_phone:d.wphone||null,work_email:d.wemail||null,work_address:d.waddr||null};
- api('staff','?full_name=eq.'+encodeURIComponent(n.h),{method:'PATCH',headers:{'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify(wpatch)}).catch(function(){});
+ /* Server save goes through update_staff_profile (051), which checks own-record or people.edit_profile. Only keys that are set are sent, so a value that was not loaded cannot overwrite the server copy. */
+ if(!n.sid)return Promise.resolve();
+ var map={phone:'phone',email:'email',addr:'address',dob:'dob',gender:'gender',nat:'nationality',em_name:'em_name',em_rel:'em_rel',em_phone:'em_phone',wphone:'work_phone',wemail:'work_email',waddr:'work_address'},patch={};
+ Object.keys(map).forEach(function(k){if(d[k]!==undefined)patch[map[k]]=d[k]===''?null:d[k]});
+ if(d.useLegal!==undefined)patch.pref_name=d.useLegal===false&&d.pref?d.pref:null;
+ return rpc('update_staff_profile',{p_staff:n.sid,p_patch:patch}).catch(function(){});
 }
 function pref(name){try{var d=JSON.parse(ls('tv.pf.'+name)||'{}');return d.pref&&!d.useLegal?d.pref:name}catch(e){return name}}
 function profile(id){
- loadOrg().then(function(){renderProfile(id)}).catch(orgError);
+ Promise.all([loadOrg(),loadAccess()]).then(function(res){ACCESS=res[1]||{};renderProfile(id)}).catch(orgError);
 }
+var CONF_KEYS=['phone','email','addr','dob','gender','nat','em_name','em_rel','em_phone'];
 function renderProfile(id){
  var n=NODES[id];if(!n){location.hash='#/people';return}
+ var self=!!(n.sid&&ACCESS.staff_id===n.sid),canEdit=!!(n.sid&&(self||ACCESS.edit_profile)),canConf=!!(n.sid&&(self||ACCESS.read_confidential));
  var D=pfLoad(n),tab='summary',sub={job:'details',contact:'contact',personal:'info',more:'history'},ed=false,msg='',menu=false,PR,conf=null,dr=null,tlf='all';
+ /* A viewer who may not read confidential fields must not see values cached on this device by someone else. */
+ if(!canConf)CONF_KEYS.forEach(function(k){delete D[k]});
  var disp=function(){return D.useLegal===false&&D.pref?D.pref:n.h};
  function chain(){var c=[],x=n;while(x){c.push(x);x=x.p}return c}
  var TLF={all:'View All',job:'Job and Assignments',talent:'Talent and Performance'};
@@ -1286,6 +1301,7 @@ function renderProfile(id){
   '<nav class="pt" aria-label="Profile sections">'+TABS.map(function(t){return '<button data-tab="'+t[0]+'" aria-current="'+(t[0]===tab)+'">'+q(t[2])+t[1]+'</button>'}).join('')+'</nav></aside><section class="pc" id="pbody">'+body()+'</section></div>';
   shell('p',html,'');
   var m=$('#main');
+  if(!canEdit)document.querySelectorAll('#pbody #ed,#pbody #edsel,#pbody #qp,#pbody #qe').forEach(function(x){x.remove()});
   m.onclick=function(e){
    var b=e.target.closest('button');if(!b){if(menu&&!e.target.closest('.act')){menu=false;render()}return}
    if(b.dataset.tab){tab=b.dataset.tab;ed=false;msg='';menu=false;conf=null;dr=null;render()}
@@ -1300,7 +1316,7 @@ function renderProfile(id){
    else if(b.id==='gc'){tab='contact';menu=false;render()}
    else if(b.id==='gn'){tab='personal';menu=false;render()}
    else if(b.id==='chp'){menu=false;$('#pf').click()}
-   else if(b.id==='qp'||b.id==='qe'){tab='contact';sub.contact='contact';ed=true;render()}
+   else if(b.id==='qp'||b.id==='qe'){if(canEdit){tab='contact';sub.contact='contact';ed=true;render()}}
   };
   m.onchange=function(e){if(e.target.id==='tlf'){tlf=e.target.value;render()}};
   var qt=$('#qt');if(qt)qt.onclick=function(){ss('tv.focus',n.id)};
@@ -1318,9 +1334,13 @@ function renderProfile(id){
  }
  render();
  loadPR().then(function(){if(!ed&&!conf&&location.hash==='#/people/'+n.id)render()});
- /* Load saved contact details from Supabase so they show on any device; server values win when present. */
- api('staff','?select=*&full_name=eq.'+encodeURIComponent(n.h)+'&limit=1').then(function(rows){
-  var r=rows&&rows[0];if(!r)return;
+ /* Confidential values come from get_staff_confidential (only for own record or people.read_confidential); work details come from the directory columns. Server values win when present. */
+ if(!n.sid)return;
+ Promise.all([
+  canConf?rpc('get_staff_confidential',{p_staff:n.sid}).catch(function(){return null}):Promise.resolve(null),
+  api('staff','?select=pref_name,work_phone,work_email,work_address&staff_id=eq.'+encodeURIComponent(n.sid)+'&limit=1').catch(function(){return[]})
+ ]).then(function(res){
+  var r=Object.assign({},res[0]||{},(res[1]||[])[0]||{});
   var map={phone:'phone',email:'email',addr:'address',dob:'dob',gender:'gender',nat:'nationality',em_name:'em_name',em_rel:'em_rel',em_phone:'em_phone',wphone:'work_phone',wemail:'work_email',waddr:'work_address'};
   Object.keys(map).forEach(function(k){if(r[map[k]]!==undefined)D[k]=r[map[k]]==null?undefined:String(r[map[k]])});
   if(r.pref_name){D.pref=r.pref_name;D.useLegal=false}
@@ -1331,36 +1351,42 @@ function renderProfile(id){
 
 function renderStaffTab(admin){
  var m=$('#main');
- api('staff','?select=*&order=full_name.asc').then(function(rows){
+ api('staff','?select=user_id,staff_id,full_name,role,branch,is_active,status&order=full_name.asc').then(function(rows){
   var list=rows||[];
   function draw(msg,err){
    var tr=list.map(function(u){
     var act=u.is_active!==false;
-    var btns=admin?('<button class="btn o sm" data-edit="'+esc(u.user_id)+'">Edit</button>'+(u.email?' <button class="btn o sm" data-rst="'+esc(u.email)+'">Reset PW</button>':'')):'—';
-    return [esc(u.full_name||'—'),esc(u.email||'—'),'<span class="rbadge'+(u.role==='admin'?' adm':'')+'">'+esc(roleLabel(u.role))+'</span>',esc(u.branch||'Head Office'),'<span class="pillst '+(act?'':'c')+'">'+(act?'Active':'Inactive')+'</span>',btns];
+    /* Email is confidential (051). Reset PW looks it up through get_staff_confidential, so it needs people.read_confidential. */
+    var btns=admin?('<button class="btn o sm" data-edit="'+esc(u.user_id)+'">Edit</button>'+(u.staff_id?' <button class="btn o sm" data-rst="'+esc(u.staff_id)+'">Reset PW</button>':'')):'—';
+    return [esc(u.full_name||'—'),'<span class="rbadge'+(u.role==='admin'?' adm':'')+'">'+esc(roleLabel(u.role))+'</span>',esc(u.branch||'Head Office'),'<span class="pillst '+(act?'':'c')+'">'+(act?'Active':'Inactive')+'</span>',btns];
    });
    m.innerHTML='<div class="box" style="margin-top:-28px;position:relative">'+
     '<div class="fbar"><strong>'+list.length+' staff account'+(list.length===1?'':'s')+'</strong><div class="sp"></div>'+(admin?'<button class="btn p sm" id="sadd">+ Add staff</button>':'')+'</div>'+
     (msg?'<div class="toast" role="status">'+esc(msg)+'</div>':'')+
     (err?'<div class="err" role="alert">'+esc(err)+'</div>':'')+
-    table([['Name'],['Email'],['Role'],['Branch'],['Status'],['Actions']],tr,'No staff records found.')+
+    table([['Name'],['Role'],['Branch'],['Status'],['Actions']],tr,'No staff records found.')+
     '</div>'+
     '<dialog id="sd"><form method="dialog" id="sf"><h2 id="sdt">Edit staff</h2><input type="hidden" id="sid"><label for="snm">Full name</label><input class="in" id="snm" required><label for="sem">Email</label><input class="in" id="sem" type="email" placeholder="name@company.com"><label for="srl">Role</label><select class="in" id="srl">'+Object.keys(ROLES).map(function(k){return '<option value="'+k+'">'+ROLES[k]+'</option>'}).join('')+'</select><label for="sbr">Branch</label><input class="in" id="sbr" value="Head Office"><label class="keep" id="sactw"><input type="checkbox" id="sact" checked> Account active</label><div id="suidw" hidden><label for="suid">Supabase Auth User UUID</label><input class="in" id="suid" placeholder="Paste user UUID from Supabase Auth"></div><div id="se" style="color:#B3261E;font-size:14px;min-height:20px;margin-bottom:8px" role="alert"></div><div class="dacts"><button class="btn o" type="button" id="sx">Cancel</button><button class="btn p" type="submit">Save</button></div></form></dialog>';
    if(!admin)return;
    var dl=$('#sd');
    $('#sx').onclick=function(){dl.close()};
    if($('#sadd'))$('#sadd').onclick=function(){
-    $('#sdt').textContent='Add staff member';$('#sid').value='';$('#snm').value='';$('#sem').value='';$('#srl').value='loan_officer';$('#sbr').value='Head Office';$('#sact').checked=true;$('#suidw').hidden=false;$('#suid').value='';$('#se').textContent='';dl.showModal();$('#snm').focus();
+    $('#sdt').textContent='Add staff member';$('#sid').value='';$('#snm').value='';$('#sem').value='';$('#sem').placeholder='name@company.com';$('#srl').value='loan_officer';$('#sbr').value='Head Office';$('#sact').checked=true;$('#suidw').hidden=false;$('#suid').value='';$('#se').textContent='';dl.showModal();$('#snm').focus();
    };
    m.querySelectorAll('[data-edit]').forEach(function(b){b.onclick=function(){
     var u=list.filter(function(x){return String(x.user_id)===b.dataset.edit})[0];if(!u)return;
-    $('#sdt').textContent='Edit staff member';$('#sid').value=u.user_id;$('#snm').value=u.full_name||'';$('#sem').value=u.email||'';$('#srl').value=u.role||'loan_officer';$('#sbr').value=u.branch||'Head Office';$('#sact').checked=u.is_active!==false;$('#suidw').hidden=true;$('#se').textContent='';dl.showModal();
+    $('#sdt').textContent='Edit staff member';$('#sid').value=u.user_id;$('#snm').value=u.full_name||'';$('#sem').value='';$('#sem').placeholder='Leave blank to keep the current email';$('#srl').value=u.role||'loan_officer';$('#sbr').value=u.branch||'Head Office';$('#sact').checked=u.is_active!==false;$('#suidw').hidden=true;$('#se').textContent='';dl.showModal();
    }});
    m.querySelectorAll('[data-rst]').forEach(function(b){b.onclick=function(){
-    b.disabled=true;recoverPassword(b.dataset.rst).then(function(){draw('Password reset email sent to '+b.dataset.rst)}).catch(function(e){draw('',e.message)});
+    b.disabled=true;rpc('get_staff_confidential',{p_staff:b.dataset.rst}).then(function(r){
+     if(!r||!r.email)throw new Error('No email address on file for this account.');
+     return recoverPassword(r.email);
+    }).then(function(){draw('Password reset email sent.')}).catch(function(e){draw('',e.message)});
    }});
    $('#sf').addEventListener('submit',function(ev){ev.preventDefault();
-    var id=$('#sid').value,payload={full_name:$('#snm').value.trim(),email:$('#sem').value.trim()||null,role:$('#srl').value,branch:$('#sbr').value.trim()||'Head Office',is_active:$('#sact').checked};
+    var id=$('#sid').value,em=$('#sem').value.trim(),payload={full_name:$('#snm').value.trim(),role:$('#srl').value,branch:$('#sbr').value.trim()||'Head Office',is_active:$('#sact').checked};
+    /* When editing, a blank email keeps the stored address (the form does not load it). */
+    if(em||!id)payload.email=em||null;
     if(!payload.full_name){$('#se').textContent='Full name is required.';return}
     var req;
     if(id){req=api('staff','?user_id=eq.'+encodeURIComponent(id),{method:'PATCH',headers:{'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify(payload)})}
