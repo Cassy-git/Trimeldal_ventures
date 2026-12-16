@@ -251,6 +251,24 @@ main.pmain{max-width:none;padding:0;background:#F1ECF7}
 .dnote{margin:16px 0 0;padding:14px 16px;border-radius:12px;font-size:14px;font-weight:600;line-height:1.5}
 .dnote.warn{background:#FFF1D6;color:#7A4B00}
 .dnote.ok{background:#E3F6F0;color:#1F7A66}
+.dposlist{display:flex;flex-direction:column;gap:10px}
+.dposopt{display:flex;gap:12px;align-items:center;padding:14px 16px;border:1.5px solid #DDD3E8;border-radius:12px;cursor:pointer}
+.dposopt:has(input:checked){border-color:#3DBFA0;background:#E3F6F0}
+.dposopt input{margin:0}
+.dposopt.off{opacity:.55;cursor:not-allowed}
+.dposopt b{display:block;font-size:14px;color:#261339}
+.dposopt small{font-size:12px;color:#5E4E70}
+.dcbtn.o:disabled{opacity:.55;cursor:default}
+.jplist .in{width:100%;box-sizing:border-box;height:44px;margin-top:16px;padding:0 14px;border:1.5px solid #B9AACB;border-radius:10px}
+.jplist .dcbtn{width:100%;margin-top:18px;box-sizing:border-box}
+.jpitem{display:block;margin-top:10px;padding:14px 16px;border:1.5px solid #DDD3E8;border-radius:12px;color:#261339;text-decoration:none}
+.jpitem b{display:block;font-size:14px}
+.jpitem small{font-size:12px;color:#5E4E70}
+.jpitem.on{border-color:#3DBFA0;background:#E3F6F0}
+.jpdetail h2{font-size:26px}
+.jpdetail .dcbtns{margin-top:18px}
+.jpsec{margin:24px 0 8px;font-size:12px;font-weight:800;letter-spacing:.16em;color:#5E4E70}
+.jpdetail .ulist{margin:0;padding-left:18px;font-size:14px;line-height:1.7;color:#261339}
 @media (max-width:860px){
 .top.ptop{padding:12px 20px;gap:10px 16px;min-height:0;flex-wrap:wrap}
 .top.ptop .brand{margin-right:auto}
@@ -1213,73 +1231,134 @@ function peopleShell(active,body,hero){
  shell('p','<div class="pwork">'+body+'</div>',hero,'PEOPLE',{people:true,section:active});
 }
 function todayIso(){var n=new Date();return n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0')+'-'+String(n.getDate()).padStart(2,'0')}
-/* Employees (#/people/employees). Read-only: the list and each person's assignment history. Assign, transfer and promote are not built yet.
-   Only active employees appear, because v_staff_directory returns only them. */
-function employeesPage(staffId){
+/* Employees (#/people/employees). Only active employees appear, because v_staff_directory returns only them.
+   The assignment panel submits a request (submit_position_request). Nothing changes until the request is approved, reviewed by HR and applied. */
+function employeesPage(staffId,opt){
  Promise.all([
   api('v_staff_directory','?select=staff_id,employee_no,full_name,branch,work_email&order=full_name.asc'),
   api('position_assignments','?select=id,position_id,staff_id,kind,effective_start,effective_end&order=effective_start.desc'),
-  api('positions','?select=id,title,department_id'),
-  api('departments','?select=id,name')
- ]).then(function(r){renderEmployees(staffId||'',{staff:r[0]||[],assigns:r[1]||[],positions:r[2]||[],depts:r[3]||[]})}).catch(orgError);
+  api('positions','?select=id,title,department_id,division_id,workflow_state&order=title.asc'),
+  api('departments','?select=id,name,division_id'),
+  api('v_division_structure','?select=division_id,division_name,is_active&order=division_name.asc'),
+  rpc('has_permission',{p_code:'org.manage_appointments'}).catch(function(){return false})
+ ]).then(function(r){renderEmployees(staffId||'',{staff:r[0]||[],assigns:r[1]||[],positions:r[2]||[],depts:r[3]||[],divisions:r[4]||[],canAssign:r[5]===true},opt||{})}).catch(orgError);
 }
-function renderEmployees(staffId,d){
- var today=todayIso(),posOf={},deptName={},current={},stat=function(label,val,sub){return '<div class="dstat"><div class="dlab">'+label+'</div><div class="dval">'+val+'</div>'+(sub?'<div class="dsub">'+sub+'</div>':'')+'<div class="dbar" aria-hidden="true"></div></div>'};
+function renderEmployees(staffId,d,opt){
+ var today=todayIso(),posOf={},deptName={},deptDiv={},divName={},current={},stat=function(label,val,sub){return '<div class="dstat"><div class="dlab">'+label+'</div><div class="dval">'+val+'</div>'+(sub?'<div class="dsub">'+sub+'</div>':'')+'<div class="dbar" aria-hidden="true"></div></div>'};
  d.positions.forEach(function(p){posOf[p.id]=p});
- d.depts.forEach(function(x){deptName[x.id]=x.name});
+ d.depts.forEach(function(x){deptName[x.id]=x.name;deptDiv[x.id]=x.division_id});
+ d.divisions.forEach(function(x){divName[x.division_id]=x.division_name});
  d.assigns.forEach(function(a){
   var live=a.effective_start<=today&&(!a.effective_end||a.effective_end>=today);
   if(live&&(!current[a.staff_id]||(current[a.staff_id].kind!=='substantive'&&a.kind==='substantive')))current[a.staff_id]=a;
  });
+ /* A position belongs to a division directly, or through its department. */
+ function divIdOfPos(p){return p?(p.division_id||(p.department_id&&deptDiv[p.department_id])||''):''}
  function posTitle(a){var p=a&&posOf[a.position_id];return p?p.title:''}
  function deptOf(a){var p=a&&posOf[a.position_id];return p&&p.department_id&&deptName[p.department_id]?deptName[p.department_id]:''}
+ function divIdOf(a){return divIdOfPos(a&&posOf[a.position_id])}
+ function divOf(a){var id=divIdOf(a);return id&&divName[id]?divName[id]:''}
  function typeOf(a){return a?(a.kind==='substantive'?'Substantive':'Acting'):''}
+ function kv(k,v){return '<div class="dperm"><span>'+k+'</span><b>'+v+'</b></div>'}
  var staff=d.staff,assignedCount=staff.filter(function(x){return current[x.staff_id]}).length;
  var actingCount=staff.filter(function(x){var c=current[x.staff_id];return c&&c.kind!=='substantive'}).length;
- var stats='<div class="dstats">'+stat('EMPLOYEES',staff.length)+stat('ASSIGNED',assignedCount)+stat('UNASSIGNED',staff.length-assignedCount,'No current position')+stat('ACTING',actingCount)+'</div>';
- var hero,body;
- var person=staffId?staff.filter(function(x){return x.staff_id===staffId})[0]:null;
- if(staffId&&!person){
-  hero='<section class="phero"><div class="stack"><div class="eyebrow">PEOPLE MANAGEMENT</div><h1>Employee.</h1></div></section>';
-  body='<div class="crumb"><a href="#/people/employees">Employees</a></div><section class="box"><p class="mut">This employee was not found or is not active.</p></section>';
- }else if(person){
-  var c=current[person.staff_id],hist=d.assigns.filter(function(a){return a.staff_id===person.staff_id});
-  hero='<section class="phero"><div class="stack"><div class="eyebrow">EMPLOYEE</div><h1>'+esc(person.full_name)+'.</h1><p>'+esc(person.employee_no||'No employee number')+'</p></div></section>';
-  var summary='<section class="dpanel" aria-labelledby="eSum"><h2 id="eSum">Current position</h2>'+
-   '<div class="dperm"><span>Position</span><b>'+(c?esc(posTitle(c)||'Unknown position'):'Unassigned')+'</b></div>'+
-   '<div class="dperm"><span>Department</span><b>'+(c&&deptOf(c)?esc(deptOf(c)):'—')+'</b></div>'+
-   '<div class="dperm"><span>Type</span><b>'+(c?typeOf(c):'—')+'</b></div>'+
-   '<div class="dperm"><span>Branch</span><b>'+(person.branch?esc(person.branch):'—')+'</b></div>'+
-   '<div class="dperm"><span>Work email</span><b>'+(person.work_email?esc(person.work_email):'—')+'</b></div>'+
-   '<p class="dnote ok">Employee changes (assign, transfer, promote) are not available yet. This view is read-only.</p></section>';
-  var histRows=hist.map(function(a){return [esc(posTitle(a)||'Unknown position'),esc(deptOf(a)||'—'),typeOf(a),esc(a.effective_start),a.effective_end?esc(a.effective_end):'<span class="pillst">Current</span>']});
-  var histPanel='<section class="dpanel" aria-labelledby="eHist"><h2 id="eHist">Assignment history</h2>'+table([['Position'],['Department'],['Type'],['From'],['To']],histRows,'No position assignments yet.')+'</section>';
-  body='<div class="crumb"><a href="#/people/employees">Employees</a><span aria-hidden="true">/</span><span>'+esc(person.full_name)+'</span></div><div class="dgrid"><div class="dmain">'+histPanel+'</div><div class="dside">'+summary+'</div></div>';
- }else{
-  hero='<section class="phero"><div class="stack"><div class="eyebrow">PEOPLE MANAGEMENT</div><h1>Employees.</h1><p>Active employees and their current positions. Read-only.</p></div></section>';
-  var rows=staff.map(function(x){
-   var c=current[x.staff_id];
+ var stats='<div class="dstats">'+stat('EMPLOYEES',staff.length)+stat('ASSIGNED',assignedCount)+stat('UNASSIGNED',staff.length-assignedCount,'Shown to permitted staff')+stat('ACTING APPOINTMENTS',actingCount)+'</div>';
+ var msg=opt.msg?'<p class="dnote ok" role="status">'+esc(opt.msg)+'</p>':'';
+  var hero='<section class="phero"><div class="stack"><div class="eyebrow">PEOPLE MANAGEMENT</div><h1>Employees.</h1><p>Employee records and which position each person holds.</p></div></section>';
+  var person=staffId?staff.filter(function(x){return x.staff_id===staffId})[0]:null,c=person?current[person.staff_id]:null,side,history='';
+  var notFound=staffId&&!person?'<div class="err" role="alert">This employee was not found or is not active.</div>':'';
+  var divOpts=d.divisions.map(function(x){return '<option value="'+esc(x.division_id)+'">'+esc(x.division_name)+'</option>'}).join('');
+  var occupied={};
+  d.assigns.forEach(function(a){if(a.kind==='substantive'&&a.effective_start<=today&&(!a.effective_end||a.effective_end>=today))occupied[a.position_id]=true});
+  if(!person){
+   side='<section class="dpanel" aria-labelledby="eAsg"><h2 id="eAsg">Assign to a position</h2><p class="mut">Select an employee in the list to view their history or assign a position.</p></section>';
+  }else{
+  var hist=d.assigns.filter(function(a){return a.staff_id===person.staff_id});
+   var first=hist.length?hist[hist.length-1].id:null;
+   var histRows=hist.map(function(a){return [esc(posTitle(a)||'Unknown position'),esc(a.effective_start),a.effective_end?esc(a.effective_end):'Current','<span class="pillst">'+(a.id===first?'Hire':'Transfer')+'</span>']});
+   history='<section class="dpanel" aria-labelledby="eHist"><h2 id="eHist">Assignment history</h2><p class="mut">Past positions are kept for each employee.</p>'+table([['Position'],['From'],['To'],['Action']],histRows,'No position assignments yet.')+'</section>';
+   var divInfo='<div class="dperm"><span>Division</span><b>'+esc(divOf(c)||(c?'No division':'No current position'))+'</b></div>';
+   if(!d.canAssign){
+    side='<section class="dpanel" aria-labelledby="eAsg"><h2 id="eAsg">Assign to a position</h2>'+divInfo+'<p class="dnote">View only. Assigning, transferring and promoting need the appointments permission.</p></section>';
+   }else{
+    var cards=d.positions.filter(function(p){return p.workflow_state==='approved_open'&&(!c||p.id!==c.position_id)}).map(function(p){
+     var occ=!!occupied[p.id];
+     return '<label class="dposopt'+(occ?' off':'')+'"><input type="radio" name="position" value="'+esc(p.id)+'"'+(occ?' disabled':'')+'><span><b>'+esc(p.title)+'</b><small>'+esc(deptName[p.department_id]||'No department')+', '+(occ?'Occupied':'vacant')+'</small></span></label>';
+    }).join('')||'<p class="mut">No approved positions are open.</p>';
+    side='<section class="dpanel" aria-labelledby="eAsg"><h2 id="eAsg">Assign to a position</h2>'+divInfo+'<p class="mut">'+esc(person.full_name)+' ('+(c?'assigned':'unassigned')+')</p>'+
+    '<form id="asgForm" novalidate>'+
+     '<div class="dcfield"><label>Position</label><div class="dposlist">'+cards+'</div></div>'+
+    '<div class="dcfield"><label for="asgKind">Type</label><select class="in" id="asgKind" name="kind"><option value="substantive">Substantive</option><option value="acting">Acting</option></select></div>'+
+    '<div class="dcfield"><label for="asgFrom">Effective from</label><input class="in" id="asgFrom" name="from" type="date" value="'+today+'" required></div>'+
+    '<div class="dcfield"><label for="asgTo">Effective to (optional)</label><input class="in" id="asgTo" name="to" type="date"></div>'+
+    '<div class="dcfield"><label for="asgReason">Reason (at least 20 characters, recorded in the audit trail)</label><textarea class="in" id="asgReason" name="reason" rows="3" required minlength="20"></textarea></div>'+
+    '<div id="asgErr" class="err" role="alert" style="display:none"></div>'+
+     '<div class="dcbtns">'+
+     '<button class="dcbtn p" type="button" data-change="appointment"'+(c?' disabled':'')+'>Assign</button>'+
+     '<button class="dcbtn o" type="button" data-change="transfer"'+(c?'':' disabled')+'>Transfer</button>'+
+     '<button class="dcbtn o" type="button" data-change="promotion"'+(c?'':' disabled')+'>Promote</button>'+
+     '</div></form>'+
+     '<p class="dnote ok">Acting appointments are temporary and show on the chart as acting.</p></section>';
+  }
+ }
+  var listPanel='<section class="dpanel dlist" aria-labelledby="empList"><div class="dtools"><h2 id="empList">All employees</h2><div class="dfilters">'+
+   '<input class="in" type="search" id="empQ" placeholder="Search employees" aria-label="Search employees">'+
+   '<select class="in" id="empDiv" aria-label="Filter by division"><option value="">All divisions</option><option value="__none">No Division</option>'+divOpts+'</select>'+
+   '</div></div><div id="empTbl"></div></section>';
+  peopleShell('employees',notFound+stats+msg+'<div class="dgrid"><div class="dmain">'+listPanel+history+'</div><div class="dside">'+side+'</div></div>',hero);
+  var q=document.getElementById('empQ'),sel=document.getElementById('empDiv');
+  var rowOf=function(x){
+   var cur=current[x.staff_id];
    return [
     '<a href="#/people/employees/'+esc(x.staff_id)+'"><b>'+esc(x.full_name)+'</b></a>',
     esc(x.employee_no||'—'),
-    c?esc(posTitle(c)||'Unknown position'):'<span class="pillst v">Unassigned</span>',
-    c&&deptOf(c)?esc(deptOf(c)):'—',
-    c?typeOf(c):'—',
-    c?esc(c.effective_start):'—'
+    cur?esc(posTitle(cur)||'Unknown position'):'<span class="pillst v">No position</span>',
+    cur&&deptOf(cur)?esc(deptOf(cur)):'—',
+    cur?'<span class="pillst">Active</span>':'<span class="pillst v">Unassigned</span>'
    ];
-  });
-  body='<section class="dpanel dlist" aria-labelledby="empList"><div class="dtools"><h2 id="empList">All employees</h2><div class="dfilters"><input class="in" type="search" id="empQ" placeholder="Search by name or ID" aria-label="Search employees"></div></div><div id="empTbl">'+table([['Employee'],['ID'],['Position'],['Department'],['Type'],['Start']],rows,'No active employees found.')+'</div></section>';
-  body=stats+'<div class="dgrid"><div class="dmain">'+body+'</div></div>';
-  peopleShell('employees',body,hero);
-  var q=document.getElementById('empQ');
-  if(q)q.addEventListener('input',function(){
-   var ql=q.value.trim().toLowerCase();
-   var keep=staff.map(function(x,i){return {x:x,r:rows[i]}}).filter(function(o){return !ql||((o.x.full_name||'')+' '+(o.x.employee_no||'')).toLowerCase().indexOf(ql)>-1});
-   document.getElementById('empTbl').innerHTML=table([['Employee'],['ID'],['Position'],['Department'],['Type'],['Start']],keep.map(function(o){return o.r}),'No employees match your search.');
-  });
-  return;
- }
- peopleShell('employees',body,hero);
+  };
+  var cols=[['Employee'],['ID'],['Position'],['Department'],['Status']];
+  var draw=function(){
+   var ql=(q.value||'').trim().toLowerCase(),dv=sel.value;
+   var keep=staff.filter(function(x){
+    var cur=current[x.staff_id],did=cur?divIdOf(cur):'';
+    if(dv==='__none'&&did)return false;
+    if(dv&&dv!=='__none'&&did!==dv)return false;
+    return !ql||((x.full_name||'')+' '+(x.employee_no||'')).toLowerCase().indexOf(ql)>-1;
+   });
+   document.getElementById('empTbl').innerHTML=table(cols,keep.map(rowOf),staff.length?'No employees match your filters.':'No active employees found.');
+  };
+  q.addEventListener('input',draw);
+  sel.addEventListener('change',draw);
+  draw();
+ var f=document.getElementById('asgForm');
+ if(f)f.querySelectorAll('button[data-change]').forEach(function(b){
+  b.addEventListener('click',function(){asgSubmit(f,c,person,b.getAttribute('data-change'),occupied)});
+ });
+}
+/* Submits an assignment request. It does not change the assignment table. A transfer or promotion is a single movement request
+   that the database applies atomically, so the employee always keeps an assignment if the new one fails. */
+function asgSubmit(f,c,person,change,occupied){
+ var fv=function(k){var el=f.elements.namedItem(k);return el&&el.value?el.value.trim():''};
+ var err=function(m){var el=document.getElementById('asgErr');el.textContent=m;el.style.display='block'};
+ var pos=fv('position'),kind=fv('kind'),from=fv('from'),to=fv('to'),reason=fv('reason');
+ if(!pos)return err('Select a position.');
+ if(c&&pos===c.position_id)return err('Choose a different position from the current one.');
+ if(change==='appointment'&&c)return err('This employee already holds a position. Use Transfer or Promote.');
+ if(change!=='appointment'&&!c)return err('Assign a position first. Transfer and Promote need a current position.');
+ if(occupied&&occupied[pos])return err('This position is already occupied. Choose a vacant position.');
+ if(!from)return err('Enter the effective start date.');
+ if(change!=='appointment'&&c&&from<=c.effective_start)return err('The new effective date must be later than '+c.effective_start+', the start of the current assignment.');
+ if(to&&to<from)return err('The effective end date cannot be before the start date.');
+ if(reason.length<20)return err('Give a reason of at least 20 characters. It is recorded in the audit trail.');
+ var payload={kind:kind,effective_start:from,effective_end:to||null};
+ var args={p_kind:'appointment',p_position:pos,p_target_staff:person.staff_id,p_assignment:null,p_payload:payload,p_reason:reason,p_requires_dual:false};
+ if(c){args.p_kind='movement';payload.prior_assignment_id=c.id;payload.change=change}
+ var btns=f.querySelectorAll('button[data-change]'),was=[];
+ btns.forEach(function(b){was.push(b.disabled);b.disabled=true});
+ rpc('submit_position_request',args)
+  .then(function(){employeesPage(person.staff_id,{msg:'Submitted for approval. Nothing changes until the request is approved, reviewed by HR and applied.'})})
+  .catch(function(e){btns.forEach(function(b,i){b.disabled=was[i]});err(e.message)});
 }
 var JP_LEVELS=['Executive','Senior management','Middle management','Supervisory','Operational'];
 var JP_FLASH=null;
@@ -1300,7 +1379,6 @@ function renderJobProfiles(canManage,d,opt){
  var msgText=opt.msg||(flash&&flash.msg),isErr=opt.err||(flash&&flash.err);
  var msg=msgText?'<div class="'+(isErr?'err':'okmsg')+'" role="status">'+esc(msgText)+'</div>':'';
  var cur=opt.id?byId[opt.id]:null;
- var stat=function(label,val,sub){return '<div class="dstat"><div class="dlab">'+label+'</div><div class="dval">'+val+'</div>'+(sub?'<div class="dsub">'+sub+'</div>':'')+'<div class="dbar" aria-hidden="true"></div></div>'};
  var crumb='<div class="crumb"><a href="#/people/job-profiles">Job Profiles</a>';
  var hero,body;
  if(opt.creating||(cur&&opt.edit)){
@@ -1342,31 +1420,36 @@ function renderJobProfiles(canManage,d,opt){
   });
   return;
  }
- if(cur){
-  hero='<section class="phero"><div class="stack"><div class="eyebrow">JOB PROFILE</div><h1>'+esc(cur.name)+'.</h1><p>'+esc(cur.job_family||'No job family set')+'</p></div>'+(canManage?'<a class="dnew" href="#/people/job-profiles/'+esc(cur.id)+'/edit">Edit</a>':'')+'</section>';
-  var lst=function(a){return a&&a.length?'<ul class="ulist">'+a.map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul>':'<p class="mut">None recorded.</p>'};
-  body=crumb+'</div>'+msg+'<div class="dgrid"><div class="dmain"><section class="dpanel" aria-labelledby="jpResp"><h2 id="jpResp">Responsibilities</h2>'+lst(cur.responsibilities)+'</section>'+
-   '<section class="dpanel" aria-labelledby="jpQual2"><h2 id="jpQual2">Required qualifications</h2>'+lst(cur.required_qualifications)+'</section>'+
-   '<section class="dpanel" aria-labelledby="jpSkills2"><h2 id="jpSkills2">Skills</h2>'+lst(cur.skills)+'</section></div>'+
-   '<div class="dside"><section class="dpanel" aria-labelledby="jpFacts"><h2 id="jpFacts">Details</h2>'+
+ var lst=function(a){return a&&a.length?'<ul class="ulist">'+a.map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul>':'<p class="mut">None recorded.</p>'};
+ var notFound=opt.id&&!cur?'<div class="err" role="alert">This job profile was not found.</div>':'';
+ var main=cur?
+  '<section class="dpanel jpdetail" aria-labelledby="jpTitle"><div class="dtools"><div><h2 id="jpTitle">'+esc(cur.name)+(cur.is_active?'':' <span class="pillst o">Inactive</span>')+'</h2><p class="mut">Job family: '+esc(cur.job_family||'Not set')+'</p></div>'+
+   '<div class="dfilters">'+(canManage?'<a class="dcbtn o" href="#/people/job-profiles/'+esc(cur.id)+'/edit">Edit profile</a>':'')+
+   '<button class="dcbtn o" type="button" disabled title="Linking job profiles to positions is not available yet">Use for new position</button></div></div>'+
    '<div class="dperm"><span>Management level</span><b>'+esc(cur.management_level)+'</b></div>'+
    '<div class="dperm"><span>Compensation grade</span><b>'+(cur.compensation_grade?esc(cur.compensation_grade):'Not set')+'</b></div>'+
-   '<div class="dperm"><span>Minimum experience</span><b>'+(cur.minimum_experience_years==null?'Not set':esc(cur.minimum_experience_years)+' years')+'</b></div>'+
-   '<div class="dperm"><span>Used by</span><b>'+(uses[cur.id]||0)+' positions</b></div>'+
-   '<div class="dperm"><span>Status</span><b>'+(cur.is_active?'Active':'Inactive')+'</b></div>'+
-   '<p class="dnote ok">A job profile does not give approval authority.</p></section></div></div>';
-  peopleShell('job-profiles',body,hero);
-  return;
- }
- var active=d.profiles.filter(function(p){return p.is_active}).length;
- var notFound=opt.id?'<div class="err" role="alert">This job profile was not found.</div>':'';
- hero='<section class="phero"><div class="stack"><div class="eyebrow">PEOPLE MANAGEMENT</div><h1>Job Profiles.</h1><p>Standard responsibilities, qualifications and skills for each kind of role.</p></div>'+(canManage?'<a class="dnew" href="#/people/job-profiles/new">New job profile</a>':'')+'</section>';
- var stats='<div class="dstats">'+stat('PROFILES',d.profiles.length)+stat('ACTIVE',active)+stat('LINKED TO POSITIONS',Object.keys(uses).length,'Linking is not built yet')+'</div>';
- var rows=d.profiles.map(function(p){
-  return ['<a href="#/people/job-profiles/'+esc(p.id)+'"><b>'+esc(p.name)+'</b></a>',esc(p.job_family||'—'),esc(p.management_level),esc(p.compensation_grade||'—'),uses[p.id]||0,p.is_active?'<span class="pillst">Active</span>':'<span class="pillst o">Inactive</span>'];
- });
- body=msg+notFound+stats+'<section class="dpanel dlist" aria-labelledby="jpList"><h2 id="jpList">All job profiles</h2>'+table([['Job profile'],['Job family'],['Management level'],['Grade'],['Used by',1],['Status']],rows,'No job profiles have been created yet.')+'</section>';
+   '<div class="dperm"><span>Used by</span><b>'+(uses[cur.id]?uses[cur.id]+' position'+(uses[cur.id]===1?'':'s'):'Not linked yet')+'</b></div>'+
+   '<h3 class="jpsec">Responsibilities</h3>'+lst(cur.responsibilities)+
+   '<h3 class="jpsec">Required qualifications</h3>'+lst(cur.required_qualifications)+
+   '<h3 class="jpsec">Skills</h3>'+lst(cur.skills)+
+   '<p class="dnote warn">A job profile describes the work. It does not give approval authority. Authority is granted separately.</p></section>'
+  :'<section class="dpanel"><h2>Select a job profile</h2><p class="mut">Choose a job profile on the left to see its responsibilities, qualifications and skills.</p></section>';
+ var items=d.profiles.map(function(p){
+  var n=uses[p.id]||0;
+  return '<a class="jpitem'+(cur&&cur.id===p.id?' on':'')+'" href="#/people/job-profiles/'+esc(p.id)+'"><b>'+esc(p.name)+'</b><small>'+(n?n+' position'+(n===1?'':'s'):'Not linked yet')+'</small></a>';
+ }).join('')||'<p class="mut">No job profiles have been created yet.</p>';
+ var side='<section class="dpanel dlist" aria-labelledby="jpList"><h2 id="jpList">Job profiles</h2>'+
+  '<input class="in" type="search" id="jpQ" placeholder="Search job profiles" aria-label="Search job profiles">'+
+  '<div id="jpItems">'+items+'</div>'+
+  (canManage?'<div class="dcbtns"><a class="dcbtn p" href="#/people/job-profiles/new">Create job profile</a></div>':'')+'</section>';
+ hero='<section class="phero"><div class="stack"><div class="eyebrow">JOB ARCHITECTURE</div><h1>Job profiles.</h1><p>Reusable descriptions of what a position involves, shared by many positions.</p></div>'+(canManage?'<a class="dnew" href="#/people/job-profiles/new">Create job profile</a>':'')+'</section>';
+ body=msg+notFound+'<div class="dgrid"><div class="dside">'+side+'</div><div class="dmain">'+main+'</div></div>';
  peopleShell('job-profiles',body,hero);
+ var jq=document.getElementById('jpQ');
+ if(jq)jq.addEventListener('input',function(){
+  var ql=jq.value.trim().toLowerCase();
+  document.querySelectorAll('#jpItems .jpitem').forEach(function(el){el.style.display=!ql||el.textContent.toLowerCase().indexOf(ql)>-1?'':'none'});
+ });
 }
 /* Positions workspace. Live data only: positions, departments, supervisory orgs and current holders.
    Job profiles, seats, Save draft and the approvals inbox have no backend yet and are shown as not connected. */
@@ -2203,7 +2286,9 @@ else if(parts[0]==='people'&&parts[1]==='employees')employeesPage(parts[2]||'');
  else if(parts[0]==='w')workplace(parts[1]);
  else location.hash='#/workplaces';
  if(typeof mountBell==='function')mountBell();
- document.title=(h==='login'?'Sign in':h==='forgot'?'Forgot password':h==='reset'?'Reset password':h==='company'?'Company Overview':h==='shareholders'?'Shareholders':h==='finance'?'Company Finance':h==='projects'?'Projects':h==='requests'?'Requests & Approvals':h==='reports'?'Company Reports':h==='people'?'People Management':h==='me'?'My Profile':h==='divisions'?'Divisions':h==='people/divisions'?'Divisions':h==='people/divisions/new'?'Create division':h==='people/departments'?'Departments':h==='people/positions'?'Positions':h==='people/employees'?'Employees':h==='people/job-profiles'?'Job Profiles':parts[0]==='notifications'?'Notifications':parts[0]==='project'?'Project':parts[1]==='financial'?'Trimeldal Loans':'Workplaces')+' | Trimeldal Ventures Limited';
+ var peopleTitles={divisions:'Divisions',departments:'Departments',positions:'Positions',employees:'Employees','job-profiles':'Job Profiles'};
+ var peopleTitle=parts[0]==='people'&&Object.prototype.hasOwnProperty.call(peopleTitles,parts[1])?peopleTitles[parts[1]]:null;
+ document.title=(h==='login'?'Sign in':h==='forgot'?'Forgot password':h==='reset'?'Reset password':h==='company'?'Company Overview':h==='shareholders'?'Shareholders':h==='finance'?'Company Finance':h==='projects'?'Projects':h==='requests'?'Requests & Approvals':h==='reports'?'Company Reports':h==='people'?'People Management':h==='me'?'My Profile':h==='divisions'?'Divisions':h==='people/divisions/new'?'Create division':peopleTitle?peopleTitle:parts[0]==='notifications'?'Notifications':parts[0]==='project'?'Project':parts[1]==='financial'?'Trimeldal Loans':'Workplaces')+' | Trimeldal Ventures Limited';
 }
 window.addEventListener('hashchange',route);
 document.addEventListener('keydown',function(e){
