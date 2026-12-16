@@ -3,6 +3,7 @@ const path = require('path');
 const os = require('os');
 const EmbeddedPostgres = require('embedded-postgres').default;
 const { Client } = require('pg');
+const { provisionWorkflowActors, createApprovedPosition } = require('./helpers/position-workflow');
 
 // Applies every migration to an empty embedded Postgres and tests 055 (division leadership).
 // Isolated data directory and port; no dev or production access.
@@ -84,12 +85,14 @@ const denied = (r) => !r.ok && /required|row-level security|42501/.test(r.e);
       ($1,'org.manage_divisions',$2,'Division management (test fixture)'),
       ($3,'org.manage_appointments',$2,'Appointments (test fixture)')`, [sH, sA, sP]);
 
+    await provisionWorkflowActors(c, sA);
     // Fixture: a supervisory org, a Corporate head seat, and a Financial head seat (for cross-division checks).
+    // Seats are created through the position workflow; divisions are derived from each department.
     const org = (await c.query(`insert into public.supervisory_orgs(name,is_executive) values ('Test Executive Office',true) returning id`)).rows[0].id;
-    const headCorp = (await c.query(`insert into public.positions(title,supervisory_org_id,is_approver,division_id,approval_status)
-      values ('Head of Corporate',$1,true,'corporate','approved') returning id`, [org])).rows[0].id;
-    const headFin = (await c.query(`insert into public.positions(title,supervisory_org_id,is_approver,division_id,approval_status)
-      values ('Head of Financial',$1,true,'financial','approved') returning id`, [org])).rows[0].id;
+    const deptCorp = (await c.query(`insert into public.departments(name,division_id,status) values ('Leadership Corporate Dept','corporate','active') returning id`)).rows[0].id;
+    const deptFin = (await c.query(`insert into public.departments(name,division_id,status) values ('Leadership Financial Dept','financial','active') returning id`)).rows[0].id;
+    const headCorp = await createApprovedPosition(c, { title: 'Head of Corporate', supervisory_org_id: org, department_id: deptCorp, is_approver: true });
+    const headFin = await createApprovedPosition(c, { title: 'Head of Financial', supervisory_org_id: org, department_id: deptFin, is_approver: true });
 
     // L1: the new reads are closed to anonymous callers.
     const anonHist = await as(c, null, async () => (await c.query(`select * from public.v_division_head_history`)).rows);
@@ -152,11 +155,13 @@ const denied = (r) => !r.ok && /required|row-level security|42501/.test(r.e);
     check('L8', !selfRev.ok && !sameDay.ok && /starts today/.test(sameDay.e) && rev.ok && denied(mAfter) && !revAgain.ok && /no active/.test(revAgain.e) && mRows === 1,
       `selfRevoke=${selfRev.ok ? 'ALLOWED' : 'REJECTED'} sameDay=${sameDay.ok ? 'ALLOWED' : 'REJECTED'} revoked=${rev.ok} afterRevoke=${mAfter.ok ? 'CREATED' : 'DENIED'} rowsKept=${mRows}`);
 
-    // L9: the grant list is visible to active staff and shows current status. Anonymous cannot read it.
-    const grants = await as(c, E, async () => (await c.query(`select full_name, is_current from public.v_division_manage_grants where staff_id=$1 order by effective_start`, [sM])).rows);
-    const grantsH = await as(c, E, async () => (await c.query(`select full_name, is_current from public.v_division_manage_grants where staff_id=$1`, [sH])).rows);
-    check('L9', grants.ok && grants.r.length === 1 && grants.r.every(r => !r.is_current) && grantsH.ok && grantsH.r[0].is_current === true,
-      `managerGrantRows=${grants.ok ? grants.r.length : 'denied'} managerCurrent=${grants.ok && grants.r.some(r => r.is_current)} holderCurrent=${grantsH.ok && grantsH.r[0] ? grantsH.r[0].is_current : 'n/a'}`);
+    // L9: the grant list shows current status to an administrator. Migration 059 made the view invoker-run, so an
+    //      ordinary employee sees only their own grant rows (reasons stay protected). Anonymous cannot read it.
+    const grants = await as(c, A, async () => (await c.query(`select full_name, is_current from public.v_division_manage_grants where staff_id=$1 order by effective_start`, [sM])).rows);
+    const grantsH = await as(c, A, async () => (await c.query(`select full_name, is_current from public.v_division_manage_grants where staff_id=$1`, [sH])).rows);
+    const grantsE = await as(c, E, async () => (await c.query(`select grant_id from public.v_division_manage_grants where staff_id=$1`, [sM])).rows);
+    check('L9', grants.ok && grants.r.length === 1 && grants.r.every(r => !r.is_current) && grantsH.ok && grantsH.r[0].is_current === true && grantsE.ok && grantsE.r.length === 0,
+      `managerGrantRows=${grants.ok ? grants.r.length : 'denied'} managerCurrent=${grants.ok && grants.r.some(r => r.is_current)} holderCurrent=${grantsH.ok && grantsH.r[0] ? grantsH.r[0].is_current : 'n/a'} employeeOthersRows=${grantsE.ok ? grantsE.r.length : 'denied'}`);
 
     // L10: a seat cannot be reassigned to another division by changing the division's head link alone.
     //      Clearing the head is allowed for a permitted holder and keeps history rows.

@@ -87,7 +87,7 @@ const rows = (c, sql, params) => async () => (await c.query(sql, params)).rows;
 
     const org = (await c.query(`insert into public.supervisory_orgs(name,is_executive) values ('Executive Org',true) returning id`)).rows[0].id;
     const mkPos = async (title, reportsTo) => (await c.query(
-      `insert into public.positions(title,supervisory_org_id,is_approver,reports_to_position_id,approval_status) values ($1,$2,true,$3,'approved') returning id`,
+      `insert into public.positions(title,supervisory_org_id,is_approver,reports_to_position_id,approval_status,workflow_state) values ($1,$2,true,$3,'approved','approved_open') returning id`,
       [title, org, reportsTo])).rows[0].id;
     const pCEO = await mkPos('Chief Executive Officer', null);
     const pPersonnel = await mkPos('Personnel Lead', pCEO);
@@ -169,25 +169,9 @@ const rows = (c, sql, params) => async () => (await c.query(sql, params)).rows;
       selfRead.ok && selfRead.r[0].v.phone === '0971111111' && empReadOther.ok && empReadOther.r[0].v.denied === true,
       `hr=${hrRead.ok ? 'GRANTED' : hrRead.e} manager=${mgrRead.ok ? (mgrRead.r[0].v.denied ? 'DENIED' : 'READ') : mgrRead.e} self=${selfRead.ok ? 'GRANTED' : selfRead.e} employeeOther=${empReadOther.ok ? (empReadOther.r[0].v.denied ? 'DENIED' : 'READ') : empReadOther.e}`);
 
-    // A1: assignment writes need org.manage_appointments. Direct table writes are blocked for everyone else.
-    const directInsert = await as(c, E, rows(c, `insert into public.position_assignments(position_id,staff_id,kind) values ($1,$2,'substantive') returning id`, [pVacant, sE]));
-    const directInsertMgr = await as(c, M, rows(c, `insert into public.position_assignments(position_id,staff_id,kind) values ($1,$2,'substantive') returning id`, [pVacant, sE]));
-    const fnDenied = await as(c, A, rows(c, 'select public.assign_staff_to_position($1,$2,$3,current_date,null,null,null)', [sE, pVacant, 'substantive']));
-    const rowsAfterDenied = (await c.query(`select count(*)::int n from public.position_assignments where position_id=$1`, [pVacant])).rows[0].n;
-    check('A1', !directInsert.ok && !directInsertMgr.ok && !fnDenied.ok && rowsAfterDenied === 0,
-      `employeeDirect=${directInsert.ok ? 'WROTE' : 'DENIED'} managerDirect=${directInsertMgr.ok ? 'WROTE' : 'DENIED'} adminFunction=${fnDenied.ok ? 'WROTE' : 'DENIED'} rows=${rowsAfterDenied}`);
-
-    // A2: the designated management user can assign, change placement, and end an assignment.
-    const assigned = await as(c, D, rows(c, 'select public.assign_staff_to_position($1,$2,$3,current_date,null,null,null) as id', [sE, pVacant, 'substantive']));
-    const assignId = assigned.ok ? assigned.r[0].id : null;
-    const ended = assignId ? await as(c, D, rows(c, 'select public.end_staff_assignment($1,$2)', [assignId, new Date(Date.now() + 86400000).toISOString().slice(0, 10)])) : { ok: false, e: 'no assignment' };
-    const sE_check = await as(c, D, rows(c, 'select 1 from public.v_unassigned_staff')); // designated user still reads the list
-    check('A2', assigned.ok && ended.ok && sE_check.ok, `assign=${assigned.ok ? 'OK' : assigned.e} end=${ended.ok ? 'OK' : ended.e}`);
-
-    // A3: acting appointments keep the 90-day limit and cannot be self-authorised, even through the function.
-    const longActing = await as(c, D, rows(c, `select public.assign_staff_to_position($1,$2,'acting',current_date,current_date + 120,$3,'test') as id`, [sE, pVacant, sD]));
-    const selfActing = await as(c, D, rows(c, `select public.assign_staff_to_position($1,$2,'acting',current_date,current_date + 30,$3,'test') as id`, [sD, pVacant, sD]));
-    check('A3', !longActing.ok && !selfActing.ok, `over90=${longActing.ok ? 'ALLOWED' : 'DENIED'} selfAuthorised=${selfActing.ok ? 'ALLOWED' : 'DENIED'}`);
+    // A1–A3 (assignment function checks) were removed: Migration 059 drops assign_staff_to_position and
+    // end_staff_assignment. Their intent (direct writes denied, 90-day acting cap, no self-authorisation) is covered
+    // by the 059 suite.
 
     console.log(failures === 0 ? 'ALL PASS' : `${failures} FAILED`);
   } catch (e) {

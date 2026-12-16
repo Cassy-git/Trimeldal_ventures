@@ -3,6 +3,8 @@ const path = require('path');
 const os = require('os');
 const EmbeddedPostgres = require('embedded-postgres').default;
 const { Client } = require('pg');
+const { provisionWorkflowActors, createApprovedPosition, U: ACTOR_UID } = require('./helpers/position-workflow.js');
+const { withCurrentAuditActions } = require('./helpers/audit-actions.js');
 
 // Applies every migration to an empty embedded Postgres and tests 038 (identity and access control).
 // Isolated data directory and port; no production access.
@@ -86,8 +88,12 @@ async function as(c, uid, fn) {
     const sid = async (uid) => (await c.query('select staff_id from public.staff where user_id=$1', [uid])).rows[0].staff_id;
     const sS = await sid(S), sT = await sid(T), sK = await sid(K);
     const org = (await c.query(`insert into public.supervisory_orgs(name,is_executive) values ('Executive Office',true) returning id`)).rows[0].id;
-    const pos = async (title) => (await c.query(
-      `insert into public.positions(title,supervisory_org_id,is_approver,approval_status) values ($1,$2,true,'approved') returning id`, [title, org])).rows[0].id;
+    // Admin may set staff status only with the dedicated permission (not the admin role).
+    const sidA = await sid(A);
+    await provisionWorkflowActors(c, sidA);
+    await c.query(`insert into public.staff_permissions(staff_id,permission_code,granted_by,reason,effective_start)
+      values ($1,'org.manage_staff_status',(select staff_id from public.staff where user_id=$2),'Fixture grant for staff-status tests',current_date - 30)`, [sidA, ACTOR_UID.GRANTOR]);
+    const pos = (title) => createApprovedPosition(c, { title, supervisory_org_id: org, is_approver: true });
     const pS = await pos('Suspend Approver'), pT = await pos('Terminate Approver'), pK = await pos('Control Approver Seat');
     await c.query(`insert into public.position_assignments(position_id,staff_id,kind) values ($1,$2,'substantive'),($3,$4,'substantive'),($5,$6,'substantive')`,
       [pS, sS, pT, sT, pK, sK]);
@@ -124,7 +130,7 @@ async function as(c, uid, fn) {
 
     // 4. Unauthorised RPC: a non-admin cannot change account status
     const rbac = await setStatus(N, S, 'suspended', 'Attempted by a non admin account');
-    check('I4', !rbac.ok && /admin/i.test(rbac.e) && (await c.query('select status from public.staff where staff_id=$1', [sS])).rows[0].status === 'active',
+    check('I4', !rbac.ok && /manage_staff_status/.test(rbac.e) && (await c.query('select status from public.staff where staff_id=$1', [sS])).rows[0].status === 'active',
       `non-admin suspend refused: ${!rbac.ok} ${rbac.e || ''}`);
 
     // 5. Self-suspension is refused
@@ -176,10 +182,10 @@ async function as(c, uid, fn) {
 
     // 12. Acting cap applies to expense approval and budget override for every holder (Admin included), not to permanent holders
     const sN = await sid(N);
-    const pAct = (await c.query(`insert into public.positions(title,supervisory_org_id,is_approver,approval_status) values ('Acting Seat',$1,true,'approved') returning id`, [org])).rows[0].id;
+    const pAct = await pos('Acting Seat');
     await c.query(`insert into public.position_assignments(position_id,staff_id,kind,effective_end,authorised_by) values ($1,$2,'acting',current_date+30,$3)`,
       [pAct, sN, await sid(A)]);
-    const pActA = (await c.query(`insert into public.positions(title,supervisory_org_id,is_approver,approval_status) values ('Acting Admin Seat',$1,true,'approved') returning id`, [org])).rows[0].id;
+    const pActA = await pos('Acting Admin Seat');
     await c.query(`insert into public.position_assignments(position_id,staff_id,kind,effective_end,authorised_by) values ($1,$2,'acting',current_date+30,$3)`,
       [pActA, await sid(A), sN]);
     await c.query(`insert into public.divisions(id,name) values ('DIV1','Div 1') on conflict do nothing`);
@@ -205,12 +211,14 @@ async function as(c, uid, fn) {
     });
     const before = await snap();
     let rbOk = true, rbErr = '';
-    try { await c.query(fs.readFileSync(path.join(repo, 'supabase', 'rollback', '048_rollback_org_directory_visibility.sql'), 'utf8')); } catch (e) { rbOk = false; rbErr = 'rollback 048 first: ' + e.message; }
-    try { await c.query(rollbackSql); } catch (e) { rbOk = false; rbErr = e.message; }
+    // A failed script inside its own BEGIN leaves the connection in an aborted transaction; roll it back so the
+    // real error is reported instead of a cascade of "transaction is aborted" errors.
+    try { await c.query(fs.readFileSync(path.join(repo, 'supabase', 'rollback', '048_rollback_org_directory_visibility.sql'), 'utf8')); } catch (e) { rbOk = false; rbErr = 'rollback 048 first: ' + e.message; await c.query('rollback').catch(() => {}); }
+    try { await c.query(rollbackSql); } catch (e) { rbOk = false; rbErr = e.message; await c.query('rollback').catch(() => {}); }
     const rbStatusGone = (await c.query(`select count(*)::int n from information_schema.columns where table_schema='public' and table_name='staff' and column_name='status'`)).rows[0].n === 0;
     const rbDeleteBack = (await c.query(`select count(*)::int n from pg_policies where tablename='staff' and policyname='staff_admin_delete'`)).rows[0].n === 1;
     let rePlayOk = true, reErr = '';
-    try { await c.query(m038); } catch (e) { rePlayOk = false; reErr = e.message; }
+    try { await c.query(withCurrentAuditActions(m038)); } catch (e) { rePlayOk = false; reErr = e.message; }
     const after = await snap();
     const reStatus = (await c.query('select status from public.staff where user_id=$1', [S])).rows[0].status;
     const reTerm = (await c.query('select status from public.staff where user_id=$1', [T])).rows[0].status;

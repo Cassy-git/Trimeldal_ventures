@@ -3,6 +3,8 @@ const path = require('path');
 const os = require('os');
 const EmbeddedPostgres = require('embedded-postgres').default;
 const { Client } = require('pg');
+const { provisionWorkflowActors, createApprovedPosition } = require('./helpers/position-workflow.js');
+const { withCurrentAuditActions } = require('./helpers/audit-actions.js');
 
 // Local-only test of the 039 rollback when reversal history exists (REVERSAL_REQUEST audit rows and a pending request).
 // Checks: refusal without tvl.confirm_rollback_data_loss; with confirmation the history is kept and the
@@ -71,14 +73,15 @@ async function seed(c) {
   await c.query(`insert into auth.users(id,email) values ('${A}','a@t'),('${M}','b@t'),('${C}','c@t'),('${R}','d@t'),('${F}','f@t')`);
   await c.query(`insert into public.staff(user_id,full_name,role) values ('${A}','Admin','admin'),('${M}','Manager','manager'),('${C}','Cashier','cashier'),('${R}','Requester','loan_officer'),('${F}','Second Manager','manager')`);
   const org = (await c.query(`insert into public.supervisory_orgs(name,is_executive) values ('Executive Office',true) returning id`)).rows[0].id;
+  const adminStaff = (await c.query('select staff_id from public.staff where user_id=$1', [A])).rows[0].staff_id;
+  await provisionWorkflowActors(c, adminStaff);
   // Test-only seats (no organisational mapping implied). M and F approve; C holds the payment permission.
   for (const [title, uid] of [['Approver One', M], ['Approver Two', F]]) {
-    const pid = (await c.query(`insert into public.positions(title,supervisory_org_id,is_approver,approval_status) values ($1,$2,true,'approved') returning id`, [title, org])).rows[0].id;
+    const pid = await createApprovedPosition(c, { title, supervisory_org_id: org, is_approver: true });
     const sid = (await c.query('select staff_id from public.staff where user_id=$1', [uid])).rows[0].staff_id;
     await c.query(`insert into public.position_assignments(position_id,staff_id,kind) values ($1,$2,'substantive')`, [pid, sid]);
   }
-  const finSeat = (await c.query(`insert into public.positions(title,supervisory_org_id,approval_status) values ('Test Finance Officer',$1,'approved') returning id`, [org])).rows[0].id;
-  const adminStaff = (await c.query('select staff_id from public.staff where user_id=$1', [A])).rows[0].staff_id;
+  const finSeat = await createApprovedPosition(c, { title: 'Test Finance Officer', supervisory_org_id: org });
   const cStaff = (await c.query('select staff_id from public.staff where user_id=$1', [C])).rows[0].staff_id;
   await c.query(`insert into public.position_permissions(position_id,permission_code,granted_by,reason) values ($1,'finance.expenses.pay',$2,'Test fixture: finance seat for rollback history test')`, [finSeat, adminStaff]);
   await c.query(`insert into public.position_assignments(position_id,staff_id,kind) values ($1,$2,'substantive')`, [finSeat, cStaff]);
@@ -147,7 +150,7 @@ async function main() {
       // 4. Reapplying 039 keeps the history and validates the constraint.
       let reapplied;
       try {
-        await c.query(fs.readFileSync(path.join(migDir, '039_financial_authority.sql'), 'utf8'));
+        await c.query(withCurrentAuditActions(fs.readFileSync(path.join(migDir, '039_financial_authority.sql'), 'utf8')));
         reapplied = { ok: true };
       } catch (e) { reapplied = { ok: false, e: e.message }; }
       const kept2 = await c.query(`select count(*)::int n from public.audit_log where action='REVERSAL_REQUEST'`);

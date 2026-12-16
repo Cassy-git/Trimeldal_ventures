@@ -3,6 +3,7 @@ const path = require('path');
 const os = require('os');
 const EmbeddedPostgres = require('embedded-postgres').default;
 const { Client } = require('pg');
+const { provisionWorkflowActors, createApprovedPosition } = require('./helpers/position-workflow');
 
 // Applies every migration to an empty embedded Postgres and tests 054 (dynamic division management).
 // Isolated data directory and port; no dev or production access.
@@ -79,11 +80,13 @@ async function as(c, uid, fn) {
     await c.query(`insert into public.staff_permissions(staff_id,permission_code,granted_by,reason)
       values ($1,'org.manage_divisions',$2,'Division management (test fixture)')`, [sH, sA]);
 
-    // Fixture: one approved seat in the Corporate division, so the structure view has data.
+    // Fixture: one approved seat in the Corporate division (through the Migration 059 workflow), so the structure view has data.
+    // The department is superuser setup; the seat's division is derived from it.
+    await provisionWorkflowActors(c, sA);
     const org = (await c.query(`insert into public.supervisory_orgs(name,is_executive) values ('Test Executive Office',true) returning id, name`)).rows[0];
     const corpBefore = (await c.query(`select count(*)::int as n from public.positions where division_id='corporate'`)).rows[0].n;
-    await c.query(`insert into public.positions(title,supervisory_org_id,is_approver,division_id,approval_status)
-      values ('Test Seat (Corporate)',$1,true,'corporate','approved')`, [org.id]);
+    const deptCorp = (await c.query(`insert into public.departments(name,division_id,status) values ('Corporate Test Dept','corporate','active') returning id`)).rows[0].id;
+    await createApprovedPosition(c, { title: 'Test Seat (Corporate)', supervisory_org_id: org.id, department_id: deptCorp, is_approver: true });
 
     // D1: policy shape. No delete policy; old role-based write policies removed; permission-based write added.
     const pol = (await c.query(`select policyname, cmd from pg_policies where schemaname='public' and tablename='divisions' order by policyname`)).rows;
@@ -128,15 +131,15 @@ async function as(c, uid, fn) {
     const corpAfterOff = (await c.query(`select count(*)::int as n from public.positions where division_id='corporate'`)).rows[0].n;
     const corpActive = (await c.query(`select is_active from public.divisions where id='corporate'`)).rows[0].is_active;
     check('D5a', off.ok && corpActive === false && corpAfterOff === corpBefore + 1, `deactivated=${!corpActive} linksKept=${corpAfterOff === corpBefore + 1}`);
-    const linkOff = await as(c, H, async () => c.query(`insert into public.positions(title,supervisory_org_id,is_approver,division_id,approval_status)
-      values ('Blocked Seat',$1,true,'corporate','approved')`, [org.id]));
+    const linkOff = await createApprovedPosition(c, { title: 'Blocked Seat', supervisory_org_id: org.id, department_id: deptCorp, is_approver: true })
+      .then(() => ({ ok: true }), e => ({ ok: false, e: e.message }));
     const moveOff = await as(c, H, async () => c.query(`update public.positions set division_id='corporate' where title='Test Seat (Corporate)' and division_id is distinct from 'corporate'`));
-    check('D5b', !linkOff.ok && /inactive or does not exist/.test(linkOff.e) && moveOff.ok && moveOff.r.rowCount === 0,
-      `newLinkToInactive=${linkOff.ok ? 'ALLOWED' : 'REJECTED'} unchangedMoveRows=${moveOff.ok ? moveOff.r.rowCount : 'error'}`);
+    check('D5b', !linkOff.ok && /inactive or does not exist/.test(linkOff.e) && !moveOff.ok && /permission denied/.test(moveOff.e),
+      `newLinkToInactive=${linkOff.ok ? 'ALLOWED' : 'REJECTED'} directMove=${moveOff.ok ? 'WROTE' : 'DENIED'}`);
     const on = await as(c, H, async () => c.query(`select public.set_division_active('corporate', true)`));
-    // Run as the owner: this test is about the division trigger, not the appointment permission on positions.
-    const relink = await c.query(`insert into public.positions(title,supervisory_org_id,is_approver,division_id,approval_status)
-      values ('Relinked Seat',$1,true,'corporate','approved')`, [org.id]).then(() => ({ ok: true }), e => ({ ok: false, e: e.message }));
+    // Reactivated division: a new workflow-created seat in it is accepted.
+    const relink = await createApprovedPosition(c, { title: 'Relinked Seat', supervisory_org_id: org.id, department_id: deptCorp, is_approver: true })
+      .then(() => ({ ok: true }), e => ({ ok: false, e: e.message }));
     check('D5c', on.ok && relink.ok, `reactivated=${on.ok} linkAfterReactivate=${relink.ok ? 'ALLOWED' : 'REJECTED'}`);
     const nullFlag = await as(c, H, async () => c.query(`select public.set_division_active('corporate', null)`));
     check('D5d', !nullFlag.ok && /p_active is required/.test(nullFlag.e), `nullFlag=${nullFlag.ok ? 'ACCEPTED' : 'REJECTED'}`);

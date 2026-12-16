@@ -175,15 +175,15 @@ async function as(c, uid, fn) {
     // Delegator deactivated: the delegate loses access; reactivation restores it while the delegation is live
     await ins(D, sD, INSP, [sD, sT, 'loans.read', 10]);
     check('D17a', await hasPerm(T, 'loans.read'), 'precondition: delegate holds a live loans.read delegation');
-    await c.query(`update public.staff set is_active = false where staff_id = $1`, [sD]);
+    await c.query(`update public.staff set is_active = false, status_reason = 'Suspended for the delegation test' where staff_id = $1`, [sD]);
     check('D17', !(await hasPerm(T, 'loans.read')), 'delegate loses access when the delegator is deactivated');
-    await c.query(`update public.staff set is_active = true where staff_id = $1`, [sD]);
+    await c.query(`update public.staff set is_active = true, status_reason = 'Reinstated after the delegation test' where staff_id = $1`, [sD]);
     check('D17c', await hasPerm(T, 'loans.read'), 'delegate regains access when the delegator is reactivated and the delegation is still live');
 
     // Delegate deactivated: their own access ends
-    await c.query(`update public.staff set is_active = false where staff_id = $1`, [sT]);
+    await c.query(`update public.staff set is_active = false, status_reason = 'Suspended for the delegation test' where staff_id = $1`, [sT]);
     check('D18', !(await hasPerm(T, 'loans.read')), 'a deactivated delegate has no delegated access');
-    await c.query(`update public.staff set is_active = true where staff_id = $1`, [sT]);
+    await c.query(`update public.staff set is_active = true, status_reason = 'Reinstated after the delegation test' where staff_id = $1`, [sT]);
 
     // Rollback 037: refused with data, succeeds with confirmation, reapplies cleanly
     const rollbackSql = fs.readFileSync(path.join(repo, 'supabase', 'rollback', '037_rollback_delegations_of_authority.sql'), 'utf8');

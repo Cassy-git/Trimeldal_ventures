@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const EmbeddedPostgres = require('embedded-postgres').default;
 const { Client } = require('pg');
+const { provisionWorkflowActors, createApprovedPosition, appointStaff } = require('./helpers/position-workflow');
 
 // Applies migrations 000-011 to an empty embedded Postgres and runs tests T1-T6 (TESTING.md section E).
 // Setup (outside the repo): npm i embedded-postgres pg   in a temp folder, then
@@ -59,6 +60,8 @@ async function as(c, uid, role, fn) {
   await pg.start();
   const c = new Client({ host: 'localhost', port: 54330, user: 'postgres', password: 'postgres', database: 'postgres' });
   await c.connect();
+  // Date helper in the database's own time zone, so payload dates match current_date.
+  const pgDay = async (n) => (await c.query(`select (current_date + $1::int)::text d`, [n])).rows[0].d;
   try {
     await c.query(shim); await c.query("select set_config('request.jwt.claims','{}',false)");
     const files = fs.readdirSync(path.join(repo, 'supabase', 'migrations')).filter(f => f.endsWith('.sql')).sort();
@@ -77,21 +80,25 @@ async function as(c, uid, role, fn) {
     // Approvals now require a current approver-position seat (038). P holds one from the start.
     await c.query(`insert into auth.users(id,email) values ('${P}','p@t')`);
     await c.query(`insert into public.staff(user_id,full_name,role) values ('${P}','Approver','manager')`);
+    // Fixture actors for the position workflow (REQ, APPR, HR, ...). Employee numbers are checked in T14.
+    const sAdmin = (await c.query(`select staff_id from public.staff where user_id=$1`, [A])).rows[0].staff_id;
+    await provisionWorkflowActors(c, sAdmin);
+    const sidOf = async (u) => (await c.query(`select staff_id from public.staff where user_id=$1`, [u])).rows[0].staff_id;
     const finOrg = (await c.query(`insert into public.supervisory_orgs(name,is_executive) values ('Early Finance Org',true) returning id`)).rows[0].id;
-    const finPos = (await c.query(`insert into public.positions(title,supervisory_org_id,is_approver,approval_status) values ('Finance Approver',$1,true,'approved') returning id`, [finOrg])).rows[0].id;
-    await c.query(`insert into public.position_assignments(position_id,staff_id,kind) values ($1,(select staff_id from public.staff where user_id=$2),'substantive')`, [finPos, P]);
+    const finPos = await createApprovedPosition(c, { title: 'Finance Approver', supervisory_org_id: finOrg, is_approver: true });
+    await appointStaff(c, finPos, await sidOf(P));
     // Two more seat holders for the reversal checks (039): each on its own position.
     await c.query(`insert into auth.users(id,email) values ('${RF}','f1@t'),('${RG}','f2@t')`);
     await c.query(`insert into public.staff(user_id,full_name,role) values ('${RF}','Reversal Requester','manager'),('${RG}','Reversal Approver','manager')`);
     for (const [title, uid] of [['Reversal Requester Seat', RF], ['Reversal Approver Seat', RG]]) {
-      const rp = (await c.query(`insert into public.positions(title,supervisory_org_id,is_approver,approval_status) values ($1,$2,true,'approved') returning id`, [title, finOrg])).rows[0].id;
-      await c.query(`insert into public.position_assignments(position_id,staff_id,kind) values ($1,(select staff_id from public.staff where user_id=$2),'substantive')`, [rp, uid]);
+      const rp = await createApprovedPosition(c, { title, supervisory_org_id: finOrg, is_approver: true });
+      await appointStaff(c, rp, await sidOf(uid));
     }
     await c.query(`insert into public.divisions(id,name) values ('DIV1','Div 1') on conflict do nothing`);
     // Payment permission fixture (FA2): payment seat for the cashier only. Test fixture, not an organisational mapping.
-    const payPos = (await c.query(`insert into public.positions(title,supervisory_org_id,approval_status) values ('Payment Officer',$1,'approved') returning id`, [finOrg])).rows[0].id;
+    const payPos = await createApprovedPosition(c, { title: 'Payment Officer', supervisory_org_id: finOrg });
     await c.query(`insert into public.position_permissions(position_id,permission_code,granted_by,reason) values ($1,'finance.expenses.pay',(select staff_id from public.staff where user_id=$2),'Test fixture: payment seat for T1/T2')`, [payPos, A]);
-    await c.query(`insert into public.position_assignments(position_id,staff_id,kind) values ($1,(select staff_id from public.staff where user_id=$2),'substantive')`, [payPos, C]);
+    await appointStaff(c, payPos, await sidOf(C));
     const pid = (await c.query(`insert into public.projects(id,name,division_id,owner_name,budget) values ('P1','Proj','DIV1','Owner',1000) returning id`)).rows[0].id;
     let pidGlobal; const exp = async (amount) => (await c.query(
       `insert into public.project_expenses(project_id,description,amount,requested_by_user_id) values ($2,'e',$1,'${R}') returning id`, [amount, pidGlobal])).rows[0].id;
@@ -195,9 +202,10 @@ async function as(c, uid, role, fn) {
     // T9 (014): deactivated staff fail private.is_staff()/is_admin(); active staff still pass
     const chk = async (u) => (await as(c, u, 'authenticated', () => c.query('select private.is_staff() s, private.is_admin() a'))).r.rows[0];
     const t9b = [await chk(A), await chk(C)];
-    await c.query(`update public.staff set is_active=false where user_id in ('${A}','${C}')`);
+    // Setup write without an auth context: the 038/059 guard still requires a written reason for an is_active change, and audits it.
+    await c.query(`update public.staff set is_active=false, status_reason='Deactivated for T9 session-check fixture' where user_id in ('${A}','${C}')`);
     const t9a = [await chk(A), await chk(C)];
-    await c.query(`update public.staff set is_active=true where user_id in ('${A}','${C}')`);
+    await c.query(`update public.staff set is_active=true, status_reason='Reactivated after T9 session-check fixture' where user_id in ('${A}','${C}')`);
     rec('T9', t9b[0].s && t9b[0].a && t9b[1].s && !t9b[1].a && !t9a[0].s && !t9a[0].a && !t9a[1].s,
       `active admin s/a=${t9b[0].s}/${t9b[0].a} active cashier s/a=${t9b[1].s}/${t9b[1].a}; deactivated admin=${t9a[0].s}/${t9a[0].a} cashier=${t9a[1].s}`);
 
@@ -259,20 +267,22 @@ async function as(c, uid, role, fn) {
 
     // T14 (018): employee numbers are generated in order and cannot be changed
     // (seven staff: the original five plus the two reversal approvers RF and RG)
+    // The workflow actors add staff, so check that numbers run 001..N with no gaps instead of a fixed list.
     const nos = (await c.query(`select employee_no from public.staff order by employee_no`)).rows.map(r => r.employee_no);
+    const contiguous = nos.length >= 7 && nos.every((n, i) => n === `TRI-EMP-${String(i + 1).padStart(3, '0')}`);
     const editNo = await as(c, A, 'service_role', () => c.query(`update public.staff set employee_no='TRI-EMP-999' where user_id=$1`, [A]));
     const editSid = await as(c, A, 'service_role', () => c.query(`update public.staff set staff_id=gen_random_uuid() where user_id=$1`, [A]));
-    rec('T14', JSON.stringify(nos) === JSON.stringify(['TRI-EMP-001', 'TRI-EMP-002', 'TRI-EMP-003', 'TRI-EMP-004', 'TRI-EMP-005', 'TRI-EMP-006', 'TRI-EMP-007']) && !editNo.ok && !editSid.ok,
-      `numbers=${nos.join(',')} editEmployeeNo=${!editNo.ok} editStaffId=${!editSid.ok}`);
+    rec('T14', contiguous && !editNo.ok && !editSid.ok,
+      `staffCount=${nos.length} numbersContiguous=${contiguous} editEmployeeNo=${!editNo.ok} editStaffId=${!editSid.ok}`);
 
     // T15 (019): org hierarchy and assignment rules
     const exec = (await c.query(`insert into public.supervisory_orgs(name,is_executive) values ('Executive Office',true) returning id`)).rows[0].id;
     const ops = (await c.query(`insert into public.supervisory_orgs(name,parent_org_id,is_executive) values ('Operations',$1,true) returning id`, [exec])).rows[0].id;
-    const ceo = (await c.query(`insert into public.positions(title,supervisory_org_id,is_approver,approval_status) values ('CEO',$1,true,'approved') returning id`, [exec])).rows[0].id;
-    const bom = (await c.query(`insert into public.positions(title,supervisory_org_id,is_approver,approval_status) values ('Business Operations Manager',$1,true,'approved') returning id`, [ops])).rows[0].id;
+    const ceo = await createApprovedPosition(c, { title: 'CEO', supervisory_org_id: exec, is_approver: true });
+    const bom = await createApprovedPosition(c, { title: 'Business Operations Manager', supervisory_org_id: ops, is_approver: true });
     const sid = async (u) => (await c.query(`select staff_id from public.staff where user_id=$1`, [u])).rows[0].staff_id;
     const sA = await sid(A), sM = await sid(M);
-    await c.query(`insert into public.position_assignments(position_id,staff_id,kind) values ($1,$2,'substantive')`, [ceo, sA]);
+    await appointStaff(c, ceo, sA);
     const cycle = await as(c, A, 'service_role', () => c.query(`update public.supervisory_orgs set parent_org_id=$1 where id=$2`, [ops, exec]));
     const ins2 = (sql, params) => c.query(sql, params).then(() => 'ALLOWED', () => 'refused');
     const dupHolder = await ins2(`insert into public.position_assignments(position_id,staff_id,kind) values ($1,$2,'substantive')`, [ceo, sM]);
@@ -299,7 +309,7 @@ async function as(c, uid, role, fn) {
     rec('T17', actOverlap === 'refused' && actAfter === 'ALLOWED', `overlap=${actOverlap} afterWindow=${actAfter}`);
 
     // T18 (020): CEO role is accepted; the org chart shows vacant seats; anon cannot read it
-    const headTech = (await c.query(`insert into public.positions(title,supervisory_org_id,is_approver,approval_status) values ('Head of Technologies',$1,true,'approved') returning id`, [ops])).rows[0].id;
+    const headTech = await createApprovedPosition(c, { title: 'Head of Technologies', supervisory_org_id: ops, is_approver: true });
     await c.query('begin');
     const ceoRole = await c.query(`update public.staff set role='ceo' where user_id=$1 returning role`, [A]).then(r => r.rows[0].role, () => 'refused');
     await c.query('rollback');
@@ -322,8 +332,8 @@ async function as(c, uid, role, fn) {
     await c.query(`insert into auth.users(id,email) values ('${E}','e@t')`);
     await c.query(`insert into public.staff(user_id,full_name,role) values ('${E}','CEO','ceo')`);
     // Step 2 of two-step routes is decided by the CEO seat (position title match), not the 'ceo' role.
-    const ceoPos = (await c.query(`insert into public.positions(title,supervisory_org_id,is_approver,approval_status) values ('CEO / Managing Director',$1,true,'approved') returning id`, [exec])).rows[0].id;
-    await c.query(`insert into public.position_assignments(position_id,staff_id,kind) values ($1,(select staff_id from public.staff where user_id=$2),'substantive')`, [ceoPos, E]);
+    const ceoPos = await createApprovedPosition(c, { title: 'CEO / Managing Director', supervisory_org_id: exec, is_approver: true });
+    await appointStaff(c, ceoPos, await sidOf(E));
     const band = async (amt) => (await c.query(`select first_role, second_role from public.approval_route('purchase', null, $1)`, [amt])).rows[0];
     const bands = [await band(5000), await band(5001), await band(25000), await band(25001)];
     const routeOk = bands[0].first_role === 'manager' && bands[0].second_role === null
@@ -379,12 +389,19 @@ async function as(c, uid, role, fn) {
     await c.query(`insert into auth.users(id,email) values ('${F}','f@t')`);
     await c.query(`insert into public.staff(user_id,full_name,role) values ('${F}','CEO2','ceo')`);
     const sF = await sid(F);
-    const appoint = (by) => as(c, by, 'authenticated', () => c.query(
+    // Direct writes to assignments are revoked from app roles (059), so the role check is now: a manager and a CEO
+    // role holder both get no direct write. The CEO account is then granted org.manage_appointments and submits through the workflow.
+    const directWrite = (by) => as(c, by, 'authenticated', () => c.query(
       `insert into public.position_assignments(position_id,staff_id,kind,effective_end,authorised_by) values ($1,$2,'acting',current_date+30,$3)`,
       [headTech, sM, sA]));
-    const mgrWrite = await appoint(M);
-    const ceoWrite = await appoint(F);
-    rec('T22', !mgrWrite.ok && ceoWrite.ok, `managerWrite=${mgrWrite.ok ? 'allowed' : 'refused'} ceoWrite=${ceoWrite.ok ? 'allowed' : 'refused'} ceoStaff=${sF}`);
+    const mgrWrite = await directWrite(M);
+    const ceoRoleWrite = await directWrite(F);
+    await c.query(`insert into public.staff_permissions(staff_id,permission_code,granted_by,reason,effective_start) values ($1,'org.manage_appointments',$2,'CEO appointment authority (test fixture)',current_date-30)`, [sF, sA]);
+    const ceoSubmit = await as(c, F, 'authenticated', () => c.query(
+      'select public.submit_position_request($1,$2,$3,$4,$5::jsonb,$6,$7) as id',
+      ['appointment', headTech, sM, null, '{}', 'Appointing staff to a position for automated fixture testing purposes', false]));
+    rec('T22', !mgrWrite.ok && !ceoRoleWrite.ok && ceoSubmit.ok,
+      `managerDirectWrite=${mgrWrite.ok ? 'allowed' : 'refused'} ceoRoleDirectWrite=${ceoRoleWrite.ok ? 'allowed' : 'refused'} ceoWorkflowSubmit=${ceoSubmit.ok ? 'accepted' : 'refused: ' + ceoSubmit.e} ceoStaff=${sF}`);
 
     // T23 (028): a current approver-position holder can decide a step; once that seat is filled, a manager by role alone is refused
     const G = '00000000-0000-0000-0000-000000000010'; // loan_officer role, holds an approver position
@@ -392,8 +409,8 @@ async function as(c, uid, role, fn) {
     await c.query(`insert into public.staff(user_id,full_name,role) values ('${G}','Approver','loan_officer')`);
     const sG = await sid(G);
     const orgOfHead = (await c.query('select supervisory_org_id from public.positions where id=$1', [headTech])).rows[0].supervisory_org_id;
-    const pAppr = (await c.query(`insert into public.positions(title,supervisory_org_id,is_approver,approval_status) values ('T23 Approver',$1,true,'approved') returning id`, [orgOfHead])).rows[0].id;
-    await c.query(`insert into public.position_assignments(position_id,staff_id,kind,effective_end,authorised_by) values ($1,$2,'acting',current_date+30,$3)`, [pAppr, sG, sF]);
+    const pAppr = await createApprovedPosition(c, { title: 'T23 Approver', supervisory_org_id: orgOfHead, is_approver: true });
+    await appointStaff(c, pAppr, sG, { kind: 'acting', effective_end: await pgDay(30) });
     const r7 = await mk(10000, R);
     const r8 = await mk(10000, R);
     await c.query(`update public.management_requests set required_role='manager', second_required_role=null where id in ($1,$2)`, [r7, r8]);
@@ -429,9 +446,8 @@ async function as(c, uid, role, fn) {
         [demoUid(n), `Demo ${n}`, demoRoles[n], `TRI-EMP-${900 + n}`]);
     }
     const demoOrg = (await c.query(`insert into public.supervisory_orgs(name,is_executive) values ('Demo Business Development',true) returning id`)).rows[0].id;
-    const demoSeat = (await c.query(`insert into public.positions(title,supervisory_org_id,is_approver,approval_status) values ('Demo BD Manager',$1,true,'approved') returning id`, [demoOrg])).rows[0].id;
-    await c.query(`insert into public.position_assignments(position_id,staff_id,kind,effective_end,authorised_by) values ($1,$2,'acting',current_date+30,$3)`,
-      [demoSeat, await sid(demoUid(2)), await sid(demoUid(1))]);
+    const demoSeat = await createApprovedPosition(c, { title: 'Demo BD Manager', supervisory_org_id: demoOrg, is_approver: true });
+    await appointStaff(c, demoSeat, await sid(demoUid(2)), { kind: 'acting', effective_end: await pgDay(30) });
     const demoCount = (await c.query(`select count(*)::int n, count(distinct user_id)::int u from public.staff where full_name like 'Demo %'`)).rows[0];
     rec('T28', demoCount.n === 10 && demoCount.u === 10, `demoStaff=${demoCount.n} distinctAuthIds=${demoCount.u}`);
 
@@ -458,13 +474,13 @@ async function as(c, uid, role, fn) {
     // T32-T36 (031-032, Phase 2): authority comes from seats and explicit grants; budget changes need a permission (D-01);
     // audit rows carry the actor's seat; the audit log is append-only; the audit trigger function is not executable by app roles
     const orgP2 = (await c.query(`insert into public.supervisory_orgs(name,is_executive) values ('Phase 2 Test Org',true) returning id`)).rows[0].id;
-    const seatBudget = (await c.query(`insert into public.positions(title,supervisory_org_id,approval_status) values ('Phase 2 Project Lead',$1,'approved') returning id`, [orgP2])).rows[0].id;
-    const seatPlain = (await c.query(`insert into public.positions(title,supervisory_org_id,approval_status) values ('Phase 2 Desk Clerk',$1,'approved') returning id`, [orgP2])).rows[0].id;
+    const seatBudget = await createApprovedPosition(c, { title: 'Phase 2 Project Lead', supervisory_org_id: orgP2 });
+    const seatPlain = await createApprovedPosition(c, { title: 'Phase 2 Desk Clerk', supervisory_org_id: orgP2 });
     await c.query(`insert into public.position_permissions(position_id,permission_code,granted_by,reason) values ($1,'projects.edit_budget',$2,'test seat grant')`, [seatBudget, await sid(demoUid(1))]);
-    await c.query(`insert into public.position_assignments(position_id,staff_id,kind,effective_start) values ($1,$2,'substantive',current_date-30)`, [seatBudget, await sid(demoUid(3))]);
-    await c.query(`insert into public.position_assignments(position_id,staff_id,kind,effective_start) values ($1,$2,'substantive',current_date-30)`, [seatPlain, await sid(demoUid(4))]);
-    await c.query(`insert into public.position_assignments(position_id,staff_id,kind,effective_start,effective_end,authorised_by) values ($1,$2,'acting',current_date-1,current_date+10,$3)`, [seatBudget, await sid(demoUid(7)), await sid(demoUid(1))]);
-    await c.query(`insert into public.position_assignments(position_id,staff_id,kind,effective_start,effective_end,authorised_by) values ($1,$2,'acting',current_date-20,current_date-2,$3)`, [seatBudget, await sid(demoUid(6)), await sid(demoUid(1))]);
+    await appointStaff(c, seatBudget, await sid(demoUid(3)), { effective_start: await pgDay(-30) });
+    await appointStaff(c, seatPlain, await sid(demoUid(4)), { effective_start: await pgDay(-30) });
+    await appointStaff(c, seatBudget, await sid(demoUid(7)), { kind: 'acting', effective_start: await pgDay(-1), effective_end: await pgDay(10) });
+    await appointStaff(c, seatBudget, await sid(demoUid(6)), { kind: 'acting', effective_start: await pgDay(-20), effective_end: await pgDay(-2) });
     await c.query(`insert into public.staff_permissions(staff_id,permission_code,granted_by,reason,effective_start,effective_end) values ($1,'projects.edit_budget',$2,'Temporary cover for budget review',current_date-1,current_date+5)`, [await sid(demoUid(8)), await sid(demoUid(1))]);
     await c.query(`insert into public.staff_permissions(staff_id,permission_code,granted_by,reason,effective_start,effective_end) values ($1,'projects.edit_budget',$2,'Expired cover for budget review',current_date-20,current_date-1)`, [await sid(demoUid(9)), await sid(demoUid(1))]);
     const hasBudget = async (uid) => {

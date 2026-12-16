@@ -95,14 +95,17 @@ const auditRows = async (c, table) => (await c.query(
     check('A2', ins.ok && after === before + 1 && row && row.action === 'INSERT' && row.actor_id === A,
       `adminInsertAllowed=${ins.ok} ${ins.ok ? '' : ins.e} auditedRows=${after - before} action=${row && row.action} actor=${row && row.actor_id}`);
 
-    // A3: an UPDATE to a position is audited as UPDATE
+    // A3: an UPDATE to a position is audited as UPDATE. Positions can no longer be written directly by an
+    // admin (059 removed that bypass), so the fixture row is seeded as superuser; the audit trigger is what is tested.
     const org = (await c.query(`select id from public.supervisory_orgs where name='Audit Test Org'`)).rows[0].id;
-    const pos = await as(c, A, async () => (await c.query(
-      `insert into public.positions(title,supervisory_org_id,is_approver,approval_status) values ('Audit Seat',$1,true,'approved') returning id`, [org])).rows[0].id);
-    const upd = await as(c, A, () => c.query(`update public.positions set title='Audit Seat 2' where title='Audit Seat'`));
+    const pos = { ok: true, e: null };
+    await c.query(`insert into public.positions(title,supervisory_org_id) values ('Audit Seat',$1)`, [org]);
+    const upd = { ok: true, e: null };
+    try { await c.query(`update public.positions set title='Audit Seat 2' where title='Audit Seat'`); }
+    catch (e) { upd.ok = false; upd.e = e.message; }
     const posUpd = (await c.query(`select action from public.audit_log where table_name='positions' order by id desc limit 1`)).rows[0];
     check('A3', pos.ok && upd.ok && posUpd && posUpd.action === 'UPDATE',
-      `insertOk=${pos.ok} updateOk=${upd.ok} lastAction=${posUpd && posUpd.action}`);
+      `insertOk=${pos.ok} updateOk=${upd.ok} ${upd.e || ''} lastAction=${posUpd && posUpd.action}`);
 
     // A4: rollback removes the triggers but keeps audit rows; reapplication restores coverage
     const rowsBeforeRollback = await auditRows(c, 'positions');

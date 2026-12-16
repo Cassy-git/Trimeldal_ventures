@@ -3,6 +3,7 @@ const path = require('path');
 const os = require('os');
 const EmbeddedPostgres = require('embedded-postgres').default;
 const { Client } = require('pg');
+const { provisionWorkflowActors, createApprovedPosition } = require('./helpers/position-workflow');
 
 // Applies every migration to an empty embedded Postgres and tests 041 (fail-closed division access helper),
 // including rollback and reapplication. Isolated data directory and port; no production access.
@@ -83,16 +84,21 @@ const applyMigrations = async (c, files) => {
       ('${A}','Admin','admin'),('${H}','Mapped Holder','manager'),('${U}','Unmapped Holder','manager'),
       ('${X}','Expired Holder','manager'),('${P}','Suspend Holder','manager')`);
     const sid = async (uid) => (await c.query('select staff_id from public.staff where user_id=$1', [uid])).rows[0].staff_id;
+    const sA = await sid(A);
     const sH = await sid(H), sU = await sid(U), sX = await sid(X), sP = await sid(P);
     await c.query(`insert into public.divisions(id,name) values ('corporate','Corporate'),('financial','Financial') on conflict do nothing`);
+    // Departments are seeded directly (they are not under test here); positions are created through the workflow.
+    const deptCorp = (await c.query(`insert into public.departments(name,division_id,status) values ('Corporate Dept','corporate','active') returning id`)).rows[0].id;
+    const deptFin = (await c.query(`insert into public.departments(name,division_id,status) values ('Financial Dept','financial','active') returning id`)).rows[0].id;
     const org = (await c.query(`insert into public.supervisory_orgs(name,is_executive) values ('Division Test Org',true) returning id`)).rows[0].id;
-    const mkPos = async (title, division) => (await c.query(
-      `insert into public.positions(title,supervisory_org_id,is_approver,division_id,approval_status) values ($1,$2,true,$3,'approved') returning id`,
-      [title, org, division])).rows[0].id;
-    const pH = await mkPos('Corporate Seat', 'corporate');
-    const pU = await mkPos('Unmapped Seat', null);
-    const pX = await mkPos('Expired Seat', 'financial');
-    const pP = await mkPos('Suspend Seat', 'corporate');
+    const { sid: actorSid } = await provisionWorkflowActors(c, sA);
+    // Admin may suspend, but only through the dedicated permission, granted by a different actor (no self-grant).
+    await c.query(`insert into public.staff_permissions(staff_id,permission_code,granted_by,reason,effective_start)
+      values ($1,'org.manage_staff_status',$2,'Test fixture grant for suspension',current_date-30)`, [sA, actorSid.GRANTOR]);
+    const pH = await createApprovedPosition(c, { title: 'Corporate Seat', supervisory_org_id: org, department_id: deptCorp, is_approver: true });
+    const pU = await createApprovedPosition(c, { title: 'Unmapped Seat', supervisory_org_id: org, is_approver: true });
+    const pX = await createApprovedPosition(c, { title: 'Expired Seat', supervisory_org_id: org, department_id: deptFin, is_approver: true });
+    const pP = await createApprovedPosition(c, { title: 'Suspend Seat', supervisory_org_id: org, department_id: deptCorp, is_approver: true });
     await c.query(`insert into public.position_assignments(position_id,staff_id,kind) values ($1,$2,'substantive'),($3,$4,'substantive'),($5,$6,'substantive')`,
       [pH, sH, pU, sU, pP, sP]);
     // Expired: started 10 days ago, ended yesterday.

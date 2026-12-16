@@ -3,6 +3,7 @@ const path = require('path');
 const os = require('os');
 const EmbeddedPostgres = require('embedded-postgres').default;
 const { Client } = require('pg');
+const { provisionWorkflowActors, createApprovedPosition, appointStaff } = require('./helpers/position-workflow');
 
 // Applies every migration to an empty embedded Postgres and tests 045 (enterprise money writes):
 // balance-changing writes go through permission-gated RPCs using 'finance.records.write'. Admin without the grant
@@ -76,10 +77,13 @@ async function as(c, uid, fn) {
       await c.query(`insert into public.staff(user_id,full_name,role) values ($1,$2,$3)`, [uid, name, role]);
     }
     const org = (await c.query(`insert into public.supervisory_orgs(name,is_executive) values ('Finance Test Org',true) returning id`)).rows[0].id;
-    const cashSeat = (await c.query(`insert into public.positions(title,supervisory_org_id,is_approver,approval_status) values ('Cashier Seat',$1,false,'approved') returning id`, [org])).rows[0].id;
-    const cStaff = (await c.query(`select staff_id from public.staff where user_id=$1`, [C])).rows[0].staff_id;
     const aStaff = (await c.query(`select staff_id from public.staff where user_id=$1`, [A])).rows[0].staff_id;
-    await c.query(`insert into public.position_assignments(position_id,staff_id,kind) values ($1,$2,'substantive')`, [cashSeat, cStaff]);
+    // The seat and the cashier's assignment go through the Migration 059 workflow; the workflow actors are provisioned first.
+    await provisionWorkflowActors(c, aStaff);
+    const cashSeat = await createApprovedPosition(c, { title: 'Cashier Seat', supervisory_org_id: org });
+    const cStaff = (await c.query(`select staff_id from public.staff where user_id=$1`, [C])).rows[0].staff_id;
+    await appointStaff(c, cashSeat, cStaff);
+    // The finance.records.write grant is superuser setup (non-approval code, so the 059 guard does not apply).
     await c.query(`insert into public.position_permissions(position_id,permission_code,granted_by,reason) values ($1,'finance.records.write',$2,'Cashiers record finance entries (test grant)')`, [cashSeat, aStaff]);
     await c.query(`insert into public.divisions(id,name) values ('D-TEST','Test Division')`);
 

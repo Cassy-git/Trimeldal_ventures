@@ -3,6 +3,8 @@ const path = require('path');
 const os = require('os');
 const EmbeddedPostgres = require('embedded-postgres').default;
 const { Client } = require('pg');
+const { provisionWorkflowActors, createApprovedPosition, appointStaff } = require('./helpers/position-workflow');
+const { withCurrentAuditActions } = require('./helpers/audit-actions');
 
 // Applies every migration to an empty embedded Postgres and tests 044 (management authority and separation of duties):
 // Admin cannot record or reverse repayments or insert ledger rows directly; repayment recording needs the explicit
@@ -88,15 +90,18 @@ const gatePassed = (res) => !res.ok && !res.e.includes('Permission denied') && !
       await c.query(`insert into public.staff(user_id,full_name,role) values ($1,$2,$3)`, [uid, name, role]);
     }
     const org = (await c.query(`insert into public.supervisory_orgs(name,is_executive) values ('Finance Test Org',true) returning id`)).rows[0].id;
-    const seat = (await c.query(`insert into public.positions(title,supervisory_org_id,is_approver,approval_status) values ('Finance Approver',$1,true,'approved') returning id`, [org])).rows[0].id;
-    const pStaff = (await c.query(`select staff_id from public.staff where user_id=$1`, [P])).rows[0].staff_id;
-    await c.query(`insert into public.position_assignments(position_id,staff_id,kind) values ($1,$2,'substantive')`, [seat, pStaff]);
-
-    // Cashier seat with an explicit central grant for loans.record_repayment (Admin receives no grant).
-    const cashSeat = (await c.query(`insert into public.positions(title,supervisory_org_id,is_approver,approval_status) values ('Cashier Seat',$1,false,'approved') returning id`, [org])).rows[0].id;
-    const cStaff = (await c.query(`select staff_id from public.staff where user_id=$1`, [C])).rows[0].staff_id;
+    // Positions and assignments go through the Migration 059 workflow; the workflow actors are provisioned first.
     const aStaff = (await c.query(`select staff_id from public.staff where user_id=$1`, [A])).rows[0].staff_id;
-    await c.query(`insert into public.position_assignments(position_id,staff_id,kind) values ($1,$2,'substantive')`, [cashSeat, cStaff]);
+    await provisionWorkflowActors(c, aStaff);
+    const seat = await createApprovedPosition(c, { title: 'Finance Approver', supervisory_org_id: org, is_approver: true });
+    const pStaff = (await c.query(`select staff_id from public.staff where user_id=$1`, [P])).rows[0].staff_id;
+    await appointStaff(c, seat, pStaff);
+
+    // Cashier seat. The explicit loans.record_repayment grant is superuser setup (non-approval code, so the
+    // 059 guard does not apply); Admin receives no grant.
+    const cashSeat = await createApprovedPosition(c, { title: 'Cashier Seat', supervisory_org_id: org });
+    const cStaff = (await c.query(`select staff_id from public.staff where user_id=$1`, [C])).rows[0].staff_id;
+    await appointStaff(c, cashSeat, cStaff);
     await c.query(`insert into public.position_permissions(position_id,permission_code,granted_by,reason) values ($1,'loans.record_repayment',$2,'Cashiers execute approved repayments (test grant)')`, [cashSeat, aStaff]);
 
     // X1: Admin is refused repayment recording (no automatic financial execution authority)
@@ -130,10 +135,10 @@ const gatePassed = (res) => !res.ok && !res.e.includes('Permission denied') && !
       `adminDirectInsertRefused=${!adminLedger.ok} cashierInsertAllowed=${cashLedger.ok}`);
 
     // X7: rollback restores the 002 authority (Admin can insert ledger rows again), then reapply removes it
-    await runSql(c, 'rollback/044_rollback_management_authority.sql');
+    await c.query(withCurrentAuditActions(fs.readFileSync(path.join(repo, 'supabase', 'rollback', '044_rollback_management_authority.sql'), 'utf8')));
     const adminAfterRollback = await as(c, A, () => c.query(`insert into public.cashbook_entries(entry_type,amount,method) values ('adjustment',1,'Cash')`));
     const recAfterRollback = await as(c, A, () => c.query(`select public.record_repayment('L-NONE', 10)`));
-    await runSql(c, 'migrations/044_management_authority_separation.sql');
+    await c.query(withCurrentAuditActions(fs.readFileSync(path.join(repo, 'supabase', 'migrations', '044_management_authority_separation.sql'), 'utf8')));
     const adminAfterReapply = await as(c, A, () => c.query(`insert into public.cashbook_entries(entry_type,amount,method) values ('adjustment',1,'Cash')`));
     const recAfterReapply = await as(c, A, () => c.query(`select public.record_repayment('L-NONE', 10)`));
     check('X7', adminAfterRollback.ok && gatePassed(recAfterRollback) && !adminAfterReapply.ok && gateRefused(recAfterReapply, 'Permission denied'),

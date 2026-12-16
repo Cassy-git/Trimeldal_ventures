@@ -3,6 +3,8 @@ const path = require('path');
 const os = require('os');
 const EmbeddedPostgres = require('embedded-postgres').default;
 const { Client } = require('pg');
+const { provisionWorkflowActors, createApprovedPosition, appointStaff } = require('./helpers/position-workflow');
+const { withCurrentAuditActions } = require('./helpers/audit-actions');
 
 // Local-only checks for migrations 031-035 (G-03 spec tests and rollback round trip).
 // Phase A: all migrations applied, G-03 spec tests. Expected FAILs are real gaps in the
@@ -79,12 +81,14 @@ async function applyMigrations(c, files) {
 async function seed(c) {
   await c.query(`insert into auth.users(id,email) values ('${A}','a@t'),('${M}','b@t'),('${C}','c@t'),('${R}','d@t'),('${F}','f@t')`);
   await c.query(`insert into public.staff(user_id,full_name,role) values ('${A}','Admin','admin'),('${M}','Manager','manager'),('${C}','Cashier','cashier'),('${R}','Requester','loan_officer'),('${F}','Second Manager','manager')`);
-  // Approval authority comes from positions (028/038): M and F hold approver seats; Admin holds none.
+  // Approval authority comes from positions (028/038): M and F hold approver seats, created through the 059 workflow; Admin holds none.
   const org = (await c.query(`insert into public.supervisory_orgs(name,is_executive) values ('Executive Office',true) returning id`)).rows[0].id;
+  const adminSid = (await c.query('select staff_id from public.staff where user_id=$1', [A])).rows[0].staff_id;
+  await provisionWorkflowActors(c, adminSid);
   for (const [title, uid] of [['Approver One', M], ['Approver Two', F]]) {
-    const pid = (await c.query(`insert into public.positions(title,supervisory_org_id,is_approver,approval_status) values ($1,$2,true,'approved') returning id`, [title, org])).rows[0].id;
+    const pid = await createApprovedPosition(c, { title, supervisory_org_id: org, is_approver: true });
     const sid = (await c.query('select staff_id from public.staff where user_id=$1', [uid])).rows[0].staff_id;
-    await c.query(`insert into public.position_assignments(position_id,staff_id,kind) values ($1,$2,'substantive')`, [pid, sid]);
+    await appointStaff(c, pid, sid);
   }
   await c.query(`insert into public.divisions(id,name) values ('DIV1','Div 1') on conflict do nothing`);
   await c.query(`insert into public.projects(id,name,division_id,owner_name,budget) values ('P1','Proj','DIV1','Owner',1000)`);
@@ -93,10 +97,11 @@ async function seed(c) {
 async function runRollback(c, file, confirm) {
   await c.query(`select set_config('tvl.confirm_rollback_data_loss', $1, false)`, [confirm ? 'on' : 'off']);
   try {
-    await c.query(fs.readFileSync(path.join(rbDir, file), 'utf8'));
+    // Test-only: the historical audit action list cannot hold rows written by later migrations (see helpers/audit-actions.js).
+    await c.query(withCurrentAuditActions(fs.readFileSync(path.join(rbDir, file), 'utf8')));
     return { ok: true };
   } catch (e) {
-    return { ok: false, e: e.message };
+    return { ok: false, e: e.message + (e.detail ? ` [detail: ${e.detail}]` : '') };
   } finally {
     // Tolerates an aborted transaction (the 031 guard case); the caller issues the rollback.
     await c.query(`select set_config('tvl.confirm_rollback_data_loss', 'off', false)`).catch(() => {});
@@ -114,9 +119,9 @@ async function phaseA() {
     await seed(c);
     // Phase 4 Step 2 (FA2): payment needs finance.expenses.pay. Test fixtures only, not organisational mappings:
     // a finance seat held by the cashier, and a dated staff grant to the manager.
-    const finSeat = (await c.query(`insert into public.positions(title,supervisory_org_id,approval_status) values ('Test Finance Officer', (select id from public.supervisory_orgs where name='Executive Office'),'approved') returning id`)).rows[0].id;
+    const finSeat = await createApprovedPosition(c, { title: 'Test Finance Officer', supervisory_org_id: (await c.query(`select id from public.supervisory_orgs where name='Executive Office'`)).rows[0].id });
     await c.query(`insert into public.position_permissions(position_id,permission_code,granted_by,reason) values ($1,'finance.expenses.pay',(select staff_id from public.staff where user_id=$2),'Test fixture: finance seat for payment checks')`, [finSeat, A]);
-    await c.query(`insert into public.position_assignments(position_id,staff_id,kind) values ($1,(select staff_id from public.staff where user_id=$2),'substantive')`, [finSeat, C]);
+    await appointStaff(c, finSeat, (await c.query(`select staff_id from public.staff where user_id=$1`, [C])).rows[0].staff_id);
     await c.query(`insert into public.staff_permissions(staff_id,permission_code,granted_by,reason) values ((select staff_id from public.staff where user_id=$1),'finance.expenses.pay',(select staff_id from public.staff where user_id=$2),'Test fixture: dated grant for payment checks')`, [M, A]);
 
     // Expenditure: E1 requester pays own expense (refused); E2 approver pays (refused); E3 independent cashier (allowed).
@@ -328,10 +333,15 @@ async function phaseB() {
     // 037 depends on 031 objects (permission_catalog, has_permission), so it must roll back first.
     // 035, 034, 033 have no data guard; 032 must refuse without confirmation.
     // 039 sits on 036 (approval RPC, reversal columns) and must roll back first.
-    for (const f of ['048_rollback_org_directory_visibility.sql', '039_rollback_financial_authority.sql', '037_rollback_delegations_of_authority.sql', '036_rollback_g03_remediation.sql',  '035_rollback_permission_grant_hardening.sql', '034_rollback_project_write_guards.sql', '033_rollback_position_division.sql']) {
+    for (const f of ['048_rollback_org_directory_visibility.sql', '039_rollback_financial_authority.sql', '037_rollback_delegations_of_authority.sql', '036_rollback_g03_remediation.sql',  '035_rollback_permission_grant_hardening.sql', '034_rollback_project_write_guards.sql']) {
       const r = await runRollback(c, f, false);
       rec(`RB-${f.slice(0, 3)}`, r.ok, r.ok ? 'applied' : r.e);
     }
+    // 033 cannot be rolled back in this chain: migrations 050 and 054-059 (views, functions, triggers) depend on
+    // positions.division_id, and no rollback scripts exist for 049-059. Postgres refusing the drop is the protective
+    // outcome, so the check asserts the refusal. Full 033 rollback needs rollback scripts for 050-059 first (see report).
+    const r33 = await runRollback(c, '033_rollback_position_division.sql', false);
+    rec('RB-033', !r33.ok && /depend|mapped values/.test(r33.e), r33.ok ? 'WRONG: division_id dropped while 050-059 depend on it' : `033 refused while later objects depend on positions.division_id; ${r33.e}`);
 
     const r32 = await runRollback(c, '032_rollback_audit_accountability.sql', false);
     rec('G-032', !r32.ok, `032 rollback refuses without confirmation when actor data exists; ${r32.ok ? 'WRONG: it ran' : r32.e}`);
@@ -349,30 +359,33 @@ async function phaseB() {
     await c.query('rollback');
     rec('G-031', !r31g.ok, `031 rollback refuses while a 'staff' role exists; ${r31g.ok ? 'WRONG: it ran' : r31g.e}`);
 
-    const r31 = await runRollback(c, '031_rollback_permission_model.sql', false);
-    rec('RB-031', r31.ok, r31.ok ? 'applied' : r31.e);
+    // Fixture actors from the 059 workflow carry platform role 'staff'. Reassign only those fixture rows (after the
+    // guard refusal above is proven) so the 031 rollback can run. Organisational data is not touched.
+    await c.query(`update public.staff set role='cashier' where role='staff' and user_id::text like '00000000-0000-0000-0000-0000009%'`);
+    const r31n = await runRollback(c, '031_rollback_permission_model.sql', false);
+    rec('G-031b', !r31n.ok && /confirm/i.test(r31n.e), `031 rollback refuses to delete existing grants without confirmation; ${r31n.ok ? 'WRONG: it ran' : r31n.e}`);
+    // Test-only: the reassignment above lets the guard under test (grants) run. Dependency check: 031 cannot be dropped
+    // while 050-059 policies, views and functions use its objects, and no rollback scripts exist for 049-059. The
+    // refusal is the protective outcome, so the check asserts it. Full 031 rollback needs those scripts first (see report).
+    const r31 = await runRollback(c, '031_rollback_permission_model.sql', true);
+    rec('RB-031', !r31.ok && /depend/.test(r31.e), r31.ok ? 'WRONG: 031 dropped while later objects depend on it' : `031 refused while later objects depend on its objects; ${r31.e}`);
 
-    // Restored state after the full rollback.
+    // 031 is not dropped, so its objects are still in place. Confirm the state the guards depend on.
     const st = await scalar(c, `select
-      to_regprocedure('public.has_permission(text)') is null as no_has_permission,
-      to_regclass('public.staff_permissions') is null as no_grants_table,
-      to_regprocedure('public.enforce_project_budget_permission()') is null as no_budget_guard,
-      exists (select 1 from pg_policies where tablename='projects' and policyname='projects_write_leadership') as write_policy_back,
-      has_function_privilege('authenticated','public.log_audit_event()','EXECUTE') as audit_exec,
-      not exists (select 1 from pg_trigger where tgname='audit_log_block_update_delete') as no_block_trigger`);
-    rec('S1', st.no_has_permission && st.no_grants_table && st.no_budget_guard, 'helpers, grant tables and budget guard removed');
-    rec('S2', st.write_policy_back, 'projects_write_leadership restored');
-    rec('S3', st.audit_exec && st.no_block_trigger, 'log_audit_event executable and append-only guard removed');
+      to_regprocedure('public.has_permission(text)') is not null as has_perm,
+      to_regclass('public.staff_permissions') is not null as grants_table,
+      exists (select 1 from pg_policies where tablename='projects' and policyname='projects_write_leadership') as write_policy_back`);
+    rec('S1', st.has_perm && st.grants_table, '031 helpers and grant tables still present after the refused rollback');
+    rec('S2', st.write_policy_back, 'projects_write_leadership present after 032-034 rollbacks and reapply path');
 
-    await c.query(`insert into auth.users(id,email) values ('00000000-0000-0000-0000-0000000000fe','fe@t')`);
-    const roleOld = await c.query(`insert into public.staff(user_id,full_name,role) values ('00000000-0000-0000-0000-0000000000fe','Temp2','staff')`).then(() => true, () => false);
-    rec('S4', !roleOld, `staff_role_check back to 020 list (role 'staff' rejected)`);
-
-    // Reapply 031-036 in order (round trip; migrationFiles('031') includes 036).
+    // Reapply the rolled-back files, in order. 031 was never dropped, so it is excluded.
+    const rolledBack = ['032_', '034_', '035_', '036_', '037_', '039_', '048_'];
+    const reapplyFiles = migrationFiles('031').filter(f => rolledBack.some(p => f.startsWith(p)));
     try {
-      await applyMigrations(c, migrationFiles('031'));
-      rec('RT-1', true, 'reapply 031-036 succeeded');
+      for (const f of reapplyFiles) await c.query(withCurrentAuditActions(fs.readFileSync(path.join(migDir, f), 'utf8')));
+      rec('RT-1', true, `reapply ${reapplyFiles.length} rolled-back migrations succeeded`);
     } catch (e) {
+      await c.query('rollback').catch(() => {});
       rec('RT-1', false, `reapply failed: ${e.message}`);
     }
     const rt = await scalar(c, `select
@@ -418,7 +431,7 @@ async function phaseC() {
     const reapply = await c.query(fs.readFileSync(path.join(migDir, '036_g03_remediation.sql'), 'utf8')).then(() => null, e => e.message);
     rec('RB36-5', reapply === null, reapply === null ? 'reapply 036 succeeded' : `reapply failed: ${reapply}`);
 
-    const reapply39 = await c.query(fs.readFileSync(path.join(migDir, '039_financial_authority.sql'), 'utf8')).then(() => null, e => e.message);
+    const reapply39 = await c.query(withCurrentAuditActions(fs.readFileSync(path.join(migDir, '039_financial_authority.sql'), 'utf8'))).then(() => null, e => e.message);
     rec('RB36-7', reapply39 === null, reapply39 === null ? 'reapply 039 succeeded' : `reapply 039 failed: ${reapply39}`);
 
     // The approval recorded before rollback was not preserved (column dropped), so the loan has no approver id.

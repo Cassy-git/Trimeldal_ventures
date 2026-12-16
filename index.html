@@ -153,6 +153,7 @@ tr:hover td{background:#FAF7FD}
 .ql a{display:block;margin-bottom:8px;font-size:14px;color:var(--plum)}
 .pillst{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600;background:var(--tint);color:var(--ok)}
 .pillst.o{background:#FBE9E7;color:#B3261E}.pillst.c{background:var(--bg);color:var(--muted)}
+.dlist .pillst.v{background:#FFF1D6;color:#7A4B00}
 .err{padding:14px;border-radius:10px;background:#FBE9E7;color:#B3261E;margin-top:18px;font-size:13.5px}
 dialog{border:0;border-radius:16px;padding:22px;width:min(420px,92vw);box-shadow:0 30px 80px rgba(38,19,57,.35)}
 dialog::backdrop{background:rgba(38,19,57,.55)}
@@ -163,6 +164,110 @@ dialog .in{margin-bottom:12px}
 .btn.o{background:#fff;border:1.5px solid var(--plum);color:var(--plum);height:44px}
 
 /* ---------- org chart (drill-down, Workday style) ---------- */
+/* People Management header, section tabs and workspace. Values follow the Divisions design. */
+.top.ptop{min-height:76px;padding:0 64px;gap:24px;background:#fff;border-bottom:1px solid #DDD3E8;backdrop-filter:none}
+.top.ptop .brand{gap:12px}
+.top.ptop .pmark{display:flex;flex-direction:column;gap:5px}
+.top.ptop .pmark b{font-weight:800;font-size:18px;line-height:1;letter-spacing:.03em;color:#3B1F5B}
+.top.ptop .pmark small{margin-top:0;font-weight:600;font-size:8px;line-height:1;letter-spacing:.4em;color:#3B1F5B}
+.ptabs{display:flex;align-self:stretch;margin-left:12px;overflow-x:auto;scrollbar-width:none}
+.top.ptop .ptabs a{display:flex;align-items:center;align-self:stretch;padding:0 14px;border-radius:0;border-bottom:4px solid transparent;background:none;font-weight:600;font-size:14px;color:#3B1F5B;text-decoration:none;white-space:nowrap}
+.top.ptop .ptabs a:hover{background:none;border-bottom-color:#DDD3E8}
+.top.ptop .ptabs a[aria-current=page]{background:none;border-bottom-color:#3DBFA0;font-weight:800;color:#261339}
+.top.ptop .plink{font-size:14px;font-weight:500;color:#3B1F5B;text-decoration:none;white-space:nowrap}
+.top.ptop .link{padding:0;font-size:14px;font-weight:500;color:#3B1F5B;text-decoration:none}
+.top.ptop .pacct{display:none}
+main.pmain{max-width:none;padding:0;background:#F1ECF7}
+.pwork{box-sizing:border-box;width:100%;max-width:1280px;margin:0 auto;padding:0 48px 56px}
+.phero{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:24px;padding:40px 64px 56px;background:#3B1F5B}
+.phero .stack{display:flex;flex-direction:column;gap:10px}
+.phero .eyebrow{font-weight:600;font-size:13px;letter-spacing:.24em;color:#5FD8BB}
+.phero h1{margin:0;font-weight:800;font-size:44px;line-height:1.05;color:#fff}
+.phero p{margin:0;max-width:640px;font-weight:500;font-size:16px;line-height:1.6;color:#D9CCE8}
+.phero .dnew{width:auto;height:48px;padding:0 24px;border:1.5px solid #3DBFA0;border-radius:12px;background:#3DBFA0;color:#261339;font-weight:800;font-size:15px}
+.phero .dnew:hover{background:#3DBFA0}
+.pfoot{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:24px 64px;border-top:1px solid #DDD3E8;background:#fff;font-weight:500;font-size:13px;color:#5E4E70}
+.dstats{display:flex;gap:20px;flex-wrap:wrap;margin:24px 0 20px}
+.dstat{flex:1 1 200px;min-width:200px;padding:22px 24px;background:#fff;border-radius:20px;box-shadow:0 8px 24px rgba(38,19,57,.08)}
+.dlab{font-size:12px;font-weight:600;letter-spacing:.16em;color:#5E4E70}
+.dval{margin:10px 0 8px;font-size:30px;font-weight:800;color:#261339}
+.dsub{margin-bottom:10px;font-size:13px;font-weight:500;color:#5E4E70}
+.dbar{width:28px;height:4px;border-radius:2px;background:#3DBFA0}
+.dval+.dbar{margin-top:4px}
+.dgrid{display:flex;gap:20px;align-items:flex-start}
+.dmain{flex:1 1 0;min-width:0}
+.dside{flex:0 0 320px;min-width:0}
+.dpanel{box-sizing:border-box;padding:28px;background:#fff;border-radius:20px;box-shadow:0 8px 24px rgba(38,19,57,.06);min-width:0}
+.dpanel h2{margin:0;font-weight:800;font-size:22px;color:#261339}
+.dside .dpanel+.dpanel{margin-top:20px}
+.dlist .tw{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.dlist table{min-width:0;width:100%}
+.dlist th{padding:12px 6px;font-size:11px;letter-spacing:.1em;color:#5E4E70;border-bottom:2px solid #DDD3E8}
+.dlist td{padding:14px 6px;font-size:13px;color:#261339;border-bottom:1px solid #EFE9F5}
+.dlist th:first-child,.dlist td:first-child{padding-left:0;white-space:normal}
+.dlist td:nth-child(3){white-space:normal}
+.dlist th:last-child,.dlist td:last-child{padding-right:0;white-space:nowrap}
+.dlist .pillst{padding:3px 10px;font-size:12px;font-weight:600;background:#E3F6F0;color:#1F7A66}
+.dlist .pillst.o{background:#F1ECF7;color:#5E4E70}
+.dlist .dlink{padding:0 0 0 10px;border:0;background:none;font:inherit;font-size:13px;font-weight:600;color:#3B1F5B;cursor:pointer}
+.dlist .dlink:disabled{color:#B9AACB;cursor:default}
+.dcmain{flex:1.6 1 0;min-width:0}
+.dcside{flex:1 1 0;min-width:0}
+.dcsub{margin:6px 0 20px;font-size:14px;font-weight:500;line-height:1.5;color:#5E4E70}
+.dcform{display:flex;flex-direction:column;gap:18px;max-width:640px}
+.dcfield{display:flex;flex-direction:column;gap:8px}
+.dcfield label{margin:0;font-weight:600;font-size:14px;color:#261339}
+.dcfield .in{height:48px;margin:0;padding:0 16px;border:1.5px solid #B9AACB;border-radius:10px;font-size:15px;color:#261339;background:#fff}
+.dcfield .in[readonly]{color:#261339;background:#fff}
+.dcfield .in.dcmut{color:#5E4E70}
+.dchelp{font-weight:500;font-size:12px;color:#5E4E70}
+.dcst{display:flex;align-items:center;gap:14px}
+.dcst>span:first-child{font-weight:600;font-size:14px;color:#261339}
+.dctog{position:relative;width:44px;height:26px;padding:0;border:0;border-radius:13px;background:#3DBFA0;cursor:pointer;flex:none}
+.dctog::after{content:'';position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:10px;background:#fff;transition:transform .15s ease}
+.dctog[aria-checked=false]{background:#B9AACB}
+.dctog[aria-checked=false]::after{transform:translateX(-18px)}
+.dcstlab{font-weight:600;font-size:14px;color:#1F7A66}
+.dcstlab.off{color:#5E4E70}
+.dcbtns{display:flex;gap:12px;margin-top:26px;flex-wrap:wrap}
+.dcbtn{display:inline-flex;align-items:center;justify-content:center;height:44px;padding:0 22px;border-radius:10px;font:inherit;font-weight:800;font-size:14px;cursor:pointer;text-decoration:none}
+.dcbtn.p{border:0;background:#3B1F5B;border-bottom:4px solid #3DBFA0;color:#fff}
+.dcbtn.p:disabled{opacity:.55;cursor:default}
+.dcbtn.o{border:1.5px solid #3B1F5B;background:#fff;color:#3B1F5B}
+.dcsteps{margin:18px 0}
+.dcstep{display:flex;gap:14px;padding:12px 0;border-bottom:1px solid #EFE9F5;align-items:center}
+.dcnum{flex:none;width:32px;height:32px;border-radius:16px;background:#E3F6F0;color:#1F7A66;font-weight:800;font-size:14px;display:flex;align-items:center;justify-content:center}
+.dcstep span{font-weight:600;font-size:14px;line-height:1.5;color:#261339}
+.dtools{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:18px}
+.dfilters{display:flex;gap:10px;flex-wrap:wrap}
+.dfilters .in{width:auto;min-width:220px;height:44px;margin:0;padding:0 16px;font-size:14px;border-radius:10px;border-color:#B9AACB}
+.dperm h2{margin:0 0 6px}
+.dperm .mut{margin:0 0 20px;font-size:14px;font-weight:500;line-height:1.5}
+.dperm{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid #EFE9F5;font-size:14px}
+.dperm>span:first-child{font-weight:600;color:#5E4E70}
+.dperm>b{font-weight:800;color:#261339;text-align:right}
+.dpill{display:inline-block;padding:3px 10px;border-radius:999px;background:#F1ECF7;color:#5E4E70;font-weight:600;font-size:12px;white-space:nowrap}
+.dpill.ok{background:#E3F6F0;color:#1F7A66}
+.dnote{margin:16px 0 0;padding:14px 16px;border-radius:12px;font-size:14px;font-weight:600;line-height:1.5}
+.dnote.warn{background:#FFF1D6;color:#7A4B00}
+.dnote.ok{background:#E3F6F0;color:#1F7A66}
+@media (max-width:860px){
+.top.ptop{padding:12px 20px;gap:10px 16px;min-height:0;flex-wrap:wrap}
+.top.ptop .brand{margin-right:auto}
+.top.ptop .sp{display:none}
+.top.ptop .ptabs{display:flex;order:3;width:100%;margin-left:0;min-height:44px}
+.top.ptop .plink{order:4}
+.top.ptop .plink:first-of-type{margin-left:auto}
+.phero{padding:28px 20px}
+.pwork{padding:20px 16px 40px}
+.pfoot{padding:24px 20px}
+.dstats{margin-top:0}
+.dstats,.dgrid{flex-direction:column}
+.dstat{flex:none}
+.dmain,.dside,.dcmain,.dcside{flex:none;width:100%}
+.dlist th:last-child,.dlist td:last-child{position:sticky;right:0;background:#fff;padding-left:10px;padding-right:4px;box-shadow:-6px 0 10px -6px rgba(38,19,57,.14)}
+.dlist tr:hover td:last-child{background:#FAF7FD}
+}
 .otools{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:24px 0 0;z-index:5}
 .otools .sp{flex:1}
 .cust{display:inline-flex;align-items:center;gap:10px;height:44px;padding:0 20px;border:0;border-radius:999px;background:var(--plum);color:#fff;font-weight:800;font-size:14px;cursor:pointer;border-bottom:3px solid var(--mint)}
@@ -288,7 +393,7 @@ pre.diff{margin:8px 0 14px;padding:12px;border-radius:10px;background:var(--bg);
 @media(max-width:1100px){.kpis{grid-template-columns:repeat(2,1fr)}.dash{grid-template-columns:1fr}}
 @media(max-width:820px){
 .login{grid-template-columns:1fr}.art{padding:32px 24px;min-height:340px}
-.top>nav:not(.fnav):not(.mnav){display:none}.me span{display:none}
+.top>nav:not(.fnav):not(.mnav):not(.ptabs){display:none}.me span{display:none}
 .top{flex-wrap:wrap;padding-top:10px;padding-bottom:0;gap:8px 10px}
 .top nav.fnav,.top nav.mnav{display:flex;order:5;width:100%;margin:0;min-height:46px;gap:4px;overflow-x:auto;scrollbar-width:none;align-items:center}
 .top nav.mnav a{padding:10px 12px;border-radius:999px;font-size:13px;white-space:nowrap;min-height:40px;display:inline-flex;align-items:center}
@@ -479,18 +584,22 @@ function resetPw(){
  });
 }
 
-function foot(extra){return '<footer style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:24px clamp(16px,4vw,56px);border-top:1px solid #DDD3E8;background:#fff;font-size:13px;color:#5E4E70"><span>© 2026 Trimeldal Ventures Limited</span><span>'+(extra||'')+'</span></footer>'}
-function shell(active,body,hero){
+function foot(extra,people){if(people)return '<footer class="pfoot"><span>© 2026 Trimeldal Ventures Limited</span><span>Organisation Management</span></footer>';return '<footer style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:24px clamp(16px,4vw,56px);border-top:1px solid #DDD3E8;background:#fff;font-size:13px;color:#5E4E70"><span>© 2026 Trimeldal Ventures Limited</span><span>'+(extra||'')+'</span></footer>'}
+function shell(active,body,hero,brandSub,opts){
+ var pp=!!(opts&&opts.people);
  var s=getSession(),ini=USER.split(' ').map(function(x){return x[0]}).join('').slice(0,2);
  var rb=s&&s.role?'<span class="rbadge'+(s.role==='admin'?' adm':'')+'">'+esc(roleLabel(s.role))+'</span>':'';
  var lead=hasRole(['admin','manager']);
  var nav='<a href="#/workplaces"'+(active==='w'?' aria-current="page"':'')+'>Workplaces</a>'+
   (s&&s.role!=='client'?'<a href="#/company"'+(active==='c'?' aria-current="page"':'')+'>Company</a>':'')+
-  (s&&s.role!=='client'?'<a href="#/divisions"'+(active==='div'?' aria-current="page"':'')+'>Divisions</a>':'')+
   (lead?'<a href="#/shareholders"'+(active==='sh'?' aria-current="page"':'')+'>Shareholders</a><a href="#/finance"'+(active==='cf'?' aria-current="page"':'')+'>Finance</a>':'')+
   (s&&s.role!=='client'?'<a href="#/projects"'+(active==='prj'?' aria-current="page"':'')+'>Projects</a><a href="#/requests"'+(active==='req'?' aria-current="page"':'')+'>Requests</a><a href="#/reports"'+(active==='rep'?' aria-current="page"':'')+'>Reports</a><a href="#/people"'+(active==='p'?' aria-current="page"':'')+'>People</a>':'');
+ /* People pages use the shared TRIMELDAL PEOPLE header. The account menu stays in the DOM for its handlers but is hidden there. */
+ var acct='<details class="acct'+(pp?' pacct':'')+'"><summary class="me" aria-label="Account menu"><span>'+esc(USER)+'</span>'+rb+'<div class="av" aria-hidden="true">'+esc(ini)+'</div></summary><div class="amenu"><button class="link" id="pwaBtn">Install App</button><button class="link" id="cpw">Password</button>'+(pp?'':'<button class="link" id="so">Sign out</button>')+'</div></details>';
+ var head=pp?'<header class="top ptop"><a class="brand" href="#/workplaces" aria-label="Trimeldal People home">'+mark(32,'#3B1F5B','#3DBFA0')+'<div class="pmark"><b>TRIMELDAL</b><small>PEOPLE</small></div></a><nav class="ptabs" aria-label="People Management sections">'+PEOPLE_SECTIONS.map(function(s){return '<a href="'+s.href+'"'+(s.key===opts.section?' aria-current="page"':'')+'>'+s.label+'</a>'}).join('')+'</nav><div class="sp"></div><a class="plink" href="#/workplaces">Workplaces</a><button class="link plink" id="so">Sign out</button>'+acct+'</header>'
+  :'<header class="top">'+brand('#3B1F5B','#3DBFA0',brandSub)+'<nav aria-label="Main">'+nav+'</nav><nav class="mnav" aria-label="Mobile navigation">'+nav+'</nav><div class="sp"></div>'+acct+'</header>';
  app.innerHTML=(navigator.onLine?'':'<div class="offbar" role="status">Offline mode — financial records require an active connection.</div>')+
- '<header class="top">'+brand('#3B1F5B','#3DBFA0')+'<nav aria-label="Main">'+nav+'</nav><nav class="mnav" aria-label="Mobile navigation">'+nav+'</nav><div class="sp"></div><details class="acct"><summary class="me" aria-label="Account menu"><span>'+esc(USER)+'</span>'+rb+'<div class="av" aria-hidden="true">'+esc(ini)+'</div></summary><div class="amenu"><button class="link" id="pwaBtn">Install App</button><button class="link" id="cpw">Password</button><button class="link" id="so">Sign out</button></div></details></header>'+(hero||'')+'<main id="main">'+body+'</main>'+foot()+
+ head+(hero||'')+'<main id="main"'+(pp?' class="pmain"':'')+'>'+body+'</main>'+foot(null,pp)+
  '<dialog id="pwad"><h2 style="margin-bottom:8px">Install Trimeldal App &amp; Alerts</h2><p class="mut" style="margin-bottom:12px">Use Trimeldal Ventures Limited as a standalone app across all devices with one central Supabase database.</p>'+
  '<div id="pwaAct" style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px"><button class="btn p sm" id="pwaInst" hidden>Install Now</button><button class="btn o sm" id="pwaNotif">Enable Push Notifications</button></div>'+
  '<div id="pwaMsg" class="okmsg" style="margin-bottom:10px" role="status"></div>'+
@@ -1090,35 +1199,218 @@ function loadAccess(){
 }
 function orgError(e){shell('p','<div class="err" role="alert">'+esc(e.message)+'</div>')}
 /* Division Management (#/divisions). The page only decides what to show. Every write goes through create_division, update_division or set_division_active, which check org.manage_divisions on the server. Divisions are deactivated, never deleted. */
+/* Central People Management section list. Add a section here and it appears in the shared bar. */
+var PEOPLE_SECTIONS=[
+ {key:'organisation',label:'Organisation',href:'#/people'},
+ {key:'divisions',label:'Divisions',href:'#/people/divisions'},
+ {key:'departments',label:'Departments',href:'#/people/departments'},
+ {key:'positions',label:'Positions',href:'#/people/positions'},
+ {key:'employees',label:'Employees',href:'#/people/employees'},
+ {key:'job-profiles',label:'Job Profiles',href:'#/people/job-profiles'}
+];
+/* Shared People Management header (TRIMELDAL PEOPLE) and section bar for every People workspace. */
+function peopleShell(active,body,hero){
+ shell('p','<div class="pwork">'+body+'</div>',hero,'PEOPLE',{people:true,section:active});
+}
+function peoplePlaceholder(key){
+ var sec=PEOPLE_SECTIONS.filter(function(s){return s.key===key})[0];
+ peopleShell(key,'<div class="crumb"><a href="#/people">People Management</a><span aria-hidden="true">/</span><span>'+esc(sec.label)+'</span></div><section class="box" aria-labelledby="pw"><h2 id="pw">'+esc(sec.label)+'</h2><p class="mut">This workspace is part of the People Management structure and will be built in the next stage. Existing organisation data is unchanged.</p></section>','<section class="phero"><div class="stack"><div class="eyebrow">PEOPLE MANAGEMENT</div><h1>'+esc(sec.label)+'.</h1><p>Workspace coming next.</p></div></section>');
+}
+/* Positions workspace. Live data only: positions, departments, supervisory orgs and current holders.
+   Job profiles, seats, Save draft and the approvals inbox have no backend yet and are shown as not connected. */
+var POS={canManage:false,rows:[],depts:[],orgs:[],holders:{},filter:'all',q:'',dept:'',formOpen:false,mode:'create',editing:null};
+function positionsPage(opt){
+ opt=opt||{};
+ Promise.all([
+  rpc('has_permission',{p_code:'org.manage_positions'}).catch(function(){return false}),
+  api('positions','?select=id,title,workflow_state,department_id,reports_to_position_id,supervisory_org_id,is_approver&order=title.asc'),
+  api('departments','?select=id,name&order=name.asc'),
+  api('supervisory_orgs','?select=id,name'),
+  rpc('position_current_holders')
+ ]).then(function(r){
+  var holders={};
+  (r[4]||[]).forEach(function(h){var cur=holders[h.position_id];if(!cur||(cur.kind!=='substantive'&&h.kind==='substantive'))holders[h.position_id]=h});
+  POS.canManage=r[0]===true;POS.rows=r[1]||[];POS.depts=r[2]||[];POS.orgs=r[3]||[];POS.holders=holders;
+  renderPositions(opt);
+ }).catch(orgError);
+}
+function posStatus(p){
+ var h=POS.holders[p.id];
+ if(p.workflow_state==='approved_open')return h?(h.kind==='substantive'?'Filled':'Acting'):'Vacant';
+ return {draft:'Draft',pending_approval:'Pending approval',returned:'Returned',rejected:'Rejected',retired:'Retired'}[p.workflow_state]||p.workflow_state;
+}
+function posDeptName(id){var d=POS.depts.filter(function(x){return x.id===id})[0];return d?d.name:'—'}
+function posTitleOf(id){var p=POS.rows.filter(function(x){return x.id===id})[0];return p?p.title:'—'}
+function posFilteredRows(){
+ var q=POS.q.toLowerCase();
+ return POS.rows.filter(function(p){
+  var st=posStatus(p);
+  if(POS.filter!=='all'&&st!==POS.filter)return false;
+  if(POS.dept&&p.department_id!==POS.dept)return false;
+  if(q&&(p.title||'').toLowerCase().indexOf(q)<0)return false;
+  return true;
+ });
+}
+function renderPositions(opt){
+ var rows=POS.rows,live=rows.filter(function(p){return p.workflow_state!=='retired'});
+ var count=function(f){return rows.filter(function(p){return posStatus(p)===f}).length};
+ var stats=[['POSITIONS',live.length,'Not retired'],['FILLED',count('Filled'),'Substantive holder'],['VACANT',count('Vacant'),'Approved, no holder'],['ACTING',count('Acting'),'Acting holder']];
+ var statHtml='<div class="dstats">'+stats.map(function(s){return '<div class="dstat"><div class="mut">'+s[0]+'</div><div style="font-size:32px;font-weight:800;color:#261339">'+s[1]+'</div><div class="mut">'+s[2]+'</div></div>'}).join('')+'</div>';
+ var msg=opt.msg?'<div class="'+(opt.err?'err':'okmsg')+'" role="status">'+esc(opt.msg)+'</div>':'';
+ var permMsg=POS.canManage?'':'<div class="err" role="status">View only. Creating or changing positions requires the <b>org.manage_positions</b> permission.</div>';
+ var pills=[['all','All'],['Filled','Filled'],['Vacant','Vacant'],['Acting','Acting']].map(function(p){
+  return '<button type="button" class="pillst'+(POS.filter===p[0]?'':' o')+'" data-filter="'+p[0]+'" aria-pressed="'+(POS.filter===p[0])+'">'+p[1]+'</button>';
+ }).join(' ');
+ var deptOpts='<option value="">All departments</option>'+POS.depts.map(function(d){return '<option value="'+esc(d.id)+'"'+(POS.dept===d.id?' selected':'')+'>'+esc(d.name)+'</option>'}).join('');
+ var filters='<div class="dfilters" style="margin:20px 0"><input class="in" id="posQ" type="search" placeholder="Search positions" aria-label="Search positions" value="'+esc(POS.q)+'"><select class="in" id="posDept" aria-label="Filter by department">'+deptOpts+'</select></div>';
+ var table='<div class="dlist"><div class="tw"><table><thead><tr><th scope="col">POSITION</th><th scope="col">JOB PROFILE</th><th scope="col">DEPARTMENT</th><th scope="col">REPORTS TO</th><th scope="col">STATUS</th><th scope="col">HOLDER</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody id="posBody"></tbody></table></div></div>';
+ var panel='<section class="dpanel" style="margin-top:20px">'+'<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px"><div class="dfilters">'+pills+'</div></div>'+filters+table+(rows.length?'':'<p class="mut">No positions yet.</p>')+'</section>';
+ var formCard='<section class="dpanel" id="posFormCard" style="margin-top:20px;'+(POS.formOpen?'':'display:none')+'" aria-labelledby="posFormTitle">'+posFormHtml()+'</section>';
+ var notConnected='<div class="dnote warn" style="margin-top:20px">Not connected yet: job profiles, seat counts, Save draft and the approvals inbox. These show layout only and do not write data.</div>';
+ var hero='<section class="phero"><div class="stack"><div class="eyebrow">ORGANISATION MANAGEMENT</div><h1>Positions.</h1><p>A position grants authority only after it is approved. Drafts and pending requests grant none.</p></div>'+(POS.canManage?'<button class="dnew" type="button" id="posNew">Create position</button>':'')+'</section>';
+ peopleShell('positions','<div style="margin-top:24px">'+msg+permMsg+statHtml+panel+formCard+notConnected+'</div>',hero);
+ posDrawBody();
+ var on=function(id,ev,fn){var el=$('#'+id);if(el)el.addEventListener(ev,fn)};
+ on('posNew','click',function(){POS.mode='create';POS.editing=null;POS.formOpen=true;renderPositions({})});
+ on('posQ','input',function(e){POS.q=e.target.value;posDrawBody()});
+ on('posDept','change',function(e){POS.dept=e.target.value;posDrawBody()});
+ document.querySelectorAll('[data-filter]').forEach(function(b){b.addEventListener('click',function(){POS.filter=b.getAttribute('data-filter');renderPositions({})})});
+ var body=$('#posBody');
+ if(body)body.addEventListener('click',function(e){
+  var b=e.target.closest('[data-act]');if(!b)return;
+  var p=POS.rows.filter(function(x){return x.id===b.getAttribute('data-id')})[0];if(!p)return;
+  POS.mode=b.getAttribute('data-act');POS.editing=p;POS.formOpen=true;renderPositions({});
+ });
+ var cancel=$('#posCancel');if(cancel)cancel.addEventListener('click',function(){POS.formOpen=false;renderPositions({})});
+ var f=$('#posForm');if(f)f.addEventListener('submit',function(e){e.preventDefault();posSubmit(f)});
+}
+function posDrawBody(){
+ var tb=$('#posBody');if(!tb)return;
+ var list=posFilteredRows();
+ tb.innerHTML=list.map(function(p){
+  var st=posStatus(p),h=POS.holders[p.id];
+  var act=(POS.canManage&&p.workflow_state==='approved_open')?'<button class="dlink" type="button" data-act="edit" data-id="'+esc(p.id)+'">Edit</button><button class="dlink" type="button" data-act="retire" data-id="'+esc(p.id)+'">Retire</button>':'<span class="mut">—</span>';
+  return '<tr><td><b>'+esc(p.title)+'</b></td><td title="Job profiles are not connected yet"><span class="mut">Not connected</span></td><td>'+esc(posDeptName(p.department_id))+'</td><td>'+esc(p.reports_to_position_id?posTitleOf(p.reports_to_position_id):'—')+'</td><td><span class="pillst'+(st==='Vacant'||st==='Draft'||st==='Retired'?' o':'')+'">'+esc(st)+'</span></td><td>'+(h?esc(h.holder_name||'Holder'):'<span class="mut">—</span>')+'</td><td>'+act+'</td></tr>';
+ }).join('')||'<tr><td colspan="7" class="mut">No positions match these filters.</td></tr>';
+}
+function posFormHtml(){
+ var mode=POS.mode,editing=POS.editing,isCreate=mode==='create',isRetire=mode==='retire';
+ var title=isCreate?'Create position':isRetire?'Retire position':'Edit position';
+ var sub=isCreate?'The position is saved as Draft and grants no authority until it is approved.':isRetire?'Retirement is submitted for approval. It is blocked while the position has a current holder.':'Changes are submitted for approval and apply only once approved.';
+ var reportOpts='<option value="">No reporting line</option>'+POS.rows.filter(function(p){return p.workflow_state==='approved_open'&&(!editing||p.id!==editing.id)}).map(function(p){return '<option value="'+esc(p.id)+'"'+(editing&&editing.reports_to_position_id===p.id?' selected':'')+'>'+esc(p.title)+'</option>'}).join('');
+ var deptOpts='<option value="">Select department</option>'+POS.depts.map(function(d){return '<option value="'+esc(d.id)+'"'+(editing&&editing.department_id===d.id?' selected':'')+'>'+esc(d.name)+'</option>'}).join('');
+ var fields=isRetire?'':
+  '<div class="dcfield"><label for="posTitle">Position title</label><input class="in" id="posTitle" name="title" required maxlength="120" value="'+esc(editing?editing.title:'')+'"></div>'+
+  '<div class="dcfield"><label for="posDept2">Department</label><select class="in" id="posDept2" name="department" '+(isCreate?'required':'disabled')+'>'+deptOpts+'</select></div>'+
+  '<div class="dcfield"><label for="posReports">Reports to</label><select class="in" id="posReports" name="reports_to">'+reportOpts+'</select></div>'+
+  '<div class="dcfield"><label for="posJob">Job profile</label><input class="in" id="posJob" disabled value="Not connected yet"></div>'+
+  (isCreate?'<div class="dcfield"><label><input type="checkbox" name="is_approver"> Grants approval authority (subject to approval)</label></div>':'');
+ return '<h2 id="posFormTitle">'+esc(title)+'</h2><p class="dcsub">'+esc(sub)+'</p>'+
+  '<form id="posForm"><div class="dcform">'+fields+
+  '<div class="dcfield" style="grid-column:1/-1"><label for="posReason">Reason for this request (at least 20 characters, recorded in the audit trail)</label><textarea class="in" id="posReason" name="reason" rows="3" required minlength="20" style="height:auto;padding:12px 16px"></textarea></div>'+
+  '</div><div id="posErr" class="err" role="alert" style="display:none"></div><div class="dcbtns"><button class="dcbtn p" type="submit"'+(POS.canManage?'':' disabled')+'>'+(isCreate?'Submit for approval':isRetire?'Submit retirement':'Submit changes')+'</button><button class="dcbtn o" type="button" disabled title="Not connected yet">Save draft</button><button class="dcbtn o" type="button" id="posCancel">Cancel</button></div></form>';
+}
+function posSubmit(f){
+ var fv=function(k){var el=f.elements.namedItem(k);return el&&el.value?el.value.trim():''};
+ var err=function(m){var el=$('#posErr');el.textContent=m;el.style.display='block'};
+ var reason=fv('reason');
+ if(reason.length<20)return err('Give a reason of at least 20 characters. It is recorded in the audit trail.');
+ var kind,pos=null,payload={};
+ var reports=fv('reports_to')||null;
+ if(POS.mode==='create'){
+  var title=fv('title');if(!title)return err('Enter a position title.');
+  var dept=POS.depts.filter(function(d){return d.id===fv('department')})[0];
+  if(!dept)return err('Select a department.');
+  var org=POS.orgs.filter(function(o){return o.name===dept.name})[0];
+  if(!org)return err('This department has no supervisory organisation, so the position cannot be created.');
+  kind='position_create';
+  payload={title:title,supervisory_org_id:org.id,department_id:dept.id,reports_to_position_id:reports,is_approver:!!(f.elements.namedItem('is_approver')||{}).checked};
+ } else if(POS.mode==='edit'){
+  kind='position_edit';pos=POS.editing.id;payload={title:fv('title'),reports_to_position_id:reports};
+ } else {
+  kind='position_retire';pos=POS.editing.id;
+ }
+ var btn=f.querySelector('button[type="submit"]');if(btn)btn.disabled=true;
+ rpc('submit_position_request',{p_kind:kind,p_position:pos,p_target_staff:null,p_assignment:null,p_payload:payload,p_reason:reason,p_requires_dual:false})
+  .then(function(){POS.formOpen=false;positionsPage({msg:'Request submitted. The position grants no authority until it is approved.'})})
+  .catch(function(e){if(btn)btn.disabled=false;err(e.message)});
+}
 function divisionsPage(opt){
  opt=opt||{};
- Promise.all([rpc('has_permission',{p_code:'org.manage_divisions'}).catch(function(){return false}),api('v_division_structure','?order=division_name.asc')])
-  .then(function(r){renderDivisions(r[0]===true,r[1]||[],opt)}).catch(orgError);
+ var flash=ss('tv.divmsg');
+ if(flash){ss('tv.divmsg',null);if(!opt.msg)opt.msg=flash}
+ Promise.all([
+  rpc('has_permission',{p_code:'org.manage_divisions'}).catch(function(){return false}),
+  api('v_division_structure','?order=division_name.asc'),
+  api('v_division_head_history','?is_current=eq.true&select=division_id,full_name')
+ ]).then(function(r){renderDivisions(r[0]===true,r[1]||[],r[2]||[],opt)}).catch(orgError);
 }
-function renderDivisions(canManage,rows,opt){
+function renderDivisions(canManage,rows,heads,opt){
+ var headBy={};
+ heads.forEach(function(h){headBy[h.division_id]=h.full_name});
  var editing=opt.editId?rows.filter(function(d){return d.division_id===opt.editId})[0]:null;
- function list(a){return (a||[]).join(', ')||'—'}
+ var creating=!editing&&canManage&&!!opt.creating;
  function fv(f,k){return f.elements.namedItem(k).value.trim()}
- var tbl=table([['Division'],['Manager'],['Status'],['Active positions',1],['Departments'],['Supervisory orgs'],['Actions']],rows.map(function(d){
+ var activeCount=rows.filter(function(d){return d.is_active}).length;
+ var withoutHead=rows.filter(function(d){return !headBy[d.division_id]}).length;
+ var deptTotal=rows.reduce(function(n,d){return n+(d.department_names||[]).length},0);
+ function headOf(d){
+  if(headBy[d.division_id])return esc(headBy[d.division_id]);
+  return '<span class="mut" style="margin:0">Unassigned</span>';
+ }
+ function rowHtml(d){
   var id=esc(d.division_id);
-  var acts=canManage?'<button class="btn o sm" data-div-edit="'+id+'">Edit</button> <button class="btn o sm" data-div-active="'+id+'" data-to="'+(d.is_active?'false':'true')+'">'+(d.is_active?'Deactivate':'Activate')+'</button>':'<span class="mut">View only</span>';
-  return [esc(d.division_name)+'<div class="mut" style="font-size:12px;margin:0">'+id+'</div>',esc(d.manager_name||'—'),d.is_active?'<span class="pillst c">Active</span>':'<span class="pillst o">Inactive</span>',d.active_position_count||0,esc(list(d.department_names)),esc(list(d.supervisory_org_names)),acts];
- }),'No divisions have been created yet.');
+  var acts='<button class="dlink" type="button" disabled title="Division dashboard: next step">Open</button>';
+  if(canManage)acts+='<button class="dlink" type="button" data-div-edit="'+id+'">Edit</button><button class="dlink" type="button" data-div-active="'+id+'" data-to="'+(d.is_active?'false':'true')+'">'+(d.is_active?'Deactivate':'Activate')+'</button>';
+  return [
+   '<b>'+esc(d.division_name)+'</b>',
+   d.code?esc(d.code):'<span class="mut" style="margin:0">—</span>',
+   headOf(d),
+   (d.department_names||[]).length,
+   d.active_position_count||0,
+   d.is_active?'<span class="pillst">Active</span>':'<span class="pillst o">Inactive</span>',
+   d.established_on?esc(d.established_on):'<span class="mut" style="margin:0">—</span>',
+   acts
+  ];
+ }
+ function tableFor(q,st){
+  var ql=q.trim().toLowerCase();
+  var list=rows.filter(function(d){
+   var hay=(d.division_name+' '+(d.code||'')+' '+(headBy[d.division_id]||'Unassigned')).toLowerCase();
+   return (!ql||hay.indexOf(ql)>-1)&&(st==='all'||(st==='active')===!!d.is_active);
+  });
+  return table([['Division'],['Code'],['Head'],['Departments',1],['Positions',1],['Status'],['Established'],['',1]],list.map(rowHtml),rows.length?'No divisions match your search.':'No divisions have been created yet.');
+ }
  function form(id,v,isEdit){
   return '<form id="'+id+'"'+(isEdit?' data-id="'+esc(editing.division_id)+'"':'')+'>'+
    '<label for="'+id+'n">Division name</label><input class="in" id="'+id+'n" name="name" required minlength="2" maxlength="80" value="'+esc(v.name)+'">'+
-   '<label for="'+id+'m">Manager name</label><input class="in" id="'+id+'m" name="manager_name" maxlength="120" value="'+esc(v.manager)+'">'+
+   '<label for="'+id+'c">Division code</label><input class="in" id="'+id+'c" name="code" maxlength="16" pattern="\\s*[A-Za-z0-9_\\-]{2,16}\\s*" placeholder="e.g. LOANS" style="text-transform:uppercase" value="'+esc(v.code)+'">'+
+   '<label for="'+id+'e">Established date</label><input class="in" id="'+id+'e" name="established_on" type="date" value="'+esc(v.established_on)+'">'+
    '<label for="'+id+'d">Description</label><textarea class="in" id="'+id+'d" name="description" rows="3" maxlength="500">'+esc(v.description)+'</textarea>'+
-   '<div class="dacts" style="margin-top:14px"><button class="btn p sm" type="submit">'+(isEdit?'Save changes':'Create division')+'</button>'+(isEdit?'<button class="btn o sm" type="button" data-div-cancel>Cancel</button>':'')+'</div></form>';
+   '<div class="dacts" style="margin-top:14px"><button class="btn p sm" type="submit">'+(isEdit?'Save changes':'Create division')+'</button><button class="btn o sm" type="button" data-div-cancel>Cancel</button></div></form>';
  }
- var note=opt.msg?'<div class="'+(opt.err?'err':'okmsg')+'" role="status">'+esc(opt.msg)+'</div>':'';
- var side=!canManage?'<p class="mut">You can view divisions. Changing them requires the Manage divisions permission.</p>':
-  editing?'<section class="box" style="margin-bottom:20px" aria-labelledby="dEd"><h2 id="dEd">Edit '+esc(editing.division_name)+'</h2>'+form('divEdit',{name:editing.division_name,manager:editing.manager_name||'',description:editing.description||''},true)+'</section>':
-  '<section class="box" style="margin-bottom:20px" aria-labelledby="dNew"><h2 id="dNew">New division</h2>'+form('divNew',opt.draft||{name:'',manager:'',description:''},false)+'</section>';
- var body='<div class="crumb"><a href="#/workplaces">Workplaces</a><span aria-hidden="true">/</span><span>Divisions</span></div>'+note+
-  '<section class="box" style="margin-bottom:20px" aria-labelledby="dList"><h2 id="dList">Divisions</h2><p class="mut">Deactivated divisions keep their history. No new positions can be linked to an inactive division.</p>'+tbl+'</section>'+side;
- shell('div',body,'<section class="hero"><div class="eyebrow">ORGANISATION</div><h1>Divisions.</h1><p>Create, edit, activate or deactivate the divisions of Trimeldal Ventures Limited. Departments and supervisory organisations are shown from the positions that belong to each division.</p></section>');
+ var msg=opt.msg?'<div class="'+(opt.err?'err':'okmsg')+'" role="status">'+esc(opt.msg)+'</div>':'';
+ var stat=function(label,val,sub){return '<div class="dstat"><div class="dlab">'+label+'</div><div class="dval">'+val+'</div>'+(sub?'<div class="dsub">'+sub+'</div>':'')+'<div class="dbar" aria-hidden="true"></div></div>'};
+ var stats='<div class="dstats">'+stat('ACTIVE DIVISIONS',activeCount)+stat('INACTIVE',rows.length-activeCount)+stat('WITHOUT A HEAD',withoutHead,'No appointed head')+stat('DEPARTMENTS',deptTotal)+'</div>';
+ var list='<section class="dpanel dlist" aria-labelledby="dList"><div class="dtools"><h2 id="dList">All divisions</h2><div class="dfilters"><input class="in" type="search" id="divQ" placeholder="Search divisions" aria-label="Search divisions"><select class="in" id="divSt" aria-label="Filter by status"><option value="all">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option></select></div></div><div id="divTbl">'+tableFor('','all')+'</div></section>';
+ var formBox=editing?'<section class="dpanel" aria-labelledby="dEd"><h2 id="dEd">Edit '+esc(editing.division_name)+'</h2>'+form('divEdit', {name:editing.division_name,code:editing.code||'',established_on:editing.established_on||'',description:editing.description||''},true)+'</section>':
+   creating?'<section class="dpanel" aria-labelledby="dNew"><h2 id="dNew">New division</h2>'+form('divNew',opt.draft||{name:'',code:'',established_on:'',description:''},false)+'</section>':'';
+ var perm='<section class="dpanel" aria-labelledby="dPerm"><h2 id="dPerm">Who can change this</h2><p class="mut">Viewing and managing are separate permissions.</p>'+
+  '<div class="dperm"><span>Your access</span><b><span class="dpill'+(canManage?' ok':'')+'">'+(canManage?'Manage':'View only')+'</span></b></div>'+
+  '<div class="dperm"><span>To manage</span><b>org.manage_divisions</b></div>'+
+  '<p class="dnote warn">Administrator and Manager roles do not receive this automatically. An administrator must grant it to a named person.</p>'+
+  '<p class="dnote ok">Inactive divisions stay in the list and keep their history. Nothing is deleted.</p></section>';
+ var body=msg+stats+'<div class="dgrid"><div class="dmain">'+list+'</div><div class="dside">'+formBox+perm+'</div></div>';
+ var hero='<section class="phero"><div class="stack"><div class="eyebrow">ORGANISATION MANAGEMENT</div><h1>Divisions.</h1><p>Every Trimeldal business division, kept up to date by management. No programmer needed when the company changes.</p></div><button class="dnew" type="button" id="divNewBtn">Create division</button></section>';
+ peopleShell('divisions',body,hero);
  var main=$('#main');
+ $('#divQ').addEventListener('input',function(){$('#divTbl').innerHTML=tableFor(this.value,$('#divSt').value)});
+ $('#divSt').addEventListener('change',function(){$('#divTbl').innerHTML=tableFor($('#divQ').value,this.value)});
+ var nb=$('#divNewBtn');
+ if(nb)nb.addEventListener('click',function(){
+  if(!canManage){divisionsPage({err:true,msg:'You have view-only access. Creating a division requires the org.manage_divisions permission.'});return}
+  location.hash='#/people/divisions/new';
+ });
  main.addEventListener('click',function(e){
   if(e.target.closest('[data-div-cancel]')){divisionsPage({});return}
   var ed=e.target.closest('[data-div-edit]');
@@ -1135,11 +1427,188 @@ function renderDivisions(canManage,rows,opt){
   var f=e.target;
   if(f.id!=='divNew'&&f.id!=='divEdit')return;
   e.preventDefault();
-  var name=fv(f,'name'),manager=fv(f,'manager_name'),description=fv(f,'description');
+  /* Division head comes from formal appointments, so manager_name is never sent from this form. */
+  var name=fv(f,'name'),code=fv(f,'code').toUpperCase(),established_on=fv(f,'established_on'),description=fv(f,'description');
   var isNew=f.id==='divNew';
-  var call=isNew?rpc('create_division',{p_name:name,p_manager_name:manager,p_description:description}).then(function(){divisionsPage({msg:'Division created.'})})
-   :rpc('update_division',{p_id:f.getAttribute('data-id'),p_patch:{name:name,manager_name:manager,description:description}}).then(function(){divisionsPage({msg:'Division updated.'})});
-  call.catch(function(err){divisionsPage(isNew?{err:true,msg:err.message,draft:{name:name,manager:manager,description:description}}:{err:true,msg:err.message,editId:f.getAttribute('data-id')})});
+  var call=isNew?rpc('create_division',{p_name:name,p_manager_name:null,p_description:description,p_code:code||null,p_established_on:established_on||null}).then(function(){divisionsPage({msg:'Division created.'})})
+   :rpc('update_division',{p_id:f.getAttribute('data-id'),p_patch:{name:name,description:description,code:code||null,established_on:established_on||null}}).then(function(){divisionsPage({msg:'Division updated.'})});
+  call.catch(function(err){divisionsPage(isNew?{err:true,msg:err.message,creating:true,draft:{name:name,code:code,established_on:established_on,description:description}}:{err:true,msg:err.message,editId:f.getAttribute('data-id')})});
+ });
+}
+function createDivisionPage(opt){
+ opt=opt||{};
+ rpc('has_permission',{p_code:'org.manage_divisions'}).catch(function(){return false}).then(function(canManage){
+  renderCreateDivision(canManage===true,opt);
+ }).catch(orgError);
+}
+function renderCreateDivision(canManage,opt){
+ var v=opt.draft||{name:'',code:'',established_on:'',description:'',active:true};
+ var active=v.active!==false;
+ var msg=opt.msg?'<div class="'+(opt.err?'err':'okmsg')+'" role="status">'+esc(opt.msg)+'</div>':'';
+ var permMsg=!canManage?'<div class="err" role="status">You have view-only access. Creating a division requires the <b>org.manage_divisions</b> permission.</div>':'';
+ var steps=['Save the division','Assign its head','Create departments','Establish positions','Assign employees','See it in the organisation chart'];
+ var formCard='<section class="dpanel" aria-labelledby="dcTitle"><h2 id="dcTitle">Create division</h2><p class="dcsub">Fill in the details. You can assign the head and add departments afterwards.</p>'+
+  '<form id="dcForm"><div class="dcform">'+
+  '<div class="dcfield"><label for="dcName">Division name</label><input class="in" id="dcName" name="name" required minlength="2" maxlength="80" placeholder="e.g. Trimeldal Logistics" value="'+esc(v.name)+'"'+(canManage?'':' disabled')+'></div>'+
+  '<div class="dcfield"><label for="dcCode">Division code</label><input class="in" id="dcCode" name="code" maxlength="16" pattern="\\s*[A-Za-z0-9_\\-]{2,16}\\s*" placeholder="e.g. LOGI" style="text-transform:uppercase" value="'+esc(v.code)+'"'+(canManage?'':' disabled')+'><div class="dchelp">Short and unique. Used in reports.</div></div>'+
+  '<div class="dcfield"><label for="dcDesc">Description</label><input class="in" id="dcDesc" name="description" maxlength="500" placeholder="e.g. Transport, storage and delivery services." value="'+esc(v.description)+'"'+(canManage?'':' disabled')+'></div>'+
+  '<div class="dcfield"><label for="dcParent">Parent organisation</label><input class="in" id="dcParent" readonly value="Trimeldal Ventures Limited" aria-readonly="true"></div>'+
+  '<div class="dcfield"><label for="dcEst">Date established</label><input class="in" id="dcEst" name="established_on" type="date" value="'+esc(v.established_on)+'"'+(canManage?'':' disabled')+'></div>'+
+  '<div class="dcst"><span>Status</span><button class="dctog" type="button" id="dcStBtn" role="switch" aria-checked="'+(active?'true':'false')+'" aria-label="Division active status"'+(canManage?'':' disabled')+'></button><span class="dcstlab'+(active?'':' off')+'" id="dcStLab">'+(active?'Active':'Inactive')+'</span></div>'+
+  '<div class="dcfield"><label for="dcHead">Division head (optional)</label><input class="in dcmut" id="dcHead" readonly value="Assign later" aria-readonly="true"><div class="dchelp">Appointments are recorded separately from the division.</div></div>'+
+  '</div><div class="dcbtns"><button class="dcbtn p" type="submit"'+(canManage?'':' disabled')+'>Save division</button><a class="dcbtn o" href="#/people/divisions">Cancel</a></div></form></section>';
+ var sideCard='<section class="dpanel" aria-labelledby="dcNext"><h2 id="dcNext">What happens next</h2>'+
+  '<p class="dnote warn" style="margin-top:14px">Saving only creates the division. Departments, positions and employees are separate records that you link to it.</p>'+
+  '<div class="dcsteps">'+steps.map(function(s,i){return '<div class="dcstep"><div class="dcnum">'+(i+1)+'</div><span>'+s+'</span></div>'}).join('')+'</div>'+
+  '<div class="dperm" style="margin-top:18px"><span>Permission needed</span><b>org.manage_divisions</b></div></section>';
+ var body='<div style="margin-top:24px">'+msg+permMsg+'<div class="dgrid"><div class="dcmain">'+formCard+'</div><div class="dcside">'+sideCard+'</div></div></div>';
+ var hero='<section class="phero"><div class="stack"><div class="eyebrow">ORGANISATION MANAGEMENT</div><h1>Create division.</h1><p>Add a new business division to the company through the application.</p></div></section>';
+ peopleShell('divisions',body,hero);
+ var stBtn=$('#dcStBtn'),stLab=$('#dcStLab');
+ if(stBtn)stBtn.addEventListener('click',function(){
+  active=!active;
+  stBtn.setAttribute('aria-checked',active?'true':'false');
+  stLab.textContent=active?'Active':'Inactive';
+  stLab.className='dcstlab'+(active?'':' off');
+ });
+ var f=$('#dcForm');
+ if(f)f.addEventListener('submit',function(e){
+  e.preventDefault();
+  if(!canManage)return;
+  var fv=function(k){return f.elements.namedItem(k).value.trim()};
+  var name=fv('name'),code=fv('code').toUpperCase(),description=fv('description'),established_on=fv('established_on');
+  var btn=f.querySelector('button[type="submit"]');if(btn)btn.disabled=true;
+  rpc('create_division',{p_name:name,p_manager_name:null,p_description:description,p_code:code||null,p_established_on:established_on||null})
+   .then(function(newId){
+    if(active)return 'Division created.';
+    /* The division exists once create_division succeeds, so a failed deactivation must not re-submit the form (the name would then be a duplicate). */
+    return rpc('set_division_active',{p_id:newId,p_active:false}).then(function(){return 'Division created as inactive.'},function(err){return 'Division created as active. Setting it inactive failed: '+err.message});
+   })
+   .then(function(msg){ss('tv.divmsg',msg);location.hash='#/people/divisions'})
+   .catch(function(err){renderCreateDivision(canManage,{err:true,msg:err.message,draft:{name:name,code:code,established_on:established_on,description:description,active:active}})});
+ });
+}
+/* Departments (#/people/departments). Reads come from RLS-protected tables. Every write goes through create_department, update_department or set_department_active, which check org.manage_departments on the server. Departments are deactivated, never deleted. Heads are shown only where formally appointed; this page never appoints one. */
+function departmentsPage(opt){
+ opt=opt||{};
+ var n=new Date(),today=n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0')+'-'+String(n.getDate()).padStart(2,'0');
+ Promise.all([
+  rpc('has_permission',{p_code:'org.manage_departments'}).catch(function(){return false}),
+  api('departments','?select=id,name,division_id,description,status,head_position_id&order=name.asc'),
+  api('v_division_structure','?select=division_id,division_name,is_active&order=division_name.asc'),
+  api('positions','?select=id,department_id&department_id=not.is.null&status=eq.active'),
+  api('position_assignments','?select=position_id,staff_id,kind&effective_start=lte.'+today+'&or=(effective_end.is.null,effective_end.gte.'+today+')'),
+  api('v_staff_directory','?select=staff_id,full_name')
+ ]).then(function(r){
+  renderDepartments(r[0]===true,{depts:r[1]||[],divs:r[2]||[],positions:r[3]||[],assigns:r[4]||[],staff:r[5]||[]},opt);
+ }).catch(orgError);
+}
+function renderDepartments(canManage,data,opt){
+ var divName={},activeDivs=[];
+ data.divs.forEach(function(v){divName[v.division_id]=v.division_name;if(v.is_active)activeDivs.push(v)});
+ var nameOf={};data.staff.forEach(function(s){nameOf[s.staff_id]=s.full_name});
+ var posDept={},posCount={},empSets={},headStaff={};
+ data.positions.forEach(function(p){posDept[p.id]=p.department_id;posCount[p.department_id]=(posCount[p.department_id]||0)+1});
+ data.assigns.forEach(function(a){
+  var dep=posDept[a.position_id];
+  if(dep)(empSets[dep]=empSets[dep]||{})[a.staff_id]=true;
+  if(a.kind==='substantive'&&!headStaff[a.position_id])headStaff[a.position_id]=a.staff_id;
+ });
+ function headOf(x){
+  var sid=x.head_position_id&&headStaff[x.head_position_id];
+  return sid&&nameOf[sid]?nameOf[sid]:null;
+ }
+ function countEmp(id){return empSets[id]?Object.keys(empSets[id]).length:0}
+ var depts=data.depts;
+ var editing=canManage&&opt.editId?depts.filter(function(x){return x.id===opt.editId})[0]:null;
+ var creating=!editing&&canManage&&!!opt.creating;
+ var activeCount=depts.filter(function(x){return x.status==='active'}).length;
+ var withoutHead=depts.filter(function(x){return !headOf(x)}).length;
+ var covered=depts.filter(function(x,i,a){return x.division_id&&a.findIndex(function(y){return y.division_id===x.division_id})===i}).length;
+ function rowHtml(x){
+  var id=esc(x.id),h=headOf(x),active=x.status==='active';
+  var acts=canManage?'<button class="dlink" type="button" data-dep-edit="'+id+'">Manage</button><button class="dlink" type="button" data-dep-active="'+id+'" data-to="'+(active?'false':'true')+'">'+(active?'Deactivate':'Activate')+'</button>':'';
+  return [
+   '<b>'+esc(x.name)+'</b>',
+   x.division_id&&divName[x.division_id]?esc(divName[x.division_id]):'<span class="mut" style="margin:0">Not assigned</span>',
+   h?esc(h):'<span class="pillst v">Head vacant</span>',
+   posCount[x.id]||0,
+   countEmp(x.id),
+   active?'<span class="pillst">Active</span>':'<span class="pillst o">Inactive</span>',
+   acts
+  ];
+ }
+ function tableFor(q,st,dv){
+  var ql=q.trim().toLowerCase();
+  var list=depts.filter(function(x){
+   var dn=(x.division_id&&divName[x.division_id])||'Not assigned';
+   var hay=(x.name+' '+dn+' '+(headOf(x)||'Head vacant')).toLowerCase();
+   return (!ql||hay.indexOf(ql)>-1)&&(st==='all'||(st==='active')===(x.status==='active'))&&(dv==='all'||(x.division_id||'none')===dv);
+  });
+  return table([['Department'],['Division'],['Head'],['Positions',1],['Employees',1],['Status'],['',1]],list.map(rowHtml),depts.length?'No departments match your search.':'No departments have been created yet.');
+ }
+ function form(v,isEdit){
+  var opts=activeDivs.slice();
+  /* A division that is no longer active still shows as the current value, so the user can see it. The server rejects it until a different division is chosen. */
+  if(v.division_id&&divName[v.division_id]&&!opts.some(function(o){return o.division_id===v.division_id}))opts.unshift({division_id:v.division_id,division_name:divName[v.division_id]+' (inactive)'});
+  var sel='<option value="">Choose a division</option>'+opts.map(function(o){return '<option value="'+esc(o.division_id)+'"'+(o.division_id===v.division_id?' selected':'')+'>'+esc(o.division_name)+'</option>'}).join('');
+  var head=isEdit?(headOf(editing)||'Head vacant'):'Assign later';
+  return '<form id="depForm">'+
+   '<div class="dcfield"><label for="depName">Department name</label><input class="in" id="depName" name="name" required minlength="2" maxlength="80" placeholder="e.g. Finance Operations" value="'+esc(v.name)+'"></div>'+
+   '<div class="dcfield"><label for="depDiv">Division</label><select class="in" id="depDiv" name="division" required>'+sel+'</select><div class="dchelp">Every department belongs to one division.</div></div>'+
+   '<div class="dcfield"><label for="depDesc">Description (optional)</label><input class="in" id="depDesc" name="description" maxlength="500" value="'+esc(v.description)+'"></div>'+
+   '<div class="dcfield"><label for="depHead">Department head (optional)</label><input class="in dcmut" id="depHead" readonly value="'+esc(head)+'" aria-readonly="true"><div class="dchelp">Heads come from formal position appointments. This form does not appoint one.</div></div>'+
+   '<div class="dcbtns"><button class="dcbtn p" type="submit">'+(isEdit?'Save changes':'Create department')+'</button><button class="dcbtn o" type="button" data-dep-cancel>Cancel</button></div></form>';
+ }
+ var msg=opt.msg?'<div class="'+(opt.err?'err':'okmsg')+'" role="status">'+esc(opt.msg)+'</div>':'';
+ var stat=function(label,val,sub){return '<div class="dstat"><div class="dlab">'+label+'</div><div class="dval">'+val+'</div>'+(sub?'<div class="dsub">'+sub+'</div>':'')+'<div class="dbar" aria-hidden="true"></div></div>'};
+ var stats='<div class="dstats">'+stat('DEPARTMENTS',depts.length)+stat('ACTIVE',activeCount)+stat('WITHOUT A HEAD',withoutHead,'No appointed head')+stat('DIVISIONS COVERED',covered)+'</div>';
+ var divOpts=data.divs.map(function(v){return '<option value="'+esc(v.division_id)+'">'+esc(v.division_name)+'</option>'}).join('');
+ var list='<section class="dpanel dlist" aria-labelledby="depList"><div class="dtools"><h2 id="depList">All departments</h2><div class="dfilters"><input class="in" type="search" id="depQ" placeholder="Search departments" aria-label="Search departments"><select class="in" id="depDv" aria-label="Filter by division"><option value="all">All divisions</option><option value="none">Not assigned</option>'+divOpts+'</select><select class="in" id="depSt" aria-label="Filter by status"><option value="all">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option></select></div></div><div id="depTbl">'+tableFor('','all','all')+'</div></section>';
+ var formBox='';
+ if(editing)formBox='<section class="dpanel" aria-labelledby="depEd"><h2 id="depEd">Edit '+esc(editing.name)+'</h2>'+form({name:editing.name,division_id:editing.division_id||'',description:editing.description||''},true)+'</section>';
+ else if(creating)formBox='<section class="dpanel" aria-labelledby="depNew"><h2 id="depNew">New department</h2>'+form(opt.draft||{name:'',division_id:'',description:''},false)+'</section>';
+ var perm='<section class="dpanel" aria-labelledby="depPerm"><h2 id="depPerm">Who can change this</h2><p class="mut">Viewing and managing are separate permissions.</p>'+
+  '<div class="dperm"><span>Your access</span><b><span class="dpill'+(canManage?' ok':'')+'">'+(canManage?'Manage':'View only')+'</span></b></div>'+
+  '<div class="dperm"><span>To manage</span><b>org.manage_departments</b></div>'+
+  '<p class="dnote warn">Administrator and Manager roles do not receive this automatically. An administrator must grant it to a named person.</p>'+
+  '<p class="dnote ok">Inactive departments stay in the list and keep their history. Nothing is deleted.</p></section>';
+ var body=msg+stats+'<div class="dgrid"><div class="dmain">'+list+'</div><div class="dside">'+formBox+perm+'</div></div>';
+ var hero='<section class="phero"><div class="stack"><div class="eyebrow">ORGANISATION MANAGEMENT</div><h1>Departments.</h1><p>Every department in the company, the division it belongs to, and who leads it.</p></div><button class="dnew" type="button" id="depNewBtn">Create department</button></section>';
+ peopleShell('departments',body,hero);
+ var tbl=document.getElementById('depTbl');
+ var q=document.getElementById('depQ'),dv=document.getElementById('depDv'),st=document.getElementById('depSt');
+ function refresh(){tbl.innerHTML=tableFor(q.value,st.value,dv.value)}
+ q.addEventListener('input',refresh);dv.addEventListener('change',refresh);st.addEventListener('change',refresh);
+ /* Handlers are attached to this render's elements only, so repeated renders do not stack listeners. */
+ tbl.addEventListener('click',function(e){
+  var ed=e.target.closest('[data-dep-edit]');
+  if(ed){departmentsPage({editId:ed.getAttribute('data-dep-edit')});return}
+  var ac=e.target.closest('[data-dep-active]');
+  if(!ac)return;
+  var id=ac.getAttribute('data-dep-active'),to=ac.getAttribute('data-to')==='true';
+  var x=depts.filter(function(y){return y.id===id})[0],label=x?x.name:id;
+  if(!to&&!confirm('Deactivate '+label+'? The database blocks this while it still has active positions or supervisory organisations.'))return;
+  rpc('set_department_active',{p_id:id,p_active:to}).then(function(){departmentsPage({msg:(to?'Activated ':'Deactivated ')+label+'.'})})
+   .catch(function(err){departmentsPage({err:true,msg:err.message})});
+ });
+ var nb=document.getElementById('depNewBtn');
+ if(nb)nb.addEventListener('click',function(){
+  if(!canManage){departmentsPage({err:true,msg:'You have view-only access. Creating a department requires the org.manage_departments permission.'});return}
+  departmentsPage({creating:true});
+ });
+ var cancel=document.querySelector('[data-dep-cancel]');
+ if(cancel)cancel.addEventListener('click',function(){departmentsPage({})});
+ var f=document.getElementById('depForm');
+ if(f)f.addEventListener('submit',function(e){
+  e.preventDefault();
+  var fv=function(k){return f.elements.namedItem(k).value.trim()};
+  var isNew=!editing,name=fv('name'),division=fv('division'),description=fv('description');
+  var btn=f.querySelector('button[type="submit"]');if(btn)btn.disabled=true;
+  var call=isNew
+   ?rpc('create_department',{p_name:name,p_division_id:division,p_description:description||null}).then(function(){departmentsPage({msg:'Department created.'})})
+   :rpc('update_department',{p_id:editing.id,p_patch:{name:name,division_id:division,description:description||null}}).then(function(){departmentsPage({msg:'Department updated.'})});
+  call.catch(function(err){departmentsPage(isNew?{err:true,msg:err.message,creating:true,draft:{name:name,division_id:division,description:description}}:{err:true,msg:err.message,editId:editing.id})});
  });
 }
 function people(){
@@ -1166,7 +1635,7 @@ function renderPeople(ROOT,UN){
  '<div class="otools"><button class="cust" id="cb" aria-expanded="false" aria-controls="cm">Customize chart view '+CH+'</button><div class="menu" id="cm" hidden><label><input type="checkbox" id="o1" checked> Inherited positions</label><label><input type="checkbox" id="o2" checked> Show department</label><label><input type="checkbox" id="o3" checked> Show direct report counts</label></div><div class="legend"><span><i class="dot"></i>Appointed</span><span><i class="dot d"></i>(Name) inherited, not filled yet</span></div><div class="sp"></div><a class="pill" href="#/me" style="text-decoration:none">My profile</a><button class="pill" id="pr">Print</button></div>'+
  '<section class="stage" id="stage" aria-label="Organisation chart"></section>'+renderUnassigned(UN)+
  '<div class="scrim" id="sc" hidden></div><aside class="drawer" id="dr" role="dialog" aria-modal="true" aria-labelledby="dn" tabindex="-1"></aside>';
- shell('p',body,'<section class="hero">'+mark(300,'#52396F','#43386B','class="bg"')+'<div class="eyebrow">PEOPLE MANAGEMENT</div><h1>Organisation chart.</h1><p>Everything about your people in one place: each worker\u2019s profile, job details, reporting line, contact information and emergency contacts, and the organisation chart for every department. Select a card to open a profile, or use the arrow under a card to open that team. A name in brackets means the position is not filled yet and is inherited by the manager above it.</p></section>');
+ peopleShell('organisation',body,'<section class="hero">'+mark(300,'#52396F','#43386B','class="bg"')+'<div class="eyebrow">PEOPLE MANAGEMENT</div><h1>Organisation chart.</h1><p>Everything about your people in one place: each worker\u2019s profile, job details, reporting line, contact information and emergency contacts, and the organisation chart for every department. Select a card to open a profile, or use the arrow under a card to open that team. A name in brackets means the position is not filled yet and is inherited by the manager above it.</p></section>');
  function kids(n){return n.k.filter(function(k){return st.inh||!k.inh})}
  function nm(n){var h=pref(n.h);return n.inh?'('+h+', inherited)':h}
  function card(n,big){
@@ -1458,16 +1927,18 @@ function renderStaffTab(admin){
     (err?'<div class="err" role="alert">'+esc(err)+'</div>':'')+
     table([['Name'],['Role'],['Branch'],['Status'],['Actions']],tr,'No staff records found.')+
     '</div>'+
-    '<dialog id="sd"><form method="dialog" id="sf"><h2 id="sdt">Edit staff</h2><input type="hidden" id="sid"><label for="snm">Full name</label><input class="in" id="snm" required><label for="sem">Email</label><input class="in" id="sem" type="email" placeholder="name@company.com"><label for="srl">Role</label><select class="in" id="srl">'+Object.keys(ROLES).map(function(k){return '<option value="'+k+'">'+ROLES[k]+'</option>'}).join('')+'</select><label for="sbr">Branch</label><input class="in" id="sbr" value="Head Office"><label class="keep" id="sactw"><input type="checkbox" id="sact" checked> Account active</label><div id="suidw" hidden><label for="suid">Supabase Auth User UUID</label><input class="in" id="suid" placeholder="Paste user UUID from Supabase Auth"></div><div id="se" style="color:#B3261E;font-size:14px;min-height:20px;margin-bottom:8px" role="alert"></div><div class="dacts"><button class="btn o" type="button" id="sx">Cancel</button><button class="btn p" type="submit">Save</button></div></form></dialog>';
+    '<dialog id="sd"><form method="dialog" id="sf"><h2 id="sdt">Edit staff</h2><input type="hidden" id="sid"><label for="snm">Full name</label><input class="in" id="snm" required><label for="sem">Email</label><input class="in" id="sem" type="email" placeholder="name@company.com"><label for="srl">Role</label><select class="in" id="srl">'+Object.keys(ROLES).map(function(k){return '<option value="'+k+'">'+ROLES[k]+'</option>'}).join('')+'</select><label for="sbr">Branch</label><input class="in" id="sbr" value="Head Office"><label class="keep" id="sactw"><input type="checkbox" id="sact" checked> Account active</label><div id="sreasonw" hidden><label for="sreason">Reason for status change (required, at least 10 characters)</label><input class="in" id="sreason" maxlength="500"></div><div id="suidw" hidden><label for="suid">Supabase Auth User UUID</label><input class="in" id="suid" placeholder="Paste user UUID from Supabase Auth"></div><div id="se" style="color:#B3261E;font-size:14px;min-height:20px;margin-bottom:8px" role="alert"></div><div class="dacts"><button class="btn o" type="button" id="sx">Cancel</button><button class="btn p" type="submit">Save</button></div></form></dialog>';
    if(!admin)return;
    var dl=$('#sd');
    $('#sx').onclick=function(){dl.close()};
+   /* Status changes go through set_staff_status (org.manage_staff_status + reason), so the reason is only asked for when the checkbox differs from the stored state. */
+   $('#sact').onchange=function(){$('#sreasonw').hidden=($('#sact').checked===(dl.dataset.wasActive==='1'))};
    if($('#sadd'))$('#sadd').onclick=function(){
-    $('#sdt').textContent='Add staff member';$('#sid').value='';$('#snm').value='';$('#sem').value='';$('#sem').placeholder='name@company.com';$('#srl').value='loan_officer';$('#sbr').value='Head Office';$('#sact').checked=true;$('#suidw').hidden=false;$('#suid').value='';$('#se').textContent='';dl.showModal();$('#snm').focus();
+    $('#sdt').textContent='Add staff member';$('#sid').value='';$('#snm').value='';$('#sem').value='';$('#sem').placeholder='name@company.com';$('#srl').value='loan_officer';$('#sbr').value='Head Office';$('#sact').checked=true;$('#sactw').hidden=true;$('#sreasonw').hidden=true;$('#sreason').value='';$('#suidw').hidden=false;$('#suid').value='';$('#se').textContent='';dl.dataset.wasActive='1';dl.dataset.status='';dl.showModal();$('#snm').focus();
    };
    m.querySelectorAll('[data-edit]').forEach(function(b){b.onclick=function(){
     var u=list.filter(function(x){return String(x.user_id)===b.dataset.edit})[0];if(!u)return;
-    $('#sdt').textContent='Edit staff member';$('#sid').value=u.user_id;$('#snm').value=u.full_name||'';$('#sem').value='';$('#sem').placeholder='Leave blank to keep the current email';$('#srl').value=u.role||'loan_officer';$('#sbr').value=u.branch||'Head Office';$('#sact').checked=u.is_active!==false;$('#suidw').hidden=true;$('#se').textContent='';dl.showModal();
+    $('#sdt').textContent='Edit staff member';$('#sid').value=u.user_id;$('#snm').value=u.full_name||'';$('#sem').value='';$('#sem').placeholder='Leave blank to keep the current email';$('#srl').value=u.role||'loan_officer';$('#sbr').value=u.branch||'Head Office';$('#sact').checked=u.is_active!==false;$('#sactw').hidden=false;$('#suidw').hidden=true;$('#sreason').value='';$('#sreasonw').hidden=true;$('#se').textContent='';dl.dataset.wasActive=u.is_active!==false?'1':'0';dl.dataset.status=u.status||'';dl.showModal();
    }});
    m.querySelectorAll('[data-rst]').forEach(function(b){b.onclick=function(){
     b.disabled=true;rpc('get_staff_confidential',{p_staff:b.dataset.rst}).then(function(r){
@@ -1476,12 +1947,18 @@ function renderStaffTab(admin){
     }).then(function(){draw('Password reset email sent.')}).catch(function(e){draw('',e.message)});
    }});
    $('#sf').addEventListener('submit',function(ev){ev.preventDefault();
-    var id=$('#sid').value,em=$('#sem').value.trim(),payload={full_name:$('#snm').value.trim(),role:$('#srl').value,branch:$('#sbr').value.trim()||'Head Office',is_active:$('#sact').checked};
+    var id=$('#sid').value,em=$('#sem').value.trim(),payload={full_name:$('#snm').value.trim(),role:$('#srl').value,branch:$('#sbr').value.trim()||'Head Office'};
     /* When editing, a blank email keeps the stored address (the form does not load it). */
     if(em||!id)payload.email=em||null;
     if(!payload.full_name){$('#se').textContent='Full name is required.';return}
+    var statusChanged=!!id&&$('#sact').checked!==(dl.dataset.wasActive==='1'),reason=$('#sreason').value.trim();
+    if(statusChanged&&dl.dataset.status==='terminated'){$('#se').textContent='A terminated staff record cannot be changed.';return}
+    if(statusChanged&&reason.length<10){$('#se').textContent='A written reason of at least 10 characters is required to change account status.';$('#sreasonw').hidden=false;$('#sreason').focus();return}
     var req;
-    if(id){req=api('staff','?user_id=eq.'+encodeURIComponent(id),{method:'PATCH',headers:{'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify(payload)})}
+    if(id){
+     req=api('staff','?user_id=eq.'+encodeURIComponent(id),{method:'PATCH',headers:{'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify(payload)});
+     if(statusChanged)req=req.then(function(){return rpc('set_staff_status',{p_user_id:id,p_status:$('#sact').checked?'active':'suspended',p_reason:reason})});
+    }
     else{
      var uid=$('#suid').value.trim();if(!uid){$('#se').textContent='Create the user in Supabase Auth first, then paste their User UUID.';return}
      payload.user_id=uid;
@@ -1562,13 +2039,18 @@ function route(){
  else if(h==='reports'&&typeof companyReportsPage==='function')companyReportsPage();
  else if(h==='people')people();
  else if(h==='me')myProfile();
- else if(h==='divisions')divisionsPage();
+ else if(h==='divisions')location.hash='#/people/divisions';
+ else if(h==='people/divisions')divisionsPage();
+ else if(h==='people/divisions/new')createDivisionPage();
+ else if(h==='people/departments')departmentsPage();
+ else if(h==='people/positions')positionsPage();
+else if(h==='people/employees'||h==='people/job-profiles')peoplePlaceholder(parts[1]);
  else if(parts[0]==='people')profile(parts.slice(1).join('/'));
  else if(parts[0]==='w'&&parts[1]==='financial')finance(parts[2]||'dashboard');
  else if(parts[0]==='w')workplace(parts[1]);
  else location.hash='#/workplaces';
  if(typeof mountBell==='function')mountBell();
- document.title=(h==='login'?'Sign in':h==='forgot'?'Forgot password':h==='reset'?'Reset password':h==='company'?'Company Overview':h==='shareholders'?'Shareholders':h==='finance'?'Company Finance':h==='projects'?'Projects':h==='requests'?'Requests & Approvals':h==='reports'?'Company Reports':h==='people'?'People Management':h==='me'?'My Profile':h==='divisions'?'Divisions':parts[0]==='notifications'?'Notifications':parts[0]==='project'?'Project':parts[1]==='financial'?'Trimeldal Loans':'Workplaces')+' | Trimeldal Ventures Limited';
+ document.title=(h==='login'?'Sign in':h==='forgot'?'Forgot password':h==='reset'?'Reset password':h==='company'?'Company Overview':h==='shareholders'?'Shareholders':h==='finance'?'Company Finance':h==='projects'?'Projects':h==='requests'?'Requests & Approvals':h==='reports'?'Company Reports':h==='people'?'People Management':h==='me'?'My Profile':h==='divisions'?'Divisions':h==='people/divisions'?'Divisions':h==='people/divisions/new'?'Create division':h==='people/departments'?'Departments':h==='people/positions'?'Positions':h==='people/employees'?'Employees':h==='people/job-profiles'?'Job Profiles':parts[0]==='notifications'?'Notifications':parts[0]==='project'?'Project':parts[1]==='financial'?'Trimeldal Loans':'Workplaces')+' | Trimeldal Ventures Limited';
 }
 window.addEventListener('hashchange',route);
 document.addEventListener('keydown',function(e){
@@ -1586,6 +2068,6 @@ if('serviceWorker' in navigator&&location.protocol.indexOf('http')===0){
 <script src="js/project-management.js"></script>
 <script src="js/notifications.js"></script>
 <script>route();</script>
-<script defer src="/_vercel/speed-insights/script.js"></script>
+<script>if(location.protocol!=='file:'&&!/^(localhost|127\.0\.0\.1)$/.test(location.hostname)){var s=document.createElement('script');s.defer=true;s.src='/_vercel/speed-insights/script.js';document.head.appendChild(s);}</script>
 </body>
 </html>
