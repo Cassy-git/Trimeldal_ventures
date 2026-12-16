@@ -12,7 +12,7 @@ const { Client } = require('pg');
 // then run: node supabase/tests/run-049-org-status.js
 const repo = path.resolve(__dirname, '..', '..');
 const dataDir = path.join(os.tmpdir(), 'tvl-pg-org-status');
-const PORT = 54349;
+const PORT = 55049;
 fs.rmSync(dataDir, { recursive: true, force: true });
 
 const U1 = '00000000-0000-0000-0000-0000000000a1'; // CEO holder
