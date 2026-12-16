@@ -12,7 +12,7 @@
       "missing": [
         {
           "type": "host",
-          "value": "^trimeldalventures-[a-z0-9]+-cassy6\\.vercel\\.app$"
+          "value": "^trimeldalventures-.+-cassy6\\.vercel\\.app$"
         }
       ],
       "headers": [
@@ -43,7 +43,7 @@
       "has": [
         {
           "type": "host",
-          "value": "^trimeldalventures-[a-z0-9]+-cassy6\\.vercel\\.app$"
+          "value": "^trimeldalventures-.+-cassy6\\.vercel\\.app$"
         }
       ],
       "headers": [
