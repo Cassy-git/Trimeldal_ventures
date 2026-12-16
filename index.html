@@ -1212,9 +1212,161 @@ var PEOPLE_SECTIONS=[
 function peopleShell(active,body,hero){
  shell('p','<div class="pwork">'+body+'</div>',hero,'PEOPLE',{people:true,section:active});
 }
-function peoplePlaceholder(key){
- var sec=PEOPLE_SECTIONS.filter(function(s){return s.key===key})[0];
- peopleShell(key,'<div class="crumb"><a href="#/people">People Management</a><span aria-hidden="true">/</span><span>'+esc(sec.label)+'</span></div><section class="box" aria-labelledby="pw"><h2 id="pw">'+esc(sec.label)+'</h2><p class="mut">This workspace is part of the People Management structure and will be built in the next stage. Existing organisation data is unchanged.</p></section>','<section class="phero"><div class="stack"><div class="eyebrow">PEOPLE MANAGEMENT</div><h1>'+esc(sec.label)+'.</h1><p>Workspace coming next.</p></div></section>');
+function todayIso(){var n=new Date();return n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0')+'-'+String(n.getDate()).padStart(2,'0')}
+/* Employees (#/people/employees). Read-only: the list and each person's assignment history. Assign, transfer and promote are not built yet.
+   Only active employees appear, because v_staff_directory returns only them. */
+function employeesPage(staffId){
+ Promise.all([
+  api('v_staff_directory','?select=staff_id,employee_no,full_name,branch,work_email&order=full_name.asc'),
+  api('position_assignments','?select=id,position_id,staff_id,kind,effective_start,effective_end&order=effective_start.desc'),
+  api('positions','?select=id,title,department_id'),
+  api('departments','?select=id,name')
+ ]).then(function(r){renderEmployees(staffId||'',{staff:r[0]||[],assigns:r[1]||[],positions:r[2]||[],depts:r[3]||[]})}).catch(orgError);
+}
+function renderEmployees(staffId,d){
+ var today=todayIso(),posOf={},deptName={},current={},stat=function(label,val,sub){return '<div class="dstat"><div class="dlab">'+label+'</div><div class="dval">'+val+'</div>'+(sub?'<div class="dsub">'+sub+'</div>':'')+'<div class="dbar" aria-hidden="true"></div></div>'};
+ d.positions.forEach(function(p){posOf[p.id]=p});
+ d.depts.forEach(function(x){deptName[x.id]=x.name});
+ d.assigns.forEach(function(a){
+  var live=a.effective_start<=today&&(!a.effective_end||a.effective_end>=today);
+  if(live&&(!current[a.staff_id]||(current[a.staff_id].kind!=='substantive'&&a.kind==='substantive')))current[a.staff_id]=a;
+ });
+ function posTitle(a){var p=a&&posOf[a.position_id];return p?p.title:''}
+ function deptOf(a){var p=a&&posOf[a.position_id];return p&&p.department_id&&deptName[p.department_id]?deptName[p.department_id]:''}
+ function typeOf(a){return a?(a.kind==='substantive'?'Substantive':'Acting'):''}
+ var staff=d.staff,assignedCount=staff.filter(function(x){return current[x.staff_id]}).length;
+ var actingCount=staff.filter(function(x){var c=current[x.staff_id];return c&&c.kind!=='substantive'}).length;
+ var stats='<div class="dstats">'+stat('EMPLOYEES',staff.length)+stat('ASSIGNED',assignedCount)+stat('UNASSIGNED',staff.length-assignedCount,'No current position')+stat('ACTING',actingCount)+'</div>';
+ var hero,body;
+ var person=staffId?staff.filter(function(x){return x.staff_id===staffId})[0]:null;
+ if(staffId&&!person){
+  hero='<section class="phero"><div class="stack"><div class="eyebrow">PEOPLE MANAGEMENT</div><h1>Employee.</h1></div></section>';
+  body='<div class="crumb"><a href="#/people/employees">Employees</a></div><section class="box"><p class="mut">This employee was not found or is not active.</p></section>';
+ }else if(person){
+  var c=current[person.staff_id],hist=d.assigns.filter(function(a){return a.staff_id===person.staff_id});
+  hero='<section class="phero"><div class="stack"><div class="eyebrow">EMPLOYEE</div><h1>'+esc(person.full_name)+'.</h1><p>'+esc(person.employee_no||'No employee number')+'</p></div></section>';
+  var summary='<section class="dpanel" aria-labelledby="eSum"><h2 id="eSum">Current position</h2>'+
+   '<div class="dperm"><span>Position</span><b>'+(c?esc(posTitle(c)||'Unknown position'):'Unassigned')+'</b></div>'+
+   '<div class="dperm"><span>Department</span><b>'+(c&&deptOf(c)?esc(deptOf(c)):'—')+'</b></div>'+
+   '<div class="dperm"><span>Type</span><b>'+(c?typeOf(c):'—')+'</b></div>'+
+   '<div class="dperm"><span>Branch</span><b>'+(person.branch?esc(person.branch):'—')+'</b></div>'+
+   '<div class="dperm"><span>Work email</span><b>'+(person.work_email?esc(person.work_email):'—')+'</b></div>'+
+   '<p class="dnote ok">Employee changes (assign, transfer, promote) are not available yet. This view is read-only.</p></section>';
+  var histRows=hist.map(function(a){return [esc(posTitle(a)||'Unknown position'),esc(deptOf(a)||'—'),typeOf(a),esc(a.effective_start),a.effective_end?esc(a.effective_end):'<span class="pillst">Current</span>']});
+  var histPanel='<section class="dpanel" aria-labelledby="eHist"><h2 id="eHist">Assignment history</h2>'+table([['Position'],['Department'],['Type'],['From'],['To']],histRows,'No position assignments yet.')+'</section>';
+  body='<div class="crumb"><a href="#/people/employees">Employees</a><span aria-hidden="true">/</span><span>'+esc(person.full_name)+'</span></div><div class="dgrid"><div class="dmain">'+histPanel+'</div><div class="dside">'+summary+'</div></div>';
+ }else{
+  hero='<section class="phero"><div class="stack"><div class="eyebrow">PEOPLE MANAGEMENT</div><h1>Employees.</h1><p>Active employees and their current positions. Read-only.</p></div></section>';
+  var rows=staff.map(function(x){
+   var c=current[x.staff_id];
+   return [
+    '<a href="#/people/employees/'+esc(x.staff_id)+'"><b>'+esc(x.full_name)+'</b></a>',
+    esc(x.employee_no||'—'),
+    c?esc(posTitle(c)||'Unknown position'):'<span class="pillst v">Unassigned</span>',
+    c&&deptOf(c)?esc(deptOf(c)):'—',
+    c?typeOf(c):'—',
+    c?esc(c.effective_start):'—'
+   ];
+  });
+  body='<section class="dpanel dlist" aria-labelledby="empList"><div class="dtools"><h2 id="empList">All employees</h2><div class="dfilters"><input class="in" type="search" id="empQ" placeholder="Search by name or ID" aria-label="Search employees"></div></div><div id="empTbl">'+table([['Employee'],['ID'],['Position'],['Department'],['Type'],['Start']],rows,'No active employees found.')+'</div></section>';
+  body=stats+'<div class="dgrid"><div class="dmain">'+body+'</div></div>';
+  peopleShell('employees',body,hero);
+  var q=document.getElementById('empQ');
+  if(q)q.addEventListener('input',function(){
+   var ql=q.value.trim().toLowerCase();
+   var keep=staff.map(function(x,i){return {x:x,r:rows[i]}}).filter(function(o){return !ql||((o.x.full_name||'')+' '+(o.x.employee_no||'')).toLowerCase().indexOf(ql)>-1});
+   document.getElementById('empTbl').innerHTML=table([['Employee'],['ID'],['Position'],['Department'],['Type'],['Start']],keep.map(function(o){return o.r}),'No employees match your search.');
+  });
+  return;
+ }
+ peopleShell('employees',body,hero);
+}
+var JP_LEVELS=['Executive','Senior management','Middle management','Supervisory','Operational'];
+var JP_FLASH=null;
+/* Job Profiles (#/people/job-profiles). Writes go through save_job_profile, which checks org.manage_positions on the server. A job profile grants no approval authority. */
+function jobProfilesPage(opt){
+ opt=opt||{};
+ Promise.all([
+  rpc('has_permission',{p_code:'org.manage_positions'}).catch(function(){return false}),
+  api('job_profiles','?select=id,name,job_family,management_level,compensation_grade,minimum_experience_years,responsibilities,required_qualifications,skills,is_active&order=name.asc'),
+  api('positions','?select=job_profile_id&job_profile_id=not.is.null')
+ ]).then(function(r){renderJobProfiles(r[0]===true,{profiles:r[1]||[],positions:r[2]||[]},opt)}).catch(orgError);
+}
+function renderJobProfiles(canManage,d,opt){
+ var uses={},byId={};
+ d.positions.forEach(function(p){uses[p.job_profile_id]=(uses[p.job_profile_id]||0)+1});
+ d.profiles.forEach(function(p){byId[p.id]=p});
+ var flash=JP_FLASH;JP_FLASH=null;
+ var msgText=opt.msg||(flash&&flash.msg),isErr=opt.err||(flash&&flash.err);
+ var msg=msgText?'<div class="'+(isErr?'err':'okmsg')+'" role="status">'+esc(msgText)+'</div>':'';
+ var cur=opt.id?byId[opt.id]:null;
+ var stat=function(label,val,sub){return '<div class="dstat"><div class="dlab">'+label+'</div><div class="dval">'+val+'</div>'+(sub?'<div class="dsub">'+sub+'</div>':'')+'<div class="dbar" aria-hidden="true"></div></div>'};
+ var crumb='<div class="crumb"><a href="#/people/job-profiles">Job Profiles</a>';
+ var hero,body;
+ if(opt.creating||(cur&&opt.edit)){
+  var v=opt.draft||cur||{};
+  var isEdit=!!cur;
+  hero='<section class="phero"><div class="stack"><div class="eyebrow">PEOPLE MANAGEMENT</div><h1>'+(isEdit?'Edit job profile.':'New job profile.')+'</h1><p>Responsibilities, qualifications and skills are entered one per line.</p></div></section>';
+  if(!canManage){
+   body=crumb+'</div>'+msg+'<section class="box"><p class="err" role="alert">You have view-only access. Managing job profiles requires the org.manage_positions permission.</p></section>';
+  }else{
+   var lvl=function(x){return '<option value="'+esc(x)+'"'+(v.management_level===x?' selected':'')+'>'+esc(x)+'</option>'};
+   var lines=function(a){return esc((a||[]).join('\n'))};
+   body=crumb+(isEdit?'<span aria-hidden="true">/</span><a href="#/people/job-profiles/'+esc(cur.id)+'">'+esc(cur.name)+'</a>':'')+'<span aria-hidden="true">/</span><span>'+(isEdit?'Edit':'New')+'</span></div>'+msg+
+   '<section class="dpanel" aria-labelledby="jpForm"><h2 id="jpForm">'+(isEdit?'Edit '+esc(cur.name):'Job profile details')+'</h2><form id="jpForm">'+
+   '<div class="dcfield"><label for="jpName">Name</label><input class="in" id="jpName" name="name" required value="'+esc(v.name||'')+'"></div>'+
+   '<div class="dcfield"><label for="jpFam">Job family</label><input class="in" id="jpFam" name="job_family" value="'+esc(v.job_family||'')+'"></div>'+
+   '<div class="dcfield"><label for="jpLvl">Management level</label><select class="in" id="jpLvl" name="management_level" required>'+JP_LEVELS.map(lvl).join('')+'</select></div>'+
+   '<div class="dcfield"><label for="jpGrade">Compensation grade (optional)</label><input class="in" id="jpGrade" name="compensation_grade" maxlength="30" value="'+esc(v.compensation_grade||'')+'"></div>'+
+   '<div class="dcfield"><label for="jpYrs">Minimum experience in years (optional)</label><input class="in" id="jpYrs" name="minimum_experience_years" type="number" min="0" max="60" value="'+esc(v.minimum_experience_years==null?'':v.minimum_experience_years)+'"></div>'+
+   '<div class="dcfield"><label for="jpResp">Responsibilities</label><textarea class="in" id="jpResp" name="responsibilities" rows="4">'+lines(v.responsibilities)+'</textarea></div>'+
+   '<div class="dcfield"><label for="jpQual">Required qualifications</label><textarea class="in" id="jpQual" name="required_qualifications" rows="3">'+lines(v.required_qualifications)+'</textarea></div>'+
+   '<div class="dcfield"><label for="jpSkills">Skills</label><textarea class="in" id="jpSkills" name="skills" rows="3">'+lines(v.skills)+'</textarea></div>'+
+   (isEdit?'<div class="dcfield"><label><input type="checkbox" name="is_active"'+(v.is_active?' checked':'')+'> Active</label><div class="dchelp">Inactive profiles stay on record and are not removed.</div></div>':'')+
+   '<div class="dcbtns"><button class="dcbtn p" type="submit">'+(isEdit?'Save changes':'Create job profile')+'</button><a class="dcbtn o" href="'+(isEdit?'#/people/job-profiles/'+esc(cur.id):'#/people/job-profiles')+'">Cancel</a></div></form></section>';
+  }
+  peopleShell('job-profiles',body,hero);
+  var f=document.getElementById('jpForm');
+  if(f)f.addEventListener('submit',function(e){
+   e.preventDefault();
+   var fv=function(k){return f.elements.namedItem(k).value.trim()};
+   var list=function(k){return fv(k).split('\n').map(function(s){return s.trim()}).filter(Boolean)};
+   var yrs=fv('minimum_experience_years');
+   var data={name:fv('name'),job_family:fv('job_family'),management_level:fv('management_level'),compensation_grade:fv('compensation_grade')||null,minimum_experience_years:yrs===''?null:Number(yrs),responsibilities:list('responsibilities'),required_qualifications:list('required_qualifications'),skills:list('skills'),is_active:isEdit?!!f.elements.namedItem('is_active').checked:true};
+   var btn=f.querySelector('button[type="submit"]');if(btn)btn.disabled=true;
+   rpc('save_job_profile',{p_id:isEdit?cur.id:null,p_data:data}).then(function(id){
+    JP_FLASH={msg:'Job profile saved.'};location.hash='#/people/job-profiles/'+id;
+   }).catch(function(err){
+    jobProfilesPage({creating:!isEdit,edit:isEdit,id:isEdit?cur.id:null,draft:data,err:true,msg:err.message});
+   });
+  });
+  return;
+ }
+ if(cur){
+  hero='<section class="phero"><div class="stack"><div class="eyebrow">JOB PROFILE</div><h1>'+esc(cur.name)+'.</h1><p>'+esc(cur.job_family||'No job family set')+'</p></div>'+(canManage?'<a class="dnew" href="#/people/job-profiles/'+esc(cur.id)+'/edit">Edit</a>':'')+'</section>';
+  var lst=function(a){return a&&a.length?'<ul class="ulist">'+a.map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul>':'<p class="mut">None recorded.</p>'};
+  body=crumb+'</div>'+msg+'<div class="dgrid"><div class="dmain"><section class="dpanel" aria-labelledby="jpResp"><h2 id="jpResp">Responsibilities</h2>'+lst(cur.responsibilities)+'</section>'+
+   '<section class="dpanel" aria-labelledby="jpQual2"><h2 id="jpQual2">Required qualifications</h2>'+lst(cur.required_qualifications)+'</section>'+
+   '<section class="dpanel" aria-labelledby="jpSkills2"><h2 id="jpSkills2">Skills</h2>'+lst(cur.skills)+'</section></div>'+
+   '<div class="dside"><section class="dpanel" aria-labelledby="jpFacts"><h2 id="jpFacts">Details</h2>'+
+   '<div class="dperm"><span>Management level</span><b>'+esc(cur.management_level)+'</b></div>'+
+   '<div class="dperm"><span>Compensation grade</span><b>'+(cur.compensation_grade?esc(cur.compensation_grade):'Not set')+'</b></div>'+
+   '<div class="dperm"><span>Minimum experience</span><b>'+(cur.minimum_experience_years==null?'Not set':esc(cur.minimum_experience_years)+' years')+'</b></div>'+
+   '<div class="dperm"><span>Used by</span><b>'+(uses[cur.id]||0)+' positions</b></div>'+
+   '<div class="dperm"><span>Status</span><b>'+(cur.is_active?'Active':'Inactive')+'</b></div>'+
+   '<p class="dnote ok">A job profile does not give approval authority.</p></section></div></div>';
+  peopleShell('job-profiles',body,hero);
+  return;
+ }
+ var active=d.profiles.filter(function(p){return p.is_active}).length;
+ var notFound=opt.id?'<div class="err" role="alert">This job profile was not found.</div>':'';
+ hero='<section class="phero"><div class="stack"><div class="eyebrow">PEOPLE MANAGEMENT</div><h1>Job Profiles.</h1><p>Standard responsibilities, qualifications and skills for each kind of role.</p></div>'+(canManage?'<a class="dnew" href="#/people/job-profiles/new">New job profile</a>':'')+'</section>';
+ var stats='<div class="dstats">'+stat('PROFILES',d.profiles.length)+stat('ACTIVE',active)+stat('LINKED TO POSITIONS',Object.keys(uses).length,'Linking is not built yet')+'</div>';
+ var rows=d.profiles.map(function(p){
+  return ['<a href="#/people/job-profiles/'+esc(p.id)+'"><b>'+esc(p.name)+'</b></a>',esc(p.job_family||'—'),esc(p.management_level),esc(p.compensation_grade||'—'),uses[p.id]||0,p.is_active?'<span class="pillst">Active</span>':'<span class="pillst o">Inactive</span>'];
+ });
+ body=msg+notFound+stats+'<section class="dpanel dlist" aria-labelledby="jpList"><h2 id="jpList">All job profiles</h2>'+table([['Job profile'],['Job family'],['Management level'],['Grade'],['Used by',1],['Status']],rows,'No job profiles have been created yet.')+'</section>';
+ peopleShell('job-profiles',body,hero);
 }
 /* Positions workspace. Live data only: positions, departments, supervisory orgs and current holders.
    Job profiles, seats, Save draft and the approvals inbox have no backend yet and are shown as not connected. */
@@ -2044,7 +2196,8 @@ function route(){
  else if(h==='people/divisions/new')createDivisionPage();
  else if(h==='people/departments')departmentsPage();
  else if(h==='people/positions')positionsPage();
-else if(h==='people/employees'||h==='people/job-profiles')peoplePlaceholder(parts[1]);
+else if(parts[0]==='people'&&parts[1]==='employees')employeesPage(parts[2]||'');
+ else if(parts[0]==='people'&&parts[1]==='job-profiles')jobProfilesPage({creating:parts[2]==='new',id:parts[2]&&parts[2]!=='new'?parts[2]:null,edit:parts[3]==='edit'});
  else if(parts[0]==='people')profile(parts.slice(1).join('/'));
  else if(parts[0]==='w'&&parts[1]==='financial')finance(parts[2]||'dashboard');
  else if(parts[0]==='w')workplace(parts[1]);
